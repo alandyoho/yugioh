@@ -13,7 +13,7 @@
 import { sameCopy, copyKey, hasIt, uidOf } from '../shared/copies.js';
 import { mustAttack } from '../shared/forced-attacks.js';
 import { vacant } from '../shared/blocked-zones.js';
-import { BECAME } from '../shared/activation-responses.js';
+import { BECAME, forOtherPlayer } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
@@ -315,7 +315,9 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const stopped = answer && ['guard', 'void'].includes(answer.reflect) ? answer.reflect : null; // Trap of Board Eraser, Ring of Defense
   // White Hole: Dark Hole destroys only its own player's monsters.
   if (answer && answer.reflect === 'spare') effect = { ...effect, steps: effect.steps.map((st) => (st.pick && st.destroy ? { ...st, pick: { ...st.pick, side: 'mine' } } : st)) };
+  if (answer && answer.reflect === 'fake') effect = { ...effect, steps: effect.steps.map((st) => (st.destroy ? { ...st, sparesTraps: true } : st)) };
   let retarget = (answer && answer.retarget) || null;
+  if (retarget && retarget.where === 'player') { retarget = null; effect = { ...effect, steps: effect.steps.map((st) => (st.cost ? st : forOtherPlayer(st))) }; }
   // Artifact Durendal: the effect becomes "Destroy 1 Spell/Trap Card your opponent controls" (its costs were paid).
   if (retarget && BECAME[retarget.where]) { const became = BECAME[retarget.where === 'dianaira' ? 'discards' : retarget.where]; retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), became] }; }
   let lastPicks = [];
