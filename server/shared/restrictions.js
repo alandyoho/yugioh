@@ -1465,3 +1465,23 @@ export function effectProof(card, by = {}) {
   const v = inPlay(card).indestructibleByEffects;
   return v === 'any' || (v === 'opponent' && !!by.opponent) || (v === 'spellTrap' && !!by.spellTrap);
 }
+
+// General Raiho of the Ice Barrier: a monster's effect activated on the field costs its player a discard, or
+// it's negated. The face-up one on the other side, or null.
+export function raihoOver(card, self, theirs) {
+  if (!card || !/Monster/.test(card.type || '') || !self || self.zone !== 'monsters' || self.side === 'theirs') return null;
+  return ((theirs && theirs.m1) || []).map((s) => (s && s.card ? s.card : s)).find((c) => c && c.exists && !c.set && !c.negated && c.name === 'General Raiho of the Ice Barrier') || null;
+}
+export const RAIHO_DISCARD = { do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', discard: true };
+// A turn-long mark of this player's (Spirit Elimination, Chain Material).
+export const markOf = (duel, user, kind) => ((duel && duel.locks) || []).find((l) => l && l.kind === kind && l.by === user && l.turn === duel.turn) || null;
+// Spirit Elimination: monsters about to be banished from its player's graveyard, and the monsters that can go
+// instead: { gone, instead, n } for that side, or null.
+export function spiritSwap(step, picks, board, side) {
+  if (step.do !== 'move' || step.to !== 'banished') return null;
+  const gone = picks.filter((p) => p.side === side && p.zone === 'graveyard' && p.card && /Monster/.test(p.card.type || ''));
+  const instead = ((board && board.m1) || []).map((s, index) => ({ card: s && s.card ? s.card : s, index })).filter((x) => x.card && x.card.exists && !x.card.isToken)
+    .map((x) => ({ key: `${side}:monsters:${x.index}`, card: x.card, side, zone: 'monsters', index: x.index }));
+  return gone.length && instead.length ? { gone, instead, n: Math.min(gone.length, instead.length) } : null;
+}
+export const swapped = (picks, swap, chosen) => [...picks.filter((p) => !swap.gone.slice(0, chosen.length).includes(p)), ...chosen.map((o) => ({ ...o }))];

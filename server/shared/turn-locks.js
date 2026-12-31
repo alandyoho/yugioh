@@ -37,7 +37,7 @@ const ACTION = [
   ['noBattlePhase', /conduct your Battle Phase/i],
   // Destiny HERO - Doom Lord, Blaze Accelerator: "You cannot declare an attack the turn you activate
   // this effect" (attackProblems checks it; activating it after attacking is refused here).
-  ['noAttack', /declare an attack/i],
+  ['noAttack', /declare an attack|cannot attack(?= during the turn this card is activated)/i],
   // Chaos Emperor Dragon: "You cannot activate other cards or effects during the turn you activate
   // this card's effect."
   ['noOtherActivations', /activate other cards or effects/i],

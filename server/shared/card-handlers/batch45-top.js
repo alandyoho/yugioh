@@ -1,4 +1,5 @@
 // Cards with two sentences left.
+import { theinen } from './batch140-top.js';
 import { SELF, pick, target, battled, move, summon, lp, effect, spell, hard, some } from './kit.js';
 
 const M = { kind: 'monster' };
@@ -10,16 +11,16 @@ const morph = { ...M, named: 'Morphtronic' };
 const holes = { ...hard(), whenText: 'when you activate a "Hole" Normal Trap Card', choice: 'If you activate a "Hole" Normal Trap Card:' };
 
 // Andro Sphinx, Sphinx Teleia: half the destroyed Defense Position monster's ATK or DEF.
-const sphinx = (stat) => some(['You can pay 500 LP', 'If this card destroys a Defense Position monster'], [
+const sphinx = (stat, more = []) => some(['You can pay 500 LP', 'If this card destroys a Defense Position monster'], [
   effect('You can pay 500 Life Points to Special Summon this card when "Pyramid of Light" is on the field.', [lp('me', -500, { cost: true }), summon(inHand)], { from: ['hand'], ...MAIN, boardNeeds: [{ onField: 'Pyramid of Light' }] }),
   effect(`If this card destroys a Defense Position monster as a result of battle, inflict damage to your opponent's Life Points equal to half of the ${stat.toUpperCase()} of the destroyed monster.`, [
-    { do: 'choose', pick: { ...battled(), from: [GY, 'banished'] } }, lp('opponent', 0, { equalTo: stat, original: true, half: true, sign: -1, needsPick: true })], { whenText: "when this card destroys an opponent's Defense Position monster by battle" })]);
+    { do: 'choose', pick: { ...battled(), from: [GY, 'banished'] } }, lp('opponent', 0, { equalTo: stat, original: true, half: true, sign: -1, needsPick: true })], { whenText: "when this card destroys an opponent's Defense Position monster by battle" }), ...more]);
 
 export default {
   'Traptrix Nepenthes': some(['If you activate a "Hole" Normal Trap', 'You can only use this effect of "Traptrix Nepenthes"'], [
     effect('Add 1 "Traptrix" monster from your Deck to your hand, except "Traptrix Nepenthes".', [move(pick('deck', 'mine', traptrix), 'hand')], holes),
     effect('Special Summon 1 "Traptrix" monster from your Deck, except "Traptrix Nepenthes".', [summon(pick('deck', 'mine', traptrix))], holes)]),
-  'Andro Sphinx': sphinx('atk'),
+  'Andro Sphinx': sphinx('atk', [theinen]),
   'Sphinx Teleia': sphinx('def'),
   'Physical Double': { effects: [spell('During your opponent\'s turn: Target 1 face-up monster your opponent controls; Special Summon 1 "Mirage Token" with the same Level, Type, Attribute, ATK, and DEF as that target. Destroy this Token during the End Phase.', [
     { do: 'choose', pick: target('theirs') },
