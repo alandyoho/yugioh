@@ -20,7 +20,6 @@ export default {
       { do: 'choose', pick: grave('mine'), say: 'Target 1 Xyz Monster in your graveyard' },
       { do: 'choose', addPicks: true, pick: grave('theirs', { sameRankAsLast: true }), say: "Target 1 Xyz Monster with the same Rank in your opponent's graveyard" },
       { do: 'choose', addPicks: true, optional: true, pick: grave('either', { sameRankAsLast: true, notLast: true, n: MANY, upTo: true }), say: 'Target more Xyz Monsters with that Rank' },
-      { do: 'move', to: 'field', rankUp: { by: 1, fromGrave: true }, pick: pick('extraDeck', 'mine', { ...XYZ, anyOf: [{ named: 'Number C' }, { named: 'CXyz' }] }), say: 'Special Summon 1 "Number C" or "CXyz" monster 1 Rank higher, with the targets as its materials' },
-      { do: 'turnLock', kind: 'noSpecialSummon', say: "You can't Special Summon other monsters this turn" }],
+      { do: 'move', to: 'field', rankUp: { by: 1, fromGrave: true }, pick: pick('extraDeck', 'mine', { ...XYZ, anyOf: [{ named: 'Number C' }, { named: 'CXyz' }] }), say: 'Special Summon 1 "Number C" or "CXyz" monster 1 Rank higher, with the targets as its materials' }],
     { ...hard(), boardNeeds: [{ side: 'mine', pile: GY, min: 1, filter: XYZ }, { side: 'theirs', pile: GY, min: 1, filter: XYZ }] })]),
 };
