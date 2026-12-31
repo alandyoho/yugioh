@@ -13,7 +13,7 @@
 import { vassalHit } from './restrictions.js';
 import { grantedOnSummon } from './xyz-grants.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy, switchedSides } from './copies.js';
-import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem } from './card-actions.js';
+import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem, paidLastTurn } from './card-actions.js';
 import { RESPONSES } from './attack-responses.js';
 import { findMoments } from './moments.js';
 import { followUpEffect } from './activation-responses.js';
@@ -601,6 +601,7 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
       && (!e.selfSpecial || card.specialSummoned)
       // Don Thousand's Throne: only after battle damage this turn.
+      && (!e.paidLastTurn || paidLastTurn(card, after.duel.turn) > 0)
       && (!e.wasHit || (!!card.hits && card.hits.turn === after.duel.turn))
       // Ectoplasmer, Unification, Sargasso: only when the turn player controls such a monster.
       && (!e.turnPlayerHas || (after[after.duel.turnPlayer === me ? board : other].m1 || []).map(on).some((c) => c && c.exists && !(e.turnPlayerHas.faceUp && c.set) && matchesFilter(c, e.turnPlayerHas)))

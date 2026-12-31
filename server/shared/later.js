@@ -46,7 +46,7 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1, counted = false }
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
   const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1, counted: !!step.counted && step.at === 'end' });
-  return { user: me, turn, at: ['end', 'battleEnd', 'battle'].includes(step.at) ? step.at : 'standby', kind: step.kind, ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.toMine ? { toMine: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.banishAll ? { banishAll: true } : {}), ...(step.amount ? { amount: step.amount } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}), ...(step.allRace ? { allRace: step.allRace } : {}), ...(step.allBut ? { allBut: step.allBut } : {}), ...(step.unlessXyz ? { unlessXyz: true } : {}) };
+  return { user: me, turn, at: ['end', 'battleEnd', 'battle'].includes(step.at) ? step.at : 'standby', kind: step.kind, ...(step.named ? { named: step.named } : {}), ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.toMine ? { toMine: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.banishAll ? { banishAll: true } : {}), ...(step.amount ? { amount: step.amount } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}), ...(step.allRace ? { allRace: step.allRace } : {}), ...(step.allBut ? { allBut: step.allBut } : {}), ...(step.unlessXyz ? { unlessXyz: true } : {}) };
 }
 
 // The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
@@ -62,10 +62,19 @@ function madeXyz(previous, next, user) {
   return xyz(next).some((c) => !before.some((b) => sameCopy(b, c)));
 }
 
+function wasPlayed(previous, next, name) {
+  const ns = next.duel.normalSummon, old = previous && previous.duel && previous.duel.normalSummon;
+  if (ns && ns.name === name && !(old && old.turn === ns.turn && old.name === ns.name && old.by === ns.by)) return true;
+  const up = (room, b) => ((room && room[b] && room[b].st) || []).map(cardIn).filter((c) => c && c.exists && !c.set && c.name === name);
+  return BOARDS.some((b) => up(next, b).some((c) => !up(previous, b).some((o) => sameCopy(o, c))));
+}
+
 export function applyLaterRule(previous, next) {
   const duel = next && next.duel;
   const all = duel && Array.isArray(duel.later) ? duel.later.filter(Boolean) : [];
   if (!all.length || duel.result) return next;
+  // Royal Writ of Taxation: whether a card with the name it saw was Normal Summoned or activated since.
+  if (all.some((x) => x.kind === 'writ' && !x.met && wasPlayed(previous, next, x.named))) return applyLaterRule(previous, { ...next, duel: { ...duel, later: all.map((x) => (x.kind === 'writ' && wasPlayed(previous, next, x.named) ? { ...x, met: true } : x)) } });
   // Message in a Bottle: nothing to pay once its player has Xyz Summoned.
   const list = all.filter((x) => !(x.unlessXyz && madeXyz(previous, next, x.user)));
   if (list.length < all.length) next = { ...next, duel: { ...duel, later: list } };
@@ -118,6 +127,12 @@ export function applyLaterRule(previous, next) {
     const first = x.whileSelf ? find((x.ids || [])[0], x) : null;
     const about = !x.whileSelf ? x.ids || [] : first && first.pile === 'banishedZone' ? x.ids.slice(1) : [];
     // Message in a Bottle: "you lose 4000 Life Points during the End Phase".
+    if (x.kind === 'writ') {
+      const hurt = (x.user === out.host) === !!x.met ? 'hostBoard' : 'guestBoard', who = hurt === 'hostBoard' ? out.host : out.opponent;
+      out = { ...out, [hurt]: { ...out[hurt], lifePoints: Math.max(0, (Number(out[hurt].lifePoints) || 0) - x.amount) } };
+      lines.push(`${x.source}: ${x.named} was ${x.met ? '' : 'not '}played, so ${who} took ${x.amount} damage.`);
+      continue;
+    }
     if (x.kind === 'loseLp') {
       const hurt = x.user === out.host ? 'hostBoard' : 'guestBoard';
       out = { ...out, [hurt]: { ...out[hurt], lifePoints: Math.max(0, (Number(out[hurt].lifePoints) || 0) - x.amount) } };

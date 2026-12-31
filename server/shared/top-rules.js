@@ -1396,6 +1396,12 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const { starredBy, ...rest } = x.c;
     out = setSlot(out, x.board, 'm1', x.index, { ...rest, starredWas: starredBy });
   }
+  // High Tide on Fire Island: cards just sent to the graveyard to use a monster's effect.
+  const paid = out.duel.missedTiming;
+  if (paid && !(previous.duel.missedTiming && previous.duel.missedTiming.at === paid.at) && /Monster/.test((paid.source && paid.source.type) || '')) {
+    const wants = (b) => [...(out[b].hand || []), ...(out[b].st || []).map(on)].some((c) => c && c.name === 'High Tide on Fire Island');
+    for (const b of ['hostBoard', 'guestBoard']) if (wants(b) && (out[b].graveyard || []).some((c) => c && hasIt(paid.uids || [], c))) out = { ...out, [b]: { ...out[b], graveyard: out[b].graveyard.map((c) => (c && hasIt(paid.uids || [], c) ? { ...c, paidFor: turn } : c)) } };
+  }
   // Don Thousand's Throne, wherever its player has it: how many times they took battle damage this turn.
   if (battle) for (const b of ['hostBoard', 'guestBoard']) {
     if (!((Number(out[b].lifePoints) || 0) < (Number(previous[b].lifePoints) || 0))) continue;

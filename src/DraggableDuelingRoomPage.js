@@ -52,7 +52,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { evenSplitMost, tieCard, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { evenSplitMost, tieCard, notePaid, controlsNow, copyableEffects, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -843,6 +843,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (written.ifHandLacks && (mine.hand || []).some(c => c && matchesFilter(c, written.ifHandLacks))) continue
                 // Sargasso Lighthouse in that player's graveyard: no damage from this.
                 if (written.unlessGrave && ((written.who === "me" ? mine : theirs).graveyard || []).some(c => c && c.name === written.unlessGrave)) continue
+                if ((written.ifControl || written.ifMoved) && !controlsNow(written, mine, lastMoved)) { lastMoved = 0; continue }
                 if (written.saidRoll != null && written.saidRoll !== [].concat(declared).includes(lastRoll)) continue
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn: this.state.duel && this.state.duel.turn, myTurn: !this.state.duel || !this.state.duel.turnPlayer || this.state.duel.turnPlayer === me })
@@ -958,7 +959,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (!amounts.length) throw stop(step.mostAtk && foeAtk < step.unit ? "Your opponent's monster has too little ATK for that." : `You need more than ${step.unit} LP.`)
                     const i = await this.askChoice(card.name, "Pay how many Life Points?", amounts.map(n => `${n} LP`))
                     if (i == null) throw stop(null)
-                    const marked = applyStep({ mine: { ...mine, lifePoints: lp - amounts[i] }, theirs, step: { do: "mark", self: true, set: { paidLp: amounts[i] } }, picks: [], me, opponent: them, self })
+                    const marked = applyStep({ mine: notePaid({ ...mine, lifePoints: lp - amounts[i] }, amounts[i], this.state.duel && this.state.duel.turn), theirs, step: { do: "mark", self: true, set: { paidLp: amounts[i] } }, picks: [], me, opponent: them, self })
                     await this.writeBoards(marked.mine, marked.theirs, { mine, theirs })
                     mine = marked.mine; theirs = marked.theirs
                     done.push(`Pay ${amounts[i]} LP`)
@@ -1087,7 +1088,9 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "peekHand") {
                     const cards = (theirs.hand || []).filter(Boolean)
                     if (!cards.length) throw stop("Your opponent has no cards in their hand.")
-                    await this.askChoice(card.name, `The card is ${cards[Math.floor(Math.random() * cards.length)].name}.`, ["OK"])
+                    const seen = cards[Math.floor(Math.random() * cards.length)]
+                    await this.askChoice(card.name, `The card is ${seen.name}.`, ["OK"])
+                    if (step.keep) lastPicks = [{ card: seen, side: "theirs", zone: "hand" }] // Royal Writ of Taxation
                     done.push(describeStep(step))
                     continue
                 }
@@ -1887,7 +1890,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Spellbook of the Master: the effect of the Spell just chosen, as this card's.
                 if (step.do === "copyChosen") {
                     const from = lastPicks[0] && lastPicks[0].card
-                    const copied = from ? parseActions({ ...from, negated: undefined }).effects.filter(e => (e.from || []).includes("spelltraps") && !e.trigger && !e.note) : []
+                    const copied = copyableEffects(from)
                     if (!copied.length) throw stop(`${from ? from.name : "That card"} has no effect the app can carry out for this card.`)
                     let which = 0
                     if (copied.length > 1) {
@@ -1896,7 +1899,8 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     const need = needsProblem(copied[which], this.state[this.state.thisBoard]) || boardNeedsProblem(copied[which], mine, theirs, card)
                     if (need) throw stop(need)
-                    steps.splice(stepIndex + 1, 0, ...copied[which].steps)
+                    // Trap of Darkness: what that Trap costs isn't paid, and the Trap is banished after it.
+                    steps.splice(stepIndex + 1, 0, ...(step.thenBanish ? [...copied[which].steps.filter(st => !st.cost), { do: "move", to: "banished", pick: { from: ["graveyard"], side: "mine", filter: { ids: [copyKey(from)] }, n: 1, all: true }, say: `Banish ${from.name}` }] : copied[which].steps))
                     done.push(`Its effect becomes ${from.name}'s`)
                     continue
                 }
@@ -2070,7 +2074,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "later") {
                     const duelNow = this.state.duel
                     const ids = laterIds(step, card, lastPicks)
-                    if (duelNow && ids.length) await this.updateDuel({ "duel.later": [...(duelNow.later || []).filter(x => x && x.turn >= duelNow.turn), laterEntry(duelNow, { ...step, gainId: copyKey(card) }, { me, ids, source: card.name })] })
+                    if (duelNow && ids.length) await this.updateDuel({ "duel.later": [...(duelNow.later || []).filter(x => x && x.turn >= duelNow.turn), laterEntry(duelNow, { ...step, gainId: copyKey(card), ...(step.kind === "writ" ? { named: lastPicks[0] && lastPicks[0].card.name } : {}) }, { me, ids, source: card.name })] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -2131,7 +2135,7 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     amount = lpChange(amount, side, { mine, theirs })
                     const next = step.amount === "half" ? Math.ceil(lp / 2) : Math.max(0, lp + amount)
-                    const changed = { ...board, lifePoints: next }
+                    const changed = step.cost && side === "mine" ? notePaid({ ...board, lifePoints: next }, lp - next, this.state.duel && this.state.duel.turn) : { ...board, lifePoints: next }
                     await this.writeBoards(side === "mine" ? changed : mine, side === "mine" ? theirs : changed, { mine, theirs })
                     if (side === "mine") mine = changed; else theirs = changed
                     done.push(absorbed ? `Your opponent gains ${amount} LP instead` : reflected ? `Take ${Math.abs(amount)} damage instead of the opponent` : describeStep(step))
@@ -3448,7 +3452,8 @@ class DraggableDuelingRoomPage extends Component {
         for (const step of costs) {
             if (step.do === "lp") {
                 const lp = Number(mine.lifePoints) || 0
-                mine = { ...mine, lifePoints: step.amount === "half" ? Math.ceil(lp / 2) : lp + step.amount }
+                const left = step.amount === "half" ? Math.ceil(lp / 2) : lp + step.amount
+                mine = notePaid({ ...mine, lifePoints: left }, lp - left, this.state.duel.turn)
                 continue
             }
             const options = candidates({ mine, theirs, step, self, source: card }).filter(o => !sameCopy(o.card, card))
