@@ -37,3 +37,10 @@ test('the files that use Skia are only loaded after checking the phone has it', 
 test('the check itself does not load Skia', { skip }, () => {
     assert.doesNotMatch(readFileSync(join(root, 'src/ui/skia/available.ts'), 'utf8'), /^import .*react-native-skia/m);
 });
+
+// A canvas that's moved among its siblings comes back blank on iPhone (see Backdrop.tsx).
+test('every canvas sits in the holder view that keeps it from being moved', { skip }, () => {
+    const wrong = all.filter((f) => inSkia(f) && !f.endsWith('Backdrop.tsx') && /<Canvas\b/.test(readFileSync(join(root, f), 'utf8')));
+    assert.deepEqual(wrong, []);
+    assert.match(readFileSync(join(root, 'src/ui/skia/Backdrop.tsx'), 'utf8'), /<View collapsable=\{false\}[^>]*>\s*<Canvas/);
+});

@@ -1,6 +1,6 @@
-import { Canvas, createPicture, LinearGradient, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
+import { createPicture, LinearGradient, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
 import { memo, useMemo } from 'react';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 import { useDerivedValue } from 'react-native-reanimated';
 import { boardTiles } from '../../utils/boardTiles';
 import { mazeGrid, mazeLoops } from '../../utils/mazeGrid';
@@ -10,6 +10,7 @@ import { ALL_CORNERS, chamferPath } from '../terminal/geometry';
 import { PULSES, SPACING, SPEED, TRAIL } from '../terminal/mazeLook';
 import { palette, stroke } from '../terminal/tokens';
 import { useLoop } from '../useLoop';
+import { Backdrop } from './Backdrop';
 
 // Every pulse is worked out from one clock, which starts over after this long. Each pulse goes round
 // a whole number of times in it, so nothing jumps.
@@ -79,7 +80,7 @@ function MazeBackdropView({ tiles = false }: { tiles?: boolean }) {
   });
 
   return (
-    <Canvas pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Backdrop>
       <Rect x={0} y={0} width={width} height={height}>
         <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[palette.grid, palette.gridDeep]} />
       </Rect>
@@ -98,7 +99,7 @@ function MazeBackdropView({ tiles = false }: { tiles?: boolean }) {
           <Path path={floor} color={palette.tile} />
         </>
       ) : null}
-    </Canvas>
+    </Backdrop>
   );
 }
 

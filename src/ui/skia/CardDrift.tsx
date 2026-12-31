@@ -1,11 +1,12 @@
-import { Canvas, createPicture, FilterMode, LinearGradient, MipmapMode, Oval, Picture, processTransform3d, RadialGradient, Rect, Skia, SkImage, useImage, vec } from '@shopify/react-native-skia';
+import { createPicture, FilterMode, LinearGradient, MipmapMode, Oval, Picture, processTransform3d, RadialGradient, Rect, Skia, SkImage, useImage, vec } from '@shopify/react-native-skia';
 import { memo, useMemo } from 'react';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 import { useDerivedValue } from 'react-native-reanimated';
 import { driftCards, LOOP_MS } from '../../utils/driftCards';
 import { palette } from '../terminal/tokens';
 import { MARGIN, SHADES, Shade, SMALL_BELOW, STILL_AT } from '../terminal/driftLook';
 import { useLoop } from '../useLoop';
+import { Backdrop } from './Backdrop';
 
 const SHARP = require('../../../assets/driftCard.png');
 const SMALL = require('../../../assets/driftCardSmall.png');
@@ -80,7 +81,7 @@ function CardDriftView({ shade = 'middle' }: { shade?: Shade }) {
     </Oval>
   );
   return (
-    <Canvas pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Backdrop>
       <Rect {...all}>
         <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[palette.base, palette.baseDeep]} />
       </Rect>
@@ -90,7 +91,7 @@ function CardDriftView({ shade = 'middle' }: { shade?: Shade }) {
       <Rect {...all}>
         <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[...SHADES[shade].colors]} positions={[...SHADES[shade].at]} />
       </Rect>
-    </Canvas>
+    </Backdrop>
   );
 }
 
