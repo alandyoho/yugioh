@@ -534,7 +534,7 @@ export async function tutorialProgress(username, done) {
   return request('POST', '/tutorial', { body: { username, done } });
 }
 
-// Your rank (server/shared/ranks.js), or null before your first badge.
+// Your rank (server/shared/ranks.js), or null before the first one.
 export async function myRank(username) {
   const { rank } = await request('GET', `/rank?username=${encodeURIComponent(username)}`);
   return rank;

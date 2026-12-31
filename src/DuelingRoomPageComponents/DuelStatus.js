@@ -7,7 +7,7 @@ import Alert, { showMenu } from "../components/duelAlert"
 import { colors, radius } from '../ui/duelTheme';
 import { boardLayout } from '../utils/screenSize';
 import { DuelButton, DuelWindow, TerminalButton, TerminalPanel, palette, terminalText } from '../ui/terminal';
-import { NewBadges } from '../components/Badge';
+import { DuelEarnings } from '../components/Badge';
 import { phaseAfter } from '../../server/shared/turn-locks';
 
 // Whose turn and phase it is, the coin toss, the duel log and the result, drawn over the
@@ -213,7 +213,7 @@ export default class DuelStatus extends Component {
                     <Text style={[styles.resultTitle, { color: !winner ? colors.text : winner === me ? colors.success : colors.danger }]}>{title}</Text>
                     <Text style={styles.resultReason}>{reason}.</Text>
                     <Text style={styles.resultTurns}>The duel lasted {duel.turn} {duel.turn === 1 ? "turn" : "turns"}.</Text>
-                    <NewBadges me={me} startedAt={duel.startedAt} />
+                    <DuelEarnings me={me} startedAt={duel.startedAt} />
                     {score ? <View style={styles.score} accessible accessibilityLabel={`Match score: you ${score.mine}, ${duelText(rival) || "your opponent"} ${score.theirs}`}>
                         <Text style={styles.scoreNumbers}>{score.mine} – {score.theirs}</Text>
                         <Text style={styles.scoreNote} numberOfLines={1}>{`You – ${rival || "Opponent"} · Best of 3`}</Text>
