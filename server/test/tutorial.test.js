@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 // The app's files aren't next to the server's on the Pi: these tests are skipped there.
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
-const { answerCard, answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, callsFor, findsFor, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, tricksFor, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
+const { answerCard, answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, callsFor, findsFor, hitsFor, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, tricksFor, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
 const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
 const { repliesOf, openChain, addLink, vexReply, runChain, resolveChain, speedOf } = await import('../../src/tutorial/chain.js').catch(missing);
 const { materialsWrong } = await import('../../src/tutorial/extra.js').catch(missing);
@@ -736,4 +736,74 @@ test('the odds the lessons quote are right', () => {
 test('what the Deck lessons say about limits matches the app’s list', async () => {
   const { limitOf } = await import('../shared/banlist.js');
   assert.deepEqual(['darkhole', 'rota', 'tune', 'captain', 'raider', 'typhoon'].map((k) => limitOf({ name: CARDS[k].name })), [1, 1, 3, 3, 3, 3]);
+});
+
+// Unit 11: Mastery. The most damage a board allows this turn, and the plans that reach it. Which zone
+// a card goes to and the order of moves that don't matter are left out.
+function mostDamage(start) {
+  const seen = new Map();
+  const nameIt = (board, m) => nameOf(board, m) + (m.type === 'summon' && board.mine[m.zone] ? ` for ${board.mine[m.zone].k}` : '') + (m.hit ? ` hits ${board[m.hit.side][m.hit.zone]?.k}` : '');
+  const go = (board) => {
+    const key = JSON.stringify({ ...board, vex: 0 });
+    if (seen.has(key)) return seen.get(key);
+    let most = 0, plans = new Set(['']);
+    for (const move of movesOn(board)) {
+      if (['end', 'place', 'turn'].includes(move.type)) continue;
+      const after = play(board, move).board, rest = go(after), damage = board.vex - after.vex + rest.most;
+      if (damage < most || !damage) continue;
+      if (damage > most) { most = damage; plans = new Set(); }
+      for (const plan of rest.plans) plans.add([...plan.split(', '), move.type === 'next' ? '' : nameIt(board, move)].filter(Boolean).sort().join(', '));
+    }
+    seen.set(key, { most, plans });
+    return seen.get(key);
+  };
+  const { most, plans } = go({ ...start, vex: 1e6 });
+  // A plan with moves that add nothing isn't another plan.
+  const lists = [...plans].map((plan) => plan.split(', '));
+  return { most, plans: lists.filter((l) => !lists.some((o) => o.length < l.length && o.every((m) => l.includes(m)))).map((l) => l.join(', ')) };
+}
+
+test('Mastery’s winning turns need every point, and one plan', () => {
+  const expected = {
+    'work-backwards': [2650, ['cast fissure, cast shrink, cast smashing, gemini>raider, ox>vex', 'cast fissure, cast shrink, cast smashing, gemini>vex, ox>raider']],
+    'the-heroes': [2500, ['cast ecall - burst, cast poly, wingman>skull']],
+    'the-monarchs': [4100, ['atk zaborg for dandy hits skull, ox>vex, zaborg>vex']],
+    'eight-thousand': [8000, ['atk zaborg for dandy hits dragon, cannon>vex, cast ecall - burst, cast poly, tribute cannon, tribute token, tribute token, tribute wingman, tribute zaborg, wingman>ox, zaborg>vex']],
+  };
+  for (const [id, [vex, plans]] of Object.entries(expected)) {
+    const { board } = boardAt(id, 'solve');
+    assert.deepEqual([id, board.vex, mostDamage(board).most, mostDamage(board).plans.sort()], [id, vex, vex, plans]);
+  }
+});
+
+test('two face-up Dupe Frogs stop every attack, and nothing else on the board does', () => {
+  const { step, board } = boardAt('the-frogs', 'survive');
+  assert.deepEqual([...survivals(step, board)], ['atk dupe']);
+  const one = makeBoard({ mine: { 0: 'ox', 2: { k: 'dupe', pos: 'def' } }, foe: { 2: 'skull' }, turns: 1 });
+  assert.equal(vexEvent(one).to, 2, 'with one, he has to attack it');
+  assert.equal(vexEvent({ ...one, mine: one.mine.map((m) => m && { ...m, pos: m.k === 'dupe' ? 'set' : m.pos }) }).to, 0, 'face-down, it does nothing');
+});
+
+test('Zaborg destroys a monster when Tribute Summoned, and only then', () => {
+  const b = makeBoard({ mine: { 1: 'dandy' }, foe: { 0: 'fang', 4: 'skull' }, hand: ['zaborg'] });
+  const summon = { type: 'summon', card: 'zaborg', zone: 1, how: 'atk', hit: { side: 'foe', zone: 4 } };
+  const after = play(b, summon).board;
+  assert.deepEqual([onField(after.foe), onField(after.mine)], [['fang'], ['token', 'zaborg', 'token']]);
+  const set = play(b, { ...summon, how: 'set', hit: undefined }).board;
+  assert.deepEqual([onField(set.foe), onField(set.mine)], [['fang', 'skull'], ['token', 'zaborg', 'token']], 'a Tribute Set destroys nothing');
+  assert.equal(refuse({ ...b, foe: b.foe.map(() => null) }, summon), 'gone');
+  assert.deepEqual(hitsFor({ ...b, foe: b.foe.map(() => null) }, 'zaborg', 1), [{ side: 'mine', zone: 1 }], 'alone on the field, it has to destroy itself');
+});
+
+test('a Tribute is too late for Peten, in time for Dandylion, and its Tokens can’t be Tributed for a Summon yet', () => {
+  const tribute = (k) => play(makeBoard({ mine: { 2: k }, hand: ['skull'], deck: ['peten'] }), { type: 'summon', card: 'skull', zone: 2, how: 'atk' }).board;
+  assert.deepEqual([onField(tribute('peten').mine), onField(tribute('dandy').mine)], [['skull'], ['token', 'token', 'skull']]);
+  const b = makeBoard({ mine: { 0: { k: 'token', pos: 'def', fresh: true } }, hand: ['skull'] });
+  const summon = { type: 'summon', card: 'skull', zone: 0, how: 'atk' };
+  assert.deepEqual([refuse(b, summon), refuse({ ...b, mine: b.mine.map((m) => m && { ...m, fresh: false }) }, summon)], ['tributes', null]);
+});
+
+test('Flame Wingman burns for the ATK of what it destroys, in any position', () => {
+  const hit = (foe) => { const { board, damage } = play(makeBoard({ mine: { 2: 'wingman' }, foe: { 2: foe } }), { type: 'attack', from: 2, to: 2 }); return [8000 - board.vex, damage, 8000 - board.you]; };
+  assert.deepEqual([hit('fang'), hit({ k: 'skull', pos: 'def' }), hit({ k: 'soldier', pos: 'def' }), hit('dragon'), hit({ k: 'dragon', pos: 'def' })], [[2100, 2100, 0], [2500, 2500, 0], [1300, 1300, 0], [0, 900, 900], [0, 400, 400]]);
 });

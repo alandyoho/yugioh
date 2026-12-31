@@ -7,7 +7,7 @@ import AppButton from './ui/AppButton';
 import { showMenu } from './components/duelAlert';
 import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette } from './ui/terminal';
-import { aimsFor, answerCard, answersTo, atkOf, callsFor, CARDS, during, findsFor, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, tricksFor, vexEvent, nextPhase, paysFor, vexPlay, withTrick, zoneOf } from './tutorial/engine';
+import { aimsFor, answerCard, answersTo, atkOf, callsFor, CARDS, during, findsFor, hitsFor, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, tricksFor, vexEvent, nextPhase, paysFor, vexPlay, withTrick, zoneOf } from './tutorial/engine';
 import { addLink, askedNow, openChain, repliesOf, resolveChain, speedOf, vexReply } from './tutorial/chain';
 import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
 import { fusionsFor, isExtra, materialsWrong } from './tutorial/extra';
@@ -124,7 +124,7 @@ function LessonPage({ navigation, user }) {
     const used = lesson.steps.flatMap(({ board: b, card }) => (b ? [card, ...(b.extra || []), ...b.mine.map((m) => m?.k), ...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
     for (const k of new Set(used)) if (k && (isSpell(k) || isExtra(k) || CARDS[k].trick)) cacheImage(pictureOf(k, '').uri);
     // And what a Spell can add from the Deck.
-    for (const { board: b } of lesson.steps) if (b?.hand.includes('rota')) findsFor(b, 'rota').forEach((k) => cacheImage(pictureOf(k, '').uri));
+    for (const { board: b } of lesson.steps) b?.hand.flatMap((h) => findsFor(b, h) || []).forEach((k) => cacheImage(pictureOf(k, '').uri));
   }, [lesson]);
 
   const go = useCallback((to) => {
@@ -489,6 +489,13 @@ function LessonPage({ navigation, user }) {
     const title = tributes.length ? `${CARDS[k].name}: Tribute ${tributes.join(' and ')}` : CARDS[k].name;
     return showMenu({ title, options: [tributes.length ? 'Tribute Summon' : 'Normal Summon', 'Set', 'Cancel'], cancelButtonIndex: 2 }, (i) => {
       if (i > 1 || !live.current) return undefined;
+      const hits = i || refuse(board, { type: 'summon', card: k, zone, how: 'atk' }) ? [] : hitsFor(board, k, zone);
+      if (hits.length > 1) {
+        const names = hits.map(({ side, zone: z }) => { const m = board[side][z] || { k }; return m.pos === 'set' ? 'Face-down monster' : withAtk(m.k); });
+        return showMenu({ title: `${CARDS[k].name}: destroy which monster?`, options: [...names, 'Cancel'], cancelButtonIndex: names.length }, (n) => {
+          if (hits[n] && live.current) tryMove({ type: 'summon', card: k, zone, how: 'atk', hit: hits[n] });
+        });
+      }
       const calls = i ? [] : callsFor(board, k);
       if (!calls.length) return tryMove({ type: 'summon', card: k, zone, how: i ? 'set' : 'atk' });
       return showMenu({ title: `${CARDS[k].name}: Special Summon which monster?`, options: [...calls.map(withAtk), 'Nobody'], cancelButtonIndex: calls.length }, (n) => {
@@ -590,6 +597,7 @@ function LessonPage({ navigation, user }) {
 
   // Two quick taps turn a monster; one picks it to attack with.
   const tapMine = (z) => {
+    if (step.act === 'read') return setReading(board.mine[z].k);
     if (choosing) return toggleMaterial(z);
     if (aiming) return aimAt('mine', z);
     if (board.replay === z) return askReplay(z);
