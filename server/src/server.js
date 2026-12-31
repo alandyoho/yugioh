@@ -16,6 +16,7 @@
 //   GET    /cards/search?q=&type=&limit=&offset=&sort=&<filters>    search the card library (cardSearch.js)
 //   GET    /cards/filters?type=                             the values its filters can take
 //   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
+//   GET    /stats?username=&of=                         a player's stats, yours or a friend's (playerStats.js)
 //   GET    /duel/mine?username=…                            your unfinished duels (rooms.js)
 //   GET    /duel/rooms?username=…                           rooms you could join
 //   POST   /duel/open     { username, invited?, format? }   opens a room: { room }. `host` below is a room's id
@@ -53,6 +54,8 @@ import { applyRoomRules } from './rules.js';
 import { createWrites } from './writes.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { recordDuel } from './finishedDuels.js';
+import { RECORDS } from './duelRecords.js';
+import { rivalsOf, statsOf, versus } from './playerStats.js';
 import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, byName, applyDeckRequest, checkDeckOut, DeckError, settleReturns } from './duelDecks.js';
 import { applySpecial } from './special-effects.js';
@@ -209,8 +212,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     const cards = (list) => (Array.isArray(list) ? list : []).map((c) => ({ id: c.id, name: c.name, n: Math.max(1, Math.min(3, Number(c.quantity) || 1)) }));
     return { name: dealt.deck || null, mainDeck: cards(saved && saved.mainDeck), extraDeck: cards(saved && saved.extraDeck) };
   };
-  const keepDuel = (host, previous, room) => {
-    try { recordDuel(db, host, previous, room, room && room.duel ? deckAs(host, room) : undefined); } catch (err) { log.error?.('Could not write the duel down:', err.message); }
+  const keepDuel = (host, previous, room, writer, pending = null) => {
+    try { recordDuel(db, host, previous, room, room && room.duel ? deckAs(host, room) : undefined, { writer, pending, isBot: (name) => name === practiceBotName() }); } catch (err) { log.error?.('Could not write the duel down:', err.message); }
   };
   const writes = createWrites({ db, dataDir, log });
   const timings = createTimings({ dataDir, log });
@@ -570,6 +573,22 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       throw new HttpError(404, 'Not found');
     }
 
+    // ---- a player's stats: yours, or a friend's (playerStats.js) ----
+    if (req.method === 'GET' && url.pathname === '/stats') {
+      const me = requireUser();
+      const username = url.searchParams.get('username');
+      const mine = username ? db.getDocument('users', username) : null;
+      if (!mine || mine.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
+      const of = url.searchParams.get('of') || username;
+      const records = db.listDocuments(RECORDS).map(({ data }) => data);
+      if (of !== username) {
+        if (!areFriends(mine, db.getDocument('users', of))) throw new HttpError(403, "You can only see your friends' stats", 'permission-denied');
+        return sendDocs(res, req, 200, { username: of, stats: statsOf(records, of), versus: versus(records, username, of) });
+      }
+      const friends = (Array.isArray(mine.friends) ? mine.friends : []).filter((name) => areFriends(mine, db.getDocument('users', name)));
+      return sendDocs(res, req, 200, { username, stats: statsOf(records, username), ...rivalsOf(records, username, friends, Date.now()) });
+    }
+
     // ---- everyone signed up, for adding friends without searching ----
     // Only names and pictures: other players' email addresses, decks and friend lists stay private.
     if (req.method === 'GET' && url.pathname === '/players') {
@@ -779,7 +798,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             const room = settle(host, applyRoomRules(previous, next, { writer: username, trusted: true }));
             writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`] });
             recordReplay(db, host, previous, room);
-            keepDuel(host, previous, room);
+            keepDuel(host, previous, room, username);
             const answer = { ...out.result, mainDeck: [...mine.mainDeck].sort(byName), extraDeck: mine.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] };
             writes.remember(me.email, write.id, answer);
             return answer;
@@ -797,7 +816,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const board = previous && previous.host === username ? 'hostBoard' : 'guestBoard';
           writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`] });
           recordReplay(db, host, previous, room);
-          keepDuel(host, previous, room);
+          keepDuel(host, previous, room, username);
           if (!looking) writes.remember(me.email, write.id, out.result);
           return out.result;
         });
@@ -950,7 +969,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
               next = writes.save(id, previous, next, { by: writer, ...write, fields: req.method === 'PUT' ? body.data : body.fields });
               writes.remember(me.email, write.id);
               recordReplay(db, id, previous, next);
-              keepDuel(id, previous, next);
+              keepDuel(id, previous, next, writer, updated.duel && updated.duel.pendingActivation);
             } else db.putDocument(collection, id, next);
             return { data: next, previous };
           });
