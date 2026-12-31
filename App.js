@@ -15,6 +15,8 @@ import { HomePage } from './src';
 import AuthLoadingScreen from './src/AuthLoadingPage';
 import PlayerPage from './src/PlayerPage';
 import DuelHistoryPage from './src/DuelHistoryPage';
+import TutorialPage from './src/TutorialPage';
+import LessonPage from './src/LessonPage';
 import DraggableDuelingRoomPage from './src/DraggableDuelingRoomPage';
 import MainDeckDeckConstructor from './src/MainDeckDeckConstructor';
 import ExtraDeckDeckConstructor from './src/ExtraDeckDeckConstructor';
@@ -48,6 +50,8 @@ const Screens = {
   HomePage: screen(HomePage),
   PlayerPage: screen(PlayerPage),
   DuelHistoryPage: screen(DuelHistoryPage),
+  TutorialPage: screen(TutorialPage),
+  LessonPage: screen(LessonPage),
   MainDeckDeckConstructor: screen(MainDeckDeckConstructor),
   ExtraDeckDeckConstructor: screen(ExtraDeckDeckConstructor),
   DraggableDuelingRoomPage: screen(DraggableDuelingRoomPage),
@@ -78,6 +82,9 @@ function AppFlow() {
       <AppStack.Screen name="HomePage" component={Screens.HomePage} />
       <AppStack.Screen name="PlayerPage" component={Screens.PlayerPage} />
       <AppStack.Screen name="DuelHistoryPage" component={Screens.DuelHistoryPage} />
+      <AppStack.Screen name="TutorialPage" component={Screens.TutorialPage} />
+      {/* No swipe back: it would steal drags that start near the edge. */}
+      <AppStack.Screen name="LessonPage" component={Screens.LessonPage} options={{ gestureEnabled: false }} />
       <AppStack.Screen name="DeckConstructorPage" component={DeckConstructorPage} options={{ gestureEnabled: true }} />
       <AppStack.Screen name="DraggableDuelingRoomPage" component={Screens.DraggableDuelingRoomPage} options={{ gestureEnabled: false }} />
     </AppStack.Navigator>
