@@ -72,12 +72,12 @@ test('after a week away, a little is lost each day, but never a rank', () => {
   assert.deepEqual([later(7.9).xp, later(7.9).losing], [100, 0]);
   assert.deepEqual([later(8).xp, later(8).losing, later(10).xp], [90, 10, 70]);
   assert.deepEqual([later(500).xp, later(500).losing, later(500).safeUntil], [0, 0, null]);
-  // 28 wins at once, for Copper.
-  const many = Array.from({ length: 28 }, (_, i) => duel(i, 'ann', { turns: 20, guest: `f${i}` }));
+  // 16 wins at once, for Copper.
+  const many = Array.from({ length: 16 }, (_, i) => duel(i, 'ann', { turns: 20, guest: `f${i}` }));
   const top = xp(many);
   assert.equal(top.rank, 'copper');
-  assert.equal(lostPerDay(top.xp), 110, '2% of the way from Copper to Silver');
-  assert.equal(top.xp - later(9, many).xp, 110);
+  assert.equal(lostPerDay(top.xp), 70, '2% of the way from Copper to Silver');
+  assert.equal(top.xp - later(9, many).xp, 70);
   const long = later(400, many);
   assert.deepEqual([long.xp, long.rank, long.losing], [rankInfo('copper').at, 'copper', 0], 'the floor');
   const back = xp([...many, duel(day(400), 'bob')]);
@@ -114,7 +114,7 @@ test('over the network: beside every picture, and up to date after a duel or a l
     assert.equal(await rankOf(), 'copper');
     await call('/tutorial', ann, { username: 'ann', done: TUTORIAL_UNITS[0].lessons });
     const { xp: mine } = await call('/stats?username=ann', ann);
-    assert.ok(mine.xp > 2500 && mine.last.startedAt === at + 30 && mine.losing === 0);
+    assert.ok(mine.xp > rankInfo('copper').at && mine.last.startedAt === at + 30 && mine.losing === 0);
     const seen = async (path) => call(path, bob);
     assert.equal((await seen('/stats?username=bob&of=ann')).rank, 'copper');
     assert.equal((await seen('/stats?username=bob')).rivals.find((r) => r.username === 'ann').rank, 'copper');
