@@ -43,6 +43,8 @@ import { activatesFromHand, placeFromHand } from "../server/shared/from-hand"
 import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
+import { picksArcana } from "../server/shared/top-rules"
+import { withCounters } from "../server/shared/counters"
 import { clashBattle, shotBattle, juniorBattle, redirectWrite, tradeForAttack, lendForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
@@ -1109,9 +1111,34 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`${equip.card.name} moves to ${to.card.name}, and ${from.name} battles it${now.names.length ? `: ${now.names.join(" and ")} ${now.names.length > 1 ? "are" : "is"} destroyed` : ""}${now.hurt ? ` (${now.hurt} damage)` : ""}`)
                     continue
                 }
+                // Xyz Xtreme !!: each player reveals an Xyz Monster; yours is chosen first and shown only with theirs.
+                if (step.do === "xyzDuel") {
+                    const options = candidates({ mine, theirs, extraDeck: this.state.extraDeck, step, self, source: card })
+                    if (!options.length) throw stop("You have no Xyz Monster with a low enough Rank in your Extra Deck.")
+                    const keys = await this.pickCards({ title: card.name, question: "Reveal which Xyz Monster?", options, n: 1, upTo: false })
+                    if (!keys) throw stop(null)
+                    const own = options.find(o => keys.includes(o.key)).card
+                    const answer = await this.askOpponentChoice({ kind: "revealXyz", n: 1, name: card.name, options: [Number(step.pick.filter.rankMax) || 0], text: "Reveal an Xyz Monster" })
+                    mine = this.roomNow()[this.state.thisBoard]
+                    theirs = this.roomNow()[this.state.thatBoard]
+                    const foe = answer && answer.card, a = Number(own.atk) || 0, b = foe ? Number(foe.atk) || 0 : 0
+                    done.push(`Revealed ${own.name} (${a} ATK), and your opponent revealed ${foe ? `${foe.name} (${b} ATK)` : "nothing"}`)
+                    if (!foe || a !== b) steps.splice(stepIndex + 1, 0, { do: "lp", who: foe && a < b ? "me" : "opponent", amount: -Math.abs(a - b) })
+                    continue
+                }
                 // Confusion Chaff: their two monsters battle each other, and the direct attack is over.
                 if (step.do === "clash") {
-                    const now = clashBattle({ mine, theirs, duel: this.roomNow().duel, stat: i => this.statCard(this.state.thatBoard, i), me })
+                    // Ancient Lamp: another monster of theirs, which you choose, is attacked instead.
+                    let chosen = null
+                    if (step.pick) {
+                        const pa = (this.roomNow().duel || {}).pendingAttack
+                        const options = candidates({ mine, theirs, step, self, source: card }).filter(o => pa && o.index !== pa.attackerIndex)
+                        if (!options.length) throw stop("Your opponent has no other monster it could attack.")
+                        const keys = options.length === 1 ? [options[0].key] : await this.pickCards({ title: card.name, question: "Which monster does it attack instead?", options, n: 1, upTo: false })
+                        if (!keys) throw stop(null)
+                        chosen = options.find(o => keys.includes(o.key)).index
+                    }
+                    const now = clashBattle({ mine, theirs, duel: this.roomNow().duel, stat: i => this.statCard(this.state.thatBoard, i), me, chosen })
                     if (now.problem) throw stop(now.problem)
                     await this.writeBoards(now.mine, now.theirs, { mine, theirs }, { "duel.pendingAttack": null })
                     mine = now.mine; theirs = now.theirs
@@ -2034,6 +2061,15 @@ class DraggableDuelingRoomPage extends Component {
                         && [[me, mine], [them, theirs]].filter(([, b]) => (b.st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Lucky Chance" }))
                     const calls = {}
                     for (const [who] of lucky || []) calls[who] = who === me ? ((await this.askChoice("Lucky Chance", `Call the coin toss for ${card.name}:`, ["Heads", "Tails"])) === 1 ? "Tails" : "Heads") : (Math.random() < 0.5 ? "Heads" : "Tails")
+                    // Light Barrier: an "Arcana Force" monster's effect is chosen, without a coin.
+                    if (step.do === "coin" && effect.trigger === "summoned" && picksArcana(card, mine)) {
+                        const side = (await this.askChoice("Light Barrier", `Choose which effect ${card.name} gets:`, ["Heads", "Tails"])) === 1 ? "Tails" : "Heads"
+                        done.push(`Chose ${side.toLowerCase()} (Light Barrier)`)
+                        coinWon = side === "Heads"
+                        lastMoved = coinWon ? 1 : 0
+                        if (!coinWon && !step.wrong) break
+                        continue
+                    }
                     let toss = tossFor(step)
                     // Second Coin Toss: once per turn, the toss can be done again.
                     const again = step.do === "coin" && ["st"].flatMap(row => [mine, theirs].flatMap(b => (b[row] || []).map(z => (z && z.card ? z.card : z)))).find(c => c && c.exists && !c.set && !c.negated && c.name === "Second Coin Toss")
@@ -2189,6 +2225,17 @@ class DraggableDuelingRoomPage extends Component {
                     if (reflected) side = "mine"
                     const board = side === "mine" ? mine : theirs
                     const lp = Number(board.lifePoints) || 0
+                    // Brain Research Lab: a Psychic Counter on it instead of the Life Points a Psychic monster's effect costs.
+                    const labAt = step.cost && side === "mine" && step.amount && self && self.zone === "monsters" && (self.card || card).race === "Psychic"
+                        ? (mine.st || []).findIndex(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Brain Research Lab" }) : -1
+                    if (labAt >= 0 && (await this.askChoice("Brain Research Lab", `Place 1 Psychic Counter on it instead of paying Life Points for ${card.name}?`, ["Place a Counter", "Pay Life Points"])) === 0) {
+                        const lab = mine.st[labAt].card || mine.st[labAt]
+                        const changed = { ...mine, st: mine.st.map((z, i) => (i === labAt ? withCounters(lab, (Number(lab.counters) || 0) + 1, "Psychic") : z)) }
+                        await this.writeBoards(changed, theirs, { mine, theirs })
+                        mine = changed
+                        done.push("Placed 1 Psychic Counter on Brain Research Lab instead of paying Life Points")
+                        continue
+                    }
                     if (step.amount === "toLeave") {
                         // The Winged Dragon of Ra: pay down to step.keep; the card gains what was paid.
                         const paid = Math.max(0, lp - step.keep)
@@ -3006,6 +3053,16 @@ class DraggableDuelingRoomPage extends Component {
             let i = null
             while (i == null) i = await this.askChoice(p.name, `${p.by} activated ${p.name}. ${p.text || "Choose one"}:`, p.options || [])
             await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, index: i } }).catch(() => { })
+            return
+        }
+        // Xyz Xtreme !!: one of your Xyz Monsters, or none; options holds the highest Rank.
+        if (p.kind === "revealXyz") {
+            const most = Number((p.options || [])[0]) || 0
+            const options = (this.state.extraDeck || []).map((c, i) => ({ key: `extra:${i}`, card: c, side: "mine", zone: "extraDeck", index: i })).filter(o => o.card && matchesFilter(o.card, { kind: "monster", frame: "xyz", rankMax: most }))
+            const keys = options.length && (await this.askChoice(p.name, `${p.by} activated ${p.name} and reveals an Xyz Monster. The lower ATK takes the difference as damage; if you reveal nothing, you take their monster's ATK.`, ["Reveal One", "Reveal Nothing"])) === 0
+                ? await this.pickCards({ title: p.name, question: `Reveal which Xyz Monster (Rank ${most} or lower)?`, options, n: 1, upTo: false }) : null
+            const shown = keys && options.find(o => keys.includes(o.key))
+            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, card: shown ? { name: shown.card.name, atk: Number(shown.card.atk) || 0 } : null } }).catch(() => { })
             return
         }
         // Question: a monster's name.

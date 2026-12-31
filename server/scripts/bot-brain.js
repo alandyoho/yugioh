@@ -17,6 +17,7 @@ import { BECAME } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
+import { picksArcana } from '../shared/top-rules.js';
 import { prisonerOf, parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange, notePaid, controlsNow } from '../shared/card-actions.js';
 import { xyzLevelLock } from '../shared/turn-locks.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement, xyzLevelFits } from '../shared/extra-summon.js';
@@ -307,7 +308,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['tributeNow', 'equipShot', 'clash', 'juniors', 'theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'tradeAttack', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'tuckTop', 'gatherEquips', 'soulExchange', 'copyCard'];
+const PHONE_STEPS = ['xyzDuel', 'tributeNow', 'equipShot', 'clash', 'juniors', 'theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'tradeAttack', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'tuckTop', 'gatherEquips', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith
@@ -369,7 +370,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     if (step.do === 'coin' || step.do === 'die') {
-      const toss = tossFor(step);
+      // Light Barrier: an "Arcana Force" monster's effect is chosen, and the bot takes heads.
+      const toss = step.do === 'coin' && effect.trigger === 'summoned' && picksArcana(card, mine) ? { ok: true, count: 1, result: 'Heads' } : tossFor(step);
       done.push({ ...step, result: toss.result });
       coinWon = toss.ok;
       lastMoved = toss.count;

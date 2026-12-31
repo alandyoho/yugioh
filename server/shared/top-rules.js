@@ -68,6 +68,10 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Light Barrier': [/^During your Standby Phase, toss a coin/i, /^If the result is Tails, the following effects are negated/i, /^(?:● )?When you Summon an "Arcana Force" monster, choose which effect/i, /^If an "Arcana Force" monster destroys an opponent's monster by battle/i],
+  'Brain Research Lab': [/^If successful, place 1 Psychic Counter/i, /^You can also place 1 Psychic Counter on this card instead of paying/i, /^When this card is removed from the field, the controller/i],
+  'Spell Chronicle': [/^If this face-up card in the Spell & Trap Zone leaves the field/i],
+  'Vicious Claw': [/^If the equipped monster would be destroyed by battle, return this card/i, /^Then, destroy 1 monster, except the one that battled/i, /^After that, Special Summon 1 "Evil Token"/i, /^During the turn this card is returned to your hand/i],
   'Lucky Chance': [/^Once per Chain, if a monster effect is activated that tosses a coin once/i, /^If your call matches the coin toss/i],
   'The First Monarch': [/^If this card was Summoned this way, you cannot Special Summon monsters/i],
   'Arcana Force EX - The Dark Ruler': [/^(?:● )?Heads: This card can make a second attack during each Battle Phase/i, /^(?:But )?if it does so using this effect, change it to Defense Position/i, /^Its battle position cannot be changed until the end of your next turn/i, /^(?:● )?Tails: If this card is destroyed, destroy all cards/i],
@@ -333,6 +337,8 @@ export const RESPECT_PLAY = /During their respective turns, each player must sho
 export const HAND_SHOWN = /Your opponent must (?:keep|play with) their hand revealed|Both players must keep their hands revealed/i;
 const SHARED = [RESPECT_PLAY, HAND_SHOWN, SUMMON_NEEDS, PLACED_ONLY, TURNS_WHEN_ATTACKED, CHANGES_WHEN_ATTACKED, LOST_WHEN_ATTACKED, NEEDS_FIELD_SPELL, NEEDS_ON_FIELD, NEEDS_EITHER, NEEDS_FACE_UP, NEEDS_CONTROL, NEEDS_IN_GRAVE, NEEDS_ANOTHER, NEEDS_SMALL_HAND, NEEDS_ALONE, GONE_WITH_MORE, NEEDS_ARCHETYPE, GONE_WITH_OTHERS, GONE_WITH_LIGHT, LEVEL_DOWN_EQUIPPED, ONE_ON_FIELD, GOES_WITH, ONLY_WHILE, NON_ATTRIBUTE, LEVEL_OF_TOKENS, LEVEL_WHILE_EQUIPPED];
 export const hasTopRule = (card) => !!card && (SHARED.some((re) => re.test(card.desc || '')) || Object.prototype.hasOwnProperty.call(COVERS, card.name) || SKIPS_BATTLE.test(card.desc || '') || EQUIPS_DESTROYED.test(card.desc || ''));
+// Light Barrier: this player chooses the effect of the "Arcana Force" monster they Summoned, without a coin.
+export const picksArcana = (card, mine) => /Monster/.test((card && card.type) || '') && String(card.name || '').includes('Arcana Force') && ((mine && mine.st) || []).map(on).some((c) => up(c) && c.name === 'Light Barrier' && !c.barrierOff);
 export const isTopRuleSentence = (card, s) => SHARED.some((re) => re.test(s)) || ((card && COVERS[card.name]) || []).some((re) => re.test(s)) || SKIPS_BATTLE.test(s) || EQUIPS_DESTROYED.test(s);
 
 // ---- what they stop ----
@@ -342,6 +348,7 @@ export function topLockProblems(room, user, action) {
   const board = boardOf(room, user);
   if (!room || !board || !card) return out;
   const onField = !!card.exists;
+  if (card.name === 'Vicious Claw' && ['activate', 'set'].includes(action.kind) && !onField && (room[board].hand || []).some((c) => c && c.name === card.name && c.clawTurn === duel0(room).turn)) out.push('Vicious Claw returned to your hand this turn, so you can\'t use "Vicious Claw" from your hand.');
   if (action.kind === 'special' && (duel0(room).locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === room.duel.turn) && !onField && /synchro|xyz/i.test(`${card.frameType || ''} ${card.type || ''}`)) out.push("Grisaille Prison: neither player can Synchro or Xyz Summon.");
   if (card.name === 'Lone Wolf' && action.kind === 'activate') { const own = fieldOf(room, board).filter((x) => x.row === 'm1'); if (own.length !== 1 || own[0].c.set || !WOLVES.includes(own[0].c.name)) out.push('Lone Wolf: your only monster must be "Chu-Ske the Mouse Fighter", "Monk Fighter" or "Master Monk".'); }
   // Force Resonator: while the monster it chose attacks, the other player can't target a monster.
@@ -966,6 +973,30 @@ export function applyTopRules(previous, next, writer) {
   const later = battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.afterBattle;
   if (later) out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { ...later, afterBattle: true, target: '', at: `battle:${battle.at || out.duel.seq || turn}`, turn }] } };
 
+  // Light Barrier: a coin in its player's Standby Phase; on tails its effects are negated until the next one.
+  if (duel.phase === 'standby' && !(was.phase === 'standby' && was.turn === turn)) for (const x of upNamed(out, 'Light Barrier')) {
+    if (userOf(out, x.board) !== duel.turnPlayer) continue;
+    const tails = Math.random() < 0.5;
+    out = setSlot(out, x.board, x.row, x.index, { ...x.c, barrierOff: tails });
+    say(`Light Barrier: the coin came up ${tails ? "tails, so its effects are negated until its player's next Standby Phase" : 'heads'}.`);
+  }
+  // The phone may write the monster first and duel.normalSummon after it.
+  // Brain Research Lab: a Psychic Counter for the extra Normal Summon, and 1000 damage for each once it's gone.
+  { const ns = duel.normalSummon, had = was.normalSummon, b = ns && ns.name && ns.turn === turn && ns.count > 1 && !(had && had.turn === turn && had.by === ns.by && had.count >= ns.count) && boardOf(out, ns.by);
+    const came = b && fieldOf(out, b).some((x) => x.row === 'm1' && !x.c.set && x.c.race === 'Psychic' && x.c.name === ns.name && !x.c.specialSummoned && (x.c.summonedTurn === turn || !fieldOf(previous, b).some((y) => sameCopy(y.c, x.c))));
+    if (came) for (const x of lasting('Brain Research Lab').filter((y) => y.board === b)) { out = setSlot(out, x.board, x.row, x.index, withCounters(x.c, countersOf(x.c, 'Psychic') + 1, 'Psychic')); say('Brain Research Lab got a Psychic Counter.'); }
+    for (const x of BOARDS.flatMap((h) => fieldOf(previous, h)).filter((y) => y.row === 'st' && !y.c.set && ['Brain Research Lab', 'Spell Chronicle'].includes(y.c.name))) {
+      if (BOARDS.some((h) => fieldOf(out, h).some((y) => sameCopy(y.c, x.c)))) continue;
+      const n = x.c.name === 'Spell Chronicle' ? 500 * BOARDS.flatMap((h) => out[h].banishedZone || []).filter((c) => c && c.banishedFor != null && c.banishedFor === copyKey(x.c)).length : 1000 * countersOf(x.c, 'Psychic');
+      if (n) { out = damage(out, x.board, n); say(`${x.c.name} left the field: ${userOf(out, x.board)} takes ${n} damage.`); }
+    } }
+  // Vicious Claw, back in the hand instead of the equipped monster's destruction: the rest is its player's to carry out (AFTER_BATTLE).
+  if (battle) for (const x of upNamed(previous, 'Vicious Claw')) {
+    const home = x.c.equippedTo && BOARDS.find((h) => (out[h].hand || []).some((c) => c && sameCopy(c, x.c) && c.clawTurn === turn) && !(previous[h].hand || []).some((c) => c && sameCopy(c, x.c)));
+    if (!home) continue;
+    const foe = isIt({ id: battle.attackerId, uid: battle.attackerUid }, x.c.equippedTo.uid ?? x.c.equippedTo.id) ? battle.targetUid ?? battle.targetId : battle.attackerUid ?? battle.attackerId;
+    out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((f) => f && f.turn === turn), { user: userOf(out, x.board), id: copyKey(x.c), name: 'Vicious Claw', afterBattle: true, inHand: true, target: '', chosen: [foe], at: `claw:${copyKey(x.c)}:${turn}`, turn }] } };
+  }
   // Lucky Chance: "If your call matches the coin toss for that monster effect, draw 1 card" (duel.luckyToss, noted by the phone that tossed).
   { const toss = duel.luckyToss, had = previous.duel.luckyToss;
     if (toss && toss.at !== (had && had.at)) for (const b of BOARDS) {
@@ -1062,6 +1093,11 @@ export function applyTopRules(previous, next, writer) {
       const inGrave = BOARDS.some((b) => (ids(out[b].graveyard).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0));
       const by = find(out, killer);
       if (inGrave && by) for (const b of BOARDS) { const g = out[b].graveyard || [], k = g.map((c) => c && c.id).lastIndexOf(dead); if (k >= (previous[b].graveyard || []).length || (k >= 0 && (ids(g).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0))) out = { ...out, [b]: { ...out[b], graveyard: g.map((c, i) => (i === k ? { ...c, killedBy: { id: killer.id, ...uidOf(killer), turn } } : c)) } }; }
+      // Light Barrier: its player gains the original ATK of what their "Arcana Force" monster destroyed.
+      if (by && !by.c.set && String(by.c.name || '').includes('Arcana Force') && gone.board !== by.board) for (const x of upNamed(out, 'Light Barrier')) {
+        const n = Number(gone.c.originalAtk ?? gone.c.atk) || 0;
+        if (x.board === by.board && !x.c.barrierOff && n > 0) { out = heal(out, by.board, n); say(`Light Barrier: ${userOf(out, by.board)} gains ${n} LP.`); }
+      }
       // Bujintervention: the destroyed monster is banished, with every copy its player has.
       if (inGrave && by && by.c.bujinTurn === turn && Number(currentStats(previous, gone.board, gone.index).atk) >= (Number(by.c.originalAtk ?? by.c.atk) || 0)) {
         const foe = other(by.board), name = gone.c.name, same = (c) => c && c.name === name && isMonster(c);

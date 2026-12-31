@@ -16,7 +16,7 @@ import { sameCopy, uidOf, copyKey, isIt } from '../shared/copies.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite, fieldChoices } from '../shared/attack-responses.js';
-import { namesNow, upOnField, needsProblem, withoutOne } from '../shared/card-actions.js';
+import { matchesFilter, namesNow, upOnField, needsProblem, withoutOne } from '../shared/card-actions.js';
 import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { boardNeedsProblem, timingProblem, attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem } from '../shared/card-actions.js';
@@ -504,6 +504,16 @@ async function answerChoice() {
     const index = stops ? (spare ? 0 : p.options.length - 1) : Math.floor(Math.random() * Math.max(1, (p.options || []).length));
     await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, index } });
     log(`${p.name}: chose ${(p.options || [])[index]}.`);
+    return;
+  }
+  // Your Xyz Xtreme !!: the bot reveals its strongest Xyz Monster of a low enough Rank.
+  if (p.kind === 'revealXyz') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    await refreshDeck();
+    const best = botExtra.filter((c) => c && matchesFilter(c, { kind: 'monster', frame: 'xyz', rankMax: Number((p.options || [])[0]) || 0 })).sort((a, b) => (Number(b.atk) || 0) - (Number(a.atk) || 0))[0];
+    await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, card: best ? { name: best.name, atk: Number(best.atk) || 0 } : null } });
+    log(`${p.name}: revealed ${best ? best.name : 'nothing'}.`);
     return;
   }
   // Your Question: with few monsters there it remembers which is at the bottom, or else it guesses.

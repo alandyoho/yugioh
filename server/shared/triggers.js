@@ -196,10 +196,12 @@ export function findTriggers(before, after, { me, board }) {
     // Clear World: the Field Spell may be the other player's.
     const theirSt = stAt >= 0 ? -1 : (after[other].st || []).findIndex((slot) => { const c = on(slot); return c && !c.set && isIt(c, x.id); });
     const at = stAt >= 0 || theirSt >= 0 ? { side: stAt >= 0 ? 'mine' : 'theirs', zone: 'spelltraps', index: stAt >= 0 ? stAt : theirSt } : locate(after, x.id, board, other);
-    const card = at ? (at.zone === 'spelltraps' ? on(after[at.side === 'mine' ? board : other].st[at.index]) : at.zone === 'monsters' ? on(((after[at.side === 'mine' ? board : other]) || {}).m1[at.index]) : after[at.side === 'mine' ? board : other].graveyard[at.index]) : null;
+    // Vicious Claw: back in your hand.
+    const held = !at && x.inHand && (after[board].hand || []).find((c) => c && isIt(c, x.id));
+    const card = held ? held : at ? (at.zone === 'spelltraps' ? on(after[at.side === 'mine' ? board : other].st[at.index]) : at.zone === 'monsters' ? on(((after[at.side === 'mine' ? board : other]) || {}).m1[at.index]) : after[at.side === 'mine' ? board : other].graveyard[at.index]) : null;
     const effect = card && followUpEffect(x, card);
     // Horseytail: the card is in the other player's graveyard, so there's no place of yours it's used from.
-    if (effect && !boardNeedsProblem(effect, after[board], after[other], card)) found.push({ card, effect, self: at.side === 'mine' ? { side: 'mine', zone: at.zone, index: at.index, id: card.id, ...uidOf(card), card } : null, what: x.afterBattle ? (AFTER_BATTLE[x.name] || {}).what || 'the battle ended' : x.stopped ? `stopped the damage from ${x.target}` : `negated ${x.target}` });
+    if (effect && !boardNeedsProblem(effect, after[board], after[other], card)) found.push({ card, effect, self: at && at.side === 'mine' ? { side: 'mine', zone: at.zone, index: at.index, id: card.id, ...uidOf(card), card } : null, what: x.afterBattle ? (AFTER_BATTLE[x.name] || {}).what || 'the battle ended' : x.stopped ? `stopped the damage from ${x.target}` : `negated ${x.target}` });
   }
 
   // You took damage: from your hand (Tragoedia, Gorz) and your face-up cards. self.damage is how much

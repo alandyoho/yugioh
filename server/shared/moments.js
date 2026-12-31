@@ -586,6 +586,8 @@ const OTHERS = [
   }],
   // Rise of the Snake Deity; Byroad Sacrifice; Koa'ki Meiru Prototype; Dimension Wanderer.
   [/^a face-up "([^"]+)" you control is destroyed, except by battle$/i, (m, x) => (x.f.left.some((y) => y.field && y.field.s === 'mine' && !y.field.c.set && y.destroyed && !y.battle && matchesFilter(y.card, { names: [m[1]] })) ? true : null)],
+  // Xyz Xtreme !!.
+  [/^an Xyz Monster you control is destroyed by battle$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.battle && y.field.s === 'mine' && /xyz/i.test(`${y.field.c.frameType || ''} ${y.field.c.type || ''}`)); return l ? goneAbout(l) : null; }],
   [/^a monster on your side of the field is destroyed by battle$/i, (m, x) => (x.f.left.some((y) => y.battle && y.field && y.field.s === 'mine') ? true : null)],
   [/^a face-up "([^"]+)" monster on the field is destroyed during the End Phase$/i, (m, x) => (x.f.duel.phase === 'end' && x.f.left.some((y) => lostMonster(y) && y.destroyed && !y.field.c.set && matchesFilter(y.card, { named: m[1] })) ? true : null)],
   [/^a monster is banished by the effect of "([^"]+)"$/i, (m, x) => (x.f.left.some((y) => y.zone === 'banished' && isMonster(y.card) && y.sentBy && y.sentBy.name === m[1]) ? true : null)],

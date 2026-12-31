@@ -223,6 +223,8 @@ const GUARDS = {
   "Koa'ki Meiru Ghoulungulate": { own: true, fits: (c) => has(c, "Koa'ki Meiru"), cost: ({ b, name }) => fromGrave(b, name, (y) => has(y, "Koa'ki Meiru")) },
   'Desert Protector': { own: true, fits: (c, s) => !sameCopy(c, s) && c.race === 'Insect', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid, destroyed: true }], what: `${s.name} was destroyed` }) },
   'Vylon Tetra': hostGuard(),
+  // Back to its owner's hand, and what follows is asked after the battle (top-rules.js).
+  'Vicious Claw': { ...hostGuard(), cause: 'battle', cost: ({ s, name, row, index }) => ({ ops: [{ op: 'field', board: name, row, index, id: s.id, uid: s.uid, to: 'hand' }], what: `${s.name} was returned to the hand` }) },
   'Lightsworn Sanctuary': { own: true, cause: 'effect', anyZone: true, fits: (c, s) => has(c, 'Lightsworn') && countersOf(s, 'Shine') >= 2, cost: ({ s, name, row, index }) => ({ ops: [{ op: 'mark', board: name, row, index, id: s.id, set: { counters: Number(s.counters) - 2 } }], what: `2 Shine Counters were removed from ${s.name}` }) },
   'Maestroke the Symphony Djinn': { own: true, fits: (c) => isXyz(c) && has(c, 'Djinn') && (c.xyzMaterials || []).length > 0, cost: ({ card, at }) => ({ ops: [{ op: 'detach', board: at.board, index: at.index, id: card.id }], what: `${card.name} detached ${card.xyzMaterials[0].name}` }) },
   'Bujintei Kagutsuchi': { own: true, fits: (c) => has(c, 'Bujin') && c.race === 'Beast-Warrior', cost: ({ s, name, index }) => ((s.xyzMaterials || []).length ? { ops: [{ op: 'detach', board: name, index, id: s.id }], what: `${s.name} detached ${s.xyzMaterials[0].name}` } : null) },
@@ -274,7 +276,8 @@ export function applySwap(boards, ops, { owners, leaving, turn }) {
       const gone = o.op === 'field' ? card.xyzMaterials || [] : o.op === 'detach' ? card.xyzMaterials.slice(0, 1) : [];
       list[o.index] = o.op === 'field' ? { card: { defenseMode: false, exists: false } } : o.op === 'mark' ? { ...card, ...o.set } : { ...card, xyzMaterials: card.xyzMaterials.slice(1) };
       boards[o.board] = { ...b, [row]: list };
-      if (o.op === 'field' && !isToken(card)) toPile(owners(card, o.board), 'graveyard', { ...leaving(card), ...(o.destroyed ? { destroyedTurn: turn || true } : {}) });
+      if (o.to === 'hand') toPile(owners(card, o.board), 'hand', { ...leaving(card), clawTurn: turn });
+      else if (o.op === 'field' && !isToken(card)) toPile(owners(card, o.board), 'graveyard', { ...leaving(card), ...(o.destroyed ? { destroyedTurn: turn || true } : {}) });
       for (const m of gone) toPile(owners(m, o.board), 'graveyard', leaving(m));
     }
   }

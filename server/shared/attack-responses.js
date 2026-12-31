@@ -357,14 +357,20 @@ export function firstDirectNow(board, first) {
 }
 // Confusion Chaff: the attacking monster battles the first one that attacked directly; both are theirs, so
 // is the damage. `stat(index)` gives a monster of theirs its ATK and DEF now.
-export function clashBattle({ mine, theirs, duel, stat, me }) {
-  const pending = duel && duel.pendingAttack, a = pending && slotCard(theirs, pending.attackerIndex), to = pending && firstDirectNow(theirs, firstDirect(duel, pending));
+// Ancient Lamp: another monster of theirs, `chosen` (its index), is attacked instead; a face-down one is flipped.
+export function clashBattle({ mine, theirs, duel, stat, me, chosen = null }) {
+  const pending = duel && duel.pendingAttack, a = pending && slotCard(theirs, pending.attackerIndex);
+  const to = !pending ? null : chosen == null ? firstDirectNow(theirs, firstDirect(duel, pending)) : slotCard(theirs, chosen) && { index: chosen, card: slotCard(theirs, chosen) };
   if (!a || !isIt(a, pending.attackerUid ?? pending.attackerId)) return { problem: 'The attacking monster is no longer there.' };
-  if (!to || to.index === pending.attackerIndex) return { problem: 'The first monster that attacked directly is no longer there.' };
+  if (!to || to.index === pending.attackerIndex) return { problem: chosen == null ? 'The first monster that attacked directly is no longer there.' : 'That monster is no longer there.' };
   const x = stat(pending.attackerIndex), y = stat(to.index), down = !!to.card.defensePosition, against = down ? y.def : y.atk;
   const dead = [...(x.atk > against || (!down && x.atk === against && x.atk > 0) ? [to.index] : []), ...(!down && x.atk <= against && against > 0 ? [pending.attackerIndex] : [])];
   const hurt = down && x.atk > against ? 0 : Math.abs(x.atk - against);
   const t = copy(theirs), m = copy(mine), names = [];
+  if (to.card.set) t.m1[to.index] = { ...to.card, set: false };
+  // The attacked monster was flipped as the Damage Step began.
+  const lamp = chosen == null ? null : slotCard(m, pending.targetIndex);
+  if (lamp && lamp.set) m.m1[pending.targetIndex] = { ...lamp, set: false };
   for (const i of dead) {
     const c = slotCard(t, i), home = c.user === me ? m : t;
     t.m1[i] = emptySlot(); names.push(c.name);
