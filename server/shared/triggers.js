@@ -249,7 +249,9 @@ export function findTriggers(before, after, { me, board }) {
     // "If this card is destroyed and sent to the GY": by battle, or marked when a card or rule
     // destroyed it (card.destroyedTurn); sent any other way (Tributed, as a cost) it isn't.
     const destroyed = fromField && (cause === 'battle' || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn))));
-    add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
+    // Dragunity Arma Leyvaten: the monsters that were equipped to it (self.wore).
+    const wore = fromField ? (was.st || []).map(on).filter((c) => c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card)).map(copyKey) : [];
+    add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}), ...(wore.length ? { wore } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
       (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
         // Dark Mimic LV3: Summoned by the effect of "Dark Mimic LV1", or not.
         && (!(e.onlySummonedBy || e.notSummonedBy) || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && (e.onlySummonedBy ? c.summonedBy && c.summonedBy.name === e.onlySummonedBy : !(c.summonedBy && c.summonedBy.name === e.notSummonedBy)))))
@@ -647,7 +649,7 @@ export function findTriggers(before, after, { me, board }) {
     if (card && !card.set && mine(card)) {
       const direct = declared.targetId == null;
       const target = direct ? null : locate(after, declared.targetId, board, other);
-      add(card, 'attacks', { zone: 'monsters', index: i, ...(target ? { battled: target } : {}) }, `declared an attack${declared.targetName ? ` on ${declared.targetName}` : ''}`, (e) => (!e.onMonster || !direct) && (!e.foeIs || (target && matchesFilter(on(after[other].m1[declared.targetIndex]), e.foeIs))));
+      add(card, 'attacks', { zone: 'monsters', index: i, ...(target ? { battled: target } : {}) }, `declared an attack${declared.targetName ? ` on ${declared.targetName}` : ''}`, (e) => (!e.onMonster || !direct) && (!e.theirsMin || (after[other].m1 || []).map(on).filter(Boolean).length >= e.theirsMin) && (!e.foeIs || (target && matchesFilter(on(after[other].m1[declared.targetIndex]), e.foeIs))));
     }
   }
   // The moments the reader keeps as words (effect.whenText): moments.js. One the timing was missed for

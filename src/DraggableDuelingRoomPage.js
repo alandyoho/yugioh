@@ -40,7 +40,7 @@ import { activatesFromHand, placeFromHand } from "../server/shared/from-hand"
 import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
-import { redirectWrite, tradeForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
+import { redirectWrite, tradeForAttack, lendForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import SearchedCards from "./DuelingRoomPageComponents/SearchedCards"
@@ -1039,6 +1039,29 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`${by.card.name} attacks instead`)
                     continue
                 }
+                // Mutant Mindmaster: your opponent's monster attacks another of theirs instead (lendForAttack).
+                if (step.do === "tradeAttack" && step.how === "lend") {
+                    const pa = this.roomNow().duel && this.roomNow().duel.pendingAttack
+                    if (!pa || pa.by !== me) throw stop("There's no attack to change right now.")
+                    const choose = async (from, question) => {
+                        const keys = from.length === 1 ? [from[0].key] : await this.pickCards({ title: card.name, question, options: from, n: 1, upTo: false })
+                        return keys && from.find(o => keys.includes(o.key))
+                    }
+                    const options = candidates({ mine, theirs, step, self, source: card })
+                    if (!options.length) throw stop("Your opponent has no face-up Attack Position monster.")
+                    const picked = await choose(options, "Take control of which monster? It attacks instead.")
+                    if (!picked) throw stop(null)
+                    const others = candidates({ mine, theirs, step: { ...step, pick: { ...step.pick, filter: { kind: "monster" } } }, self, source: card }).filter(o => o.index !== picked.index)
+                    if (!others.length) throw stop(`There's no other monster for ${picked.card.name} to attack.`)
+                    const next = await choose(others, `Which monster does ${picked.card.name} attack?`)
+                    if (!next) throw stop(null)
+                    const now = lendForAttack({ mine, theirs, pending: pa, picked, next, turn: this.state.duel.turn, me, opponent: them })
+                    if (now.problem) throw stop(now.problem)
+                    await this.updateDuel({ [`${this.state.thisBoard}.m1`]: now.mine.m1, [`${this.state.thatBoard}.m1`]: now.theirs.m1, "duel.pendingAttack": now.pending })
+                    mine = now.mine; theirs = now.theirs
+                    done.push(`Take control of ${picked.card.name}, which attacks ${now.pending.targetName} instead`)
+                    continue
+                }
                 // Magical Arm Shield, Mirror Gate: the monsters of this attack change sides (tradeForAttack).
                 if (step.do === "tradeAttack") {
                     const pa = this.roomNow().duel && this.roomNow().duel.pendingAttack
@@ -1085,6 +1108,8 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Spellbook Organization: "Look at the top 3 cards of your Deck, then return them ... in any order".
                 if (step.do === "orderTop") {
+                    // Orea: as many as the Level of the monster just sent.
+                    if (step.ofLevel) step = { ...step, n: levelOf((lastPicks[0] && lastPicks[0].card) || {}) || 1 }
                     if (step.ofMoved) { if (lastMoved < 2) continue; step = { ...step, n: lastMoved } }
                     const seen = await this.deckOp("get", { order: "draw" })
                     const left = [...((seen && seen.drawOrder) || [])].slice(0, step.n)
