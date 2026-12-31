@@ -42,7 +42,7 @@ test('a duel leaves a small record: cards played, damage, the lowest Life Points
   d.write({ 'guestBoard.lifePoints': 0 }, 'ann');
   const [{ data: r }] = db.listDocuments(RECORDS);
   assert.deepEqual([r.winner, r.how, r.bot, r.host, r.guest], ['ann', 'life', false, 'ann', 'bob']);
-  assert.deepEqual(r.players.ann, { cards: { Frog: 1, 'Big Dragon': 1 }, summons: { synchro: 1 }, chain: 0, bigHit: 5500, bigTurn: 8000, lowest: 8000, end: 8000, deck: "ann's Deck" });
+  assert.deepEqual(r.players.ann, { cards: { Frog: 1, 'Big Dragon': 1 }, summons: { synchro: 1 }, extra: 1, types: null, chain: 0, bigHit: 5500, bigTurn: 8000, lowest: 8000, end: 8000, deck: "ann's Deck" });
   assert.equal(r.players.bob.lowest, 0);
   assert.equal(db.getDocument(RUNNING, 'ann'), null);
   assert.equal(db.listDocuments(FINISHED).length, 1);

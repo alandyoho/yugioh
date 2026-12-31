@@ -56,7 +56,7 @@ import { applyRoomRules } from './rules.js';
 import { createWrites } from './writes.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { recordDuel } from './finishedDuels.js';
-import { RECORDS } from './duelRecords.js';
+import { RECORDS, monsterTypes } from './duelRecords.js';
 import { rivalsOf, statsOf, versus } from './playerStats.js';
 import { roomFor, liveDuels } from './spectate.js';
 import { DECKS, deckId, byName, applyDeckRequest, checkDeckOut, DeckError, settleReturns } from './duelDecks.js';
@@ -212,7 +212,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     const saved = dealt && dealt.deck ? db.getDocument('decks', `${username}-${dealt.deck}`) : null;
     if (!dealt || dealt.startedAt !== (room.duel.startedAt ?? null)) return null;
     const cards = (list) => (Array.isArray(list) ? list : []).map((c) => ({ id: c.id, name: c.name, n: Math.max(1, Math.min(3, Number(c.quantity) || 1)) }));
-    return { name: dealt.deck || null, mainDeck: cards(saved && saved.mainDeck), extraDeck: cards(saved && saved.extraDeck) };
+    return { name: dealt.deck || null, mainDeck: cards(saved && saved.mainDeck), extraDeck: cards(saved && saved.extraDeck), types: monsterTypes(saved && saved.mainDeck) };
   };
   const keepDuel = (host, previous, room, writer, pending = null) => {
     try { recordDuel(db, host, previous, room, room && room.duel ? deckAs(host, room) : undefined, { writer, pending, isBot: (name) => name === practiceBotName() }); } catch (err) { log.error?.('Could not write the duel down:', err.message); }

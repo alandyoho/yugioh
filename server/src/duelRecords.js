@@ -8,11 +8,15 @@
 // facts, collected as the duel is played (recordDuel in finishedDuels.js):
 //   cards      { name: times Summoned or activated }, never a card that was only Set
 //   summons    { fusion, ritual, synchro, xyz }: how many of those monsters
+//   extra      how many monsters they Summoned from their Extra Deck (summons also counts one
+//              brought back from a graveyard); not in the oldest records
 //   chain      the most links in a Chain this player had a link in
+//   types      { Type: how many } of the monsters in their Main Deck; not in the oldest records
 //   bigHit     the most damage they did at once
 //   bigTurn    the most damage they did in one turn
 //   lowest     their lowest Life Points
 import { linksOf } from '../shared/chain-links.js';
+import { sameCopy } from '../shared/copies.js';
 
 export const RECORDS = 'duelRecords';
 const MAX_CARDS = 200;
@@ -21,8 +25,13 @@ const KINDS = ['fusion', 'ritual', 'synchro', 'xyz'];
 const NAMELESS = new Set(['a Token', 'a card', 'a monster']);
 
 const cardIn = (slot) => { const c = slot && slot.card && typeof slot.card === 'object' ? slot.card : slot; return c && c.exists ? c : null; };
+// A card nobody could see before: with a Fusion, Synchro or Xyz Monster, that's the Extra Deck.
+const wasOut = (room, card) => BOARDS.some((key) => {
+  const board = (room && room[key]) || {};
+  return ['m1', 'st', 'hand', 'graveyard', 'banished', 'banishedZone'].some((zone) => Array.isArray(board[zone]) && board[zone].some((slot) => { const c = slot && slot.card && typeof slot.card === 'object' ? slot.card : slot; return c && sameCopy(c, card); }));
+});
 const points = (board) => (board && Number.isFinite(board.lifePoints) ? board.lifePoints : null);
-export const newFacts = () => ({ cards: {}, summons: {}, chain: 0, bigHit: 0, bigTurn: 0, lowest: null });
+export const newFacts = () => ({ cards: {}, summons: {}, extra: 0, chain: 0, bigHit: 0, bigTurn: 0, lowest: null });
 
 // The cards one player Summoned or activated, read from the log lines a write added (duel.js writes them).
 export function playedCards(name, texts) {
@@ -70,6 +79,7 @@ export function addFacts(all, previous, next, lines, { writer = null, pending = 
       const there = (board.m1 || []).map(cardIn).find((c) => c && c.name === card);
       const kind = there && KINDS.find((k) => new RegExp(k, 'i').test(there.type || ''));
       if (kind) facts.summons[kind] = (facts.summons[kind] || 0) + 1;
+      if (kind && kind !== 'ritual' && Number.isFinite(facts.extra) && !wasOut(previous, there)) facts.extra += 1;
     }
     const lp = points(board), had = previous && previous.duel && previous.duel.startedAt === next.duel.startedAt ? points(previous[key]) : null;
     if (lp !== null && (facts.lowest === null || lp < facts.lowest)) facts.lowest = lp;
@@ -99,8 +109,14 @@ export function howItEnded(duel) {
   return 'card';
 }
 
-// deckOf(name) is that player's Deck name, or null. isBot(name): the practice bot.
-export function recordOf(room, all, { startedAt, at, deckOf = () => null, isBot = () => false }) {
+export function monsterTypes(cards) {
+  const types = {};
+  for (const c of Array.isArray(cards) ? cards : []) if (c && /Monster/.test(c.type || '') && typeof c.race === 'string') types[c.race] = (types[c.race] || 0) + Math.max(1, Math.min(3, Number(c.quantity) || 1));
+  return types;
+}
+
+// deckOf(name) is that player's Deck name, or null; typesOf(name) its monsters' Types. isBot(name): the practice bot.
+export function recordOf(room, all, { startedAt, at, deckOf = () => null, typesOf = () => null, isBot = () => false }) {
   const { duel, match } = room;
   const names = [room.host, room.opponent];
   const end = Object.fromEntries(names.map((n, i) => [n, points(room[BOARDS[i]])]));
@@ -108,6 +124,6 @@ export function recordOf(room, all, { startedAt, at, deckOf = () => null, isBot 
     at, startedAt, turns: duel.turn, first: duel.firstPlayer || null, host: names[0], guest: names[1],
     winner: duel.result.winner || null, how: howItEnded(duel), bot: names.some(isBot),
     match: match ? { over: !!match.over, winner: match.winner || null, wins: { [names[0]]: match.wins.host, [names[1]]: match.wins.guest } } : null,
-    players: Object.fromEntries(names.map((n) => [n, { ...((all && all.players[n]) || newFacts()), end: end[n], deck: deckOf(n) }])),
+    players: Object.fromEntries(names.map((n) => [n, { ...((all && all.players[n]) || newFacts()), end: end[n], deck: deckOf(n), types: typesOf(n) }])),
   };
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BADGES, badgeOf, badgesOf } from '../shared/badges.js';
-import { RECORDS } from '../src/duelRecords.js';
+import { BADGES, badgeOf, badgesOf, mainType } from '../shared/badges.js';
+import { addFacts, monsterTypes, RECORDS } from '../src/duelRecords.js';
 import { createServer } from '../src/server.js';
 
 let at = 0;
@@ -12,11 +12,11 @@ const rec = (winner, mine = {}, more = {}) => ({
 const earned = (records, name = 'ann') => badgesOf(records, name).filter((b) => b.earned).map((b) => b.id);
 const has = (id, ...records) => earned(records).includes(id);
 
-test('forty badges, each its own', () => {
-  assert.equal(BADGES.length, 40);
-  assert.equal(new Set(BADGES.map((b) => b.id)).size, 40);
-  assert.equal(new Set(BADGES.map((b) => b.name)).size, 40);
-  assert.equal(new Set(BADGES.map((b) => b.how)).size, 40);
+test('sixty-three badges, each its own', () => {
+  assert.equal(BADGES.length, 63);
+  assert.equal(new Set(BADGES.map((b) => b.id)).size, 63);
+  assert.equal(new Set(BADGES.map((b) => b.name)).size, 63);
+  assert.equal(new Set(BADGES.map((b) => b.how)).size, 63);
   assert.deepEqual(earned([]), []);
   assert.equal(badgeOf('nope'), null);
 });
@@ -45,6 +45,45 @@ test('one duel is enough for these', () => {
   assert.deepEqual(earned([rec('bob', { chain: 4 })]), ['chain-3', 'chain-4']);
   assert.ok(has('all-kinds', rec('bob', { summons: { fusion: 1, ritual: 1 } }), rec('bob', { summons: { synchro: 1, xyz: 2 } })));
   assert.ok(has('storm', rec('bob', { summons: { xyz: 3, synchro: 2 } })) && !has('storm', rec('bob', { summons: { xyz: 3 } }), rec('bob', { summons: { xyz: 2 } })));
+});
+
+test('ten losses in a row', () => {
+  const lost = (n) => Array.from({ length: n }, () => rec('bob'));
+  assert.ok(has('losses-10', ...lost(10)));
+  assert.ok(!has('losses-10', ...lost(9), rec('ann'), rec('bob')));
+  assert.ok(!has('losses-10', ...lost(9), rec(null), rec('bob')), 'a draw ends it');
+  assert.ok(has('losses-10', ...lost(10), rec('ann')), 'and it stays earned');
+});
+
+test('won without the Extra Deck, against someone who used theirs', () => {
+  const duel = (mine, theirs, winner = 'ann', more = {}) => { const r = rec(winner, mine, more); Object.assign(r.players.bob, theirs); return r; };
+  assert.ok(has('no-extra', duel({ extra: 0 }, { extra: 1 })));
+  assert.ok(has('no-extra', duel({ extra: 0, summons: { synchro: 1 } }, { extra: 1 })), 'one brought back from a graveyard is fine');
+  assert.ok(has('no-extra', duel({ extra: 0 }, { extra: 2 }, 'ann', { how: 'surrender' })));
+  assert.ok(!has('no-extra', duel({ extra: 1 }, { extra: 1 })));
+  assert.ok(!has('no-extra', duel({ extra: 0 }, { extra: 0 })));
+  assert.ok(!has('no-extra', duel({ extra: 0 }, { extra: 1 }, 'bob')));
+  assert.ok(has('no-extra', duel({}, { summons: { xyz: 1 } })) && !has('no-extra', duel({ summons: { fusion: 1 } }, { summons: { xyz: 1 } })), 'older records');
+});
+
+test('a monster from the Extra Deck, or back from a graveyard', () => {
+  const room = (m1, graveyard = []) => ({ host: 'ann', opponent: 'bob', duel: { startedAt: 1, turn: 1 }, hostBoard: { m1, graveyard, lifePoints: 8000 }, guestBoard: { lifePoints: 8000 } });
+  const dragon = { id: 1, uid: 'x1', name: 'Stardust Dragon', type: 'Synchro Monster', exists: true };
+  const line = [{ text: 'ann summoned Stardust Dragon.' }];
+  const first = addFacts(null, room([]), room([dragon]), line).players.ann;
+  assert.deepEqual([first.extra, first.summons.synchro], [1, 1]);
+  const back = addFacts(null, room([], [dragon]), room([dragon]), line).players.ann;
+  assert.deepEqual([back.extra, back.summons.synchro], [0, 1]);
+});
+
+test('won with a Deck of one Type', () => {
+  assert.ok(has('type-dragon', rec('ann', { types: { Dragon: 8, Fairy: 2 } })));
+  assert.ok(!has('type-dragon', rec('ann', { types: { Dragon: 11, Fairy: 3 } })), '79%');
+  assert.ok(!has('type-dragon', rec('ann', { types: { Dragon: 9 } })), 'too few monsters');
+  assert.ok(!has('type-dragon', rec('bob', { types: { Dragon: 20 } })));
+  assert.ok(has('type-winged-beast', rec('ann', { types: { 'Winged Beast': 12 } })));
+  assert.equal(mainType(undefined), null);
+  assert.deepEqual(monsterTypes([{ type: 'Effect Monster', race: 'Dragon' }, { type: 'Normal Monster', race: 'Dragon', quantity: 3 }, { type: 'Spell Card', race: 'Normal' }, null]), { Dragon: 4 });
 });
 
 test('a Match won 2–0', () => {

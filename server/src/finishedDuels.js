@@ -47,8 +47,10 @@ export function addToRunning(stored, previous, next, by = {}) {
   };
 }
 
+const cardsOnly = (deck) => { if (!deck) return deck; const { types, ...rest } = deck; return rest; };
+
 // Called in the same transaction as the room write. deckOf(username) is that player's Deck name
-// and cards for this duel, or null; writer and pending: see addFacts (duelRecords.js).
+// cards and monster Types for this duel, or null; writer and pending: see addFacts (duelRecords.js).
 export function recordDuel(db, host, previous, next, deckOf = () => null, { writer = null, pending = null, isBot } = {}) {
   if (!next || !next.duel || !next.opponent) return;
   const { duel } = next;
@@ -65,12 +67,12 @@ export function recordDuel(db, host, previous, next, deckOf = () => null, { writ
   db.putDocument(FINISHED, `${last}-${host}`, {
     host: next.host || host, room: host, guest: next.opponent, startedAt: running.startedAt, endedAt: last, turns: duel.turn, result: duel.result,
     ...(next.match ? { match: next.match } : {}),
-    decks: { host: deckOf(next.host), guest: deckOf(next.opponent) },
+    decks: { host: cardsOnly(deckOf(next.host)), guest: cardsOnly(deckOf(next.opponent)) },
     boards: { hostBoard: lastBoard(next.hostBoard), guestBoard: lastBoard(next.guestBoard) },
     lines: running.lines, byTurn: running.turns,
   });
   // The small record for stats, never deleted.
-  db.putDocument(RECORDS, `${last}-${host}`, recordOf(next, running.facts, { startedAt: running.startedAt, at: last, deckOf: (name) => (deckOf(name) || {}).name || null, isBot }));
+  db.putDocument(RECORDS, `${last}-${host}`, recordOf(next, running.facts, { startedAt: running.startedAt, at: last, deckOf: (name) => (deckOf(name) || {}).name || null, typesOf: (name) => (deckOf(name) || {}).types || null, isBot }));
   db.deleteDocument(RUNNING, host);
   // The oldest go once there are more than KEEP.
   db.raw.prepare('DELETE FROM documents WHERE collection = ? AND id NOT IN (SELECT id FROM documents WHERE collection = ? ORDER BY id DESC LIMIT ?)').run(FINISHED, FINISHED, KEEP);
