@@ -196,7 +196,7 @@ async function negatedByYou(card, self, target) {
   const at = Date.now();
   const zone = self && self.zone;
   await api.update('rooms', ROOM, { 'duel.pendingActivation': { by: BOT, board: 'guestBoard', kind: activationKind(card), ...(/Spell/.test(card.type || '') && card.race === 'Normal' ? { normal: true } : {}), name: card.name, id: card.id, zone, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}) }, 'duel.activationAnswer': null });
-  let told = false;
+  let told = false, gone = 0;
   for (let i = 0; !roomGone && !over(); i++) {
     const top = latest.duel && latest.duel.pendingActivation;
     if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
@@ -211,6 +211,8 @@ async function negatedByYou(card, self, target) {
       lastAnswer = a;
       return !!a.negated;
     }
+    // The question is gone and there's no answer to it (the turn ended just then): nobody negated it.
+    if (!top) { if (++gone > 8) { log(`No answer about ${card.name}: carrying on.`); return false; } } else gone = 0;
     if (!told && i > 2) { told = true; log(`Waiting for you to respond to ${card.name}.`); }
     await sleep(700);
     if (i % 5 === 4) latest = (await getDoc(api, 'rooms', ROOM)) || latest;
@@ -958,6 +960,12 @@ async function carryOut(card, effect, self, me, want = null) {
   if (!asked) { log(`${card.name} couldn't be carried out.`); return null; }
   if (asked.negated) return null;
   me = structuredClone(latest.guestBoard);
+  // Its costs may have moved the card using it (Machina Fortress, once the cards beside it in the
+  // hand are discarded).
+  if (asked.paid.length && ['hand', 'graveyard'].includes(self.zone)) {
+    const at = (me[self.zone] || []).findIndex((c) => c && sameCopy(c, card));
+    if (at >= 0) self = { ...self, index: at };
+  }
   const handBefore = new Set((me.hand || []).map((c) => c && c.id));
   const r = await runEffect({ card, answer: lastAnswer || (damageTurned(latest.duel, BOT) ? { reflect: 1 } : null), effect: asked.rest, mine: me, theirs: structuredClone(latest.hostBoard), self, me: BOT, opponent: HOST, io, decks, want, turn: latest.duel && latest.duel.turn });
   if (r) r.done = [...asked.paid, ...r.done];
@@ -1187,10 +1195,11 @@ async function plannedMain(attacks) {
   for (let n = 0; n < 14 && !over() && !roomGone; n++) {
     await waitForTheirEffect();
     if (!['main1', 'main2'].includes(latest.duel.phase)) return;
+    const began = Date.now();
     const move = await chooseMove({ mine: structuredClone(latest.guestBoard), theirs: structuredClone(latest.hostBoard), duel: latest.duel, bot: BOT, host: HOST, mainDeck: botDeck || [], extraDeck: botExtra || [], rules: RULES, attacks, tried });
     if (!move) { log(`No better move. Hand: ${(latest.guestBoard.hand || []).map((c) => c.name).join(', ') || 'empty'}`); return; }
     const { action } = move;
-    log(`Plan (+${move.gain > 100000 ? 'win' : Math.round(move.gain)}): ${move.line.join(', ')}`);
+    log(`Plan (+${move.gain > 100000 ? 'win' : Math.round(move.gain)}, ${Date.now() - began} ms): ${move.line.join(', ')}`);
     const before = place();
     try { await carryOutMove(action); } catch (err) { log(`${action.card.name} failed:`, err.message); }
     latest = (await getDoc(api, 'rooms', ROOM)) || latest;
