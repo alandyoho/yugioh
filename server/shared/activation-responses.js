@@ -595,7 +595,17 @@ export function applyActivationWindow(previous, next) {
   if (was && was.at === p.at) return next;
   if ((Array.isArray(p.chain) && p.chain.length) || p.summon) return next; // applyChainRule
   if (asksAlways(next, other(p.board)) || findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
-  return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false }, reveal: revealOf(p) } };
+  const becomes = dianaira(next, p);
+  const ev = duel.event ? [].concat(duel.event) : [];
+  return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false, ...(becomes ? { retarget: becomes.retarget } : {}) }, reveal: revealOf(p), ...(becomes ? { used: [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), becomes.used], event: [...ev, becomes.event] } : {}) } };
+}
+// Fabled Dianaira: once per turn, the first Normal Spell of her player's opponent becomes "Your opponent discards 1 card".
+function dianaira(room, link) {
+  if (link.kind !== 'spell' || !link.normal) return null;
+  const foe = other(link.board), by = foe === 'hostBoard' ? room.host : room.opponent, key = 'Fabled Dianaira#becomes', turn = room.duel.turn;
+  const queen = ((room[foe] || {}).m1 || []).map(cardIn).find((c) => exists(c) && !c.set && !c.negated && c.name === 'Fabled Dianaira');
+  if (!queen || (room.duel.used || []).some((u) => u && u.key === key && u.by === by && u.turn === turn)) return null;
+  return { retarget: { by, name: queen.name, id: queen.id, where: 'dianaira' }, used: { by, key, turn }, event: { by, kind: 'effectBecame', name: queen.name, target: link.name } };
 }
 // Whether the player of that board asked to be asked every time (room.alwaysAsk).
 export function asksAlways(room, board) {
@@ -891,17 +901,8 @@ export function applyChainRule(previous, next) {
     if (entry.oncePerTurn) used.push(responseUse(link, next.duel.turn));
   }
   const negated = links.map((l) => negatedAt.has(l.at));
-  // Fabled Dianaira: once per turn, the first Normal Spell of her player's opponent becomes "Your opponent discards 1 card".
-  if (!negated[0] && !retarget && links[0].kind === 'spell' && (links[0].normal || p.normal)) {
-    const foe = other(links[0].board), by = next[BOARD_OF[foe]];
-    const queen = (boards[foe].m1 || []).map(cardIn).find((c) => exists(c) && !c.set && !c.negated && c.name === 'Fabled Dianaira');
-    const key = 'Fabled Dianaira#becomes';
-    if (queen && !(next.duel.used || []).some((u) => u && u.key === key && u.by === by && u.turn === next.duel.turn)) {
-      retarget = { by, name: queen.name, id: queen.id, where: 'dianaira' };
-      used.push({ by, key, turn: next.duel.turn });
-      events.push({ by, kind: 'effectBecame', name: queen.name, target: links[0].name });
-    }
-  }
+  const becomes = !negated[0] && !retarget && dianaira({ ...next, ...boards }, { ...links[0], normal: links[0].normal || p.normal });
+  if (becomes) { retarget = becomes.retarget; used.push(becomes.used); events.push(becomes.event); }
   // A Summon response at the bottom that wasn't negated: it resolves (the server does it, as
   // there's no one waiting to carry it out).
   const base = links[0];

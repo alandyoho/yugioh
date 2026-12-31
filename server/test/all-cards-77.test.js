@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { parseActions, applyStep, candidates as listed, withCount, ownNeedsProblem, prisonerOf } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { damageStepOptions } from '../shared/battle-tricks.js';
-import { applyChainRule, findActivationResponses, followUpEffect } from '../shared/activation-responses.js';
+import { applyActivationWindow, applyChainRule, findActivationResponses, followUpEffect } from '../shared/activation-responses.js';
 import { battleModWrite } from '../shared/attack-responses.js';
 import { applyRoomRules } from '../src/rules.js';
 let id = 76950;
@@ -78,6 +78,9 @@ test('Desperate Tag: no battle damage, then a Warrior from the hand', () => {
   const { r } = offered({ atk: 1000 }), after = { name: tag.name, id: tag.id, user: 'yugi' };
   const w = battleModWrite(r.duel, 'noDamage', 'yugi', { afterBattle: after })['duel.pendingAttack.modifiers'];
   assert.deepEqual([w.noDamageDefender, w.afterBattle.name], [true, 'Desperate Tag']);
+  const was = room(board({ s: [tag], hand: [card('W')] }), board()), now = structuredClone(was);
+  now.duel.followUps = [{ ...after, afterBattle: true, target: '', at: 'battle:3', turn: 3 }];
+  assert.equal(findTriggers(was, now, { me: 'yugi', board: 'hostBoard' }).filter((t) => t.card.name === tag.name).length, 1);
   const e = followUpEffect({ ...after, afterBattle: true }, tag), warrior = card('W'), b = board({ hand: [warrior, card('Fiend', { race: 'Fiend' })] });
   assert.deepEqual(candidates({ mine: b, theirs: board(), step: e.steps[0] }).map((o) => o.card.name), ['W']);
 });
@@ -118,5 +121,9 @@ test('Fabled Dianaira: the first Normal Spell each turn becomes a discard', () =
   const d = run();
   assert.equal(d.activationAnswer.retarget.where, 'dianaira');
   assert.ok(d.used.some((u) => u.by === 'yugi' && u.turn === 3));
+  // Nobody could answer it: the server settles it at once.
+  const open = room(board({ m: [real('Fabled Dianaira')] }), board(), { turnPlayer: 'kaiba' }), sent = structuredClone(open);
+  sent.duel.pendingActivation = { by: 'kaiba', board: 'guestBoard', kind: 'spell', normal: true, name: 'Raigeki', id: 9, at: 5, turn: 3 };
+  assert.equal(applyActivationWindow(open, sent).duel.activationAnswer.retarget.where, 'dianaira');
   assert.deepEqual([run({ normal: undefined }).activationAnswer.retarget, run({}, { used: d.used }).activationAnswer.retarget, run({}, {}, { negated: true }).activationAnswer.retarget], [undefined, undefined, undefined]);
 });
