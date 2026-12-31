@@ -5149,7 +5149,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
 
 // After a Normal or Quick-Play Spell, or a Normal Trap, resolves, it goes to the graveyard.
 // Swords of Revealing Light: "After this card's activation, it remains on the field" (countdowns.js takes it off).
-export const leavesAfterUse = (card) => !!card && !/\bit remains on the field\b|\bremains face-up on the field after activation\b/i.test(card.desc || '') && ((/Spell/.test(card.type || '') && ['Normal', 'Quick-Play', 'Ritual'].includes(card.race)) || (/Trap/.test(card.type || '') && card.race === 'Normal'));
+export const leavesAfterUse = (card) => !!card && !/\bit remains on the field\b|\bremains face-up on the field after activation\b/i.test(card.desc || '') && ((/Spell/.test(card.type || '') && ['Normal', 'Quick-Play', 'Ritual'].includes(card.race)) || (/Trap/.test(card.type || '') && ['Normal', 'Counter'].includes(card.race)));
 
 // Why a Summon procedure's condition (effect.needs) isn't met now, or null.
 export function needsProblem(effect, mine) {
