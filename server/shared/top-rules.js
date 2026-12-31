@@ -202,7 +202,7 @@ const COVERS = {
   Apocatequil: [/^While this card is face-up on the field, it is Level 5 if you control a face-up Tuner monster/i],
   // A second attack while the opponent still controls a monster (attacksAllowed).
   'Rose Tentacles': [/^At the start of your Battle Phase, for each Plant-Type monster your opponent/i],
-  'Tyrant Dragon': [/^During your Battle Phase, if your opponent controls a monster after this card's first attack/i],
+  'Tyrant Dragon': [/^During your Battle Phase, if your opponent controls a monster after this card's first attack/i, /^This card cannot be Special Summoned from the (?:GY|Graveyard), unless you Tribute 1 Dragon/i],
   'Helios Trice Megistus': [/^After this card attacks, it can attack once more if your opponent controls a monster/i],
   'Chain Thrasher': [/^This card can attack 1 additional time during the same Battle Phase for each/i],
   'ZW - Asura Strike': [/^While this card is equipped to a monster, that monster can attack all monsters your opponent controls once each/i],
@@ -857,6 +857,11 @@ export function applyTopRules(previous, next, writer) {
   const lasting = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c) && y.board === x.board));
   const battle = was.pendingAttack && !sameAttack(duel.pendingAttack, was.pendingAttack) ? was.pendingAttack : null;
 
+  // Maharaghi, Normal Summoned or flipped face-up: it shows the top card in its player's next Draw Phase, from the hand by then.
+  for (const x of upNamed(out, 'Maharaghi')) {
+    if (x.row !== 'm1' || x.c.specialSummoned || x.c.foresaw === turn || upNamed(previous, 'Maharaghi').some((y) => sameCopy(y.c, x.c))) continue;
+    out = setSlot(out, x.board, x.row, x.index, { ...x.c, foresaw: turn });
+  }
   // Sword of the Soul-Eater: once it's equipped, its player's other Normal Monsters are Tributed.
   for (const x of upNamed(out, 'Sword of the Soul-Eater')) {
     if (x.c.negated || !x.c.equippedTo || x.c.souls != null) continue;

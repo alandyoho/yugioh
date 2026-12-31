@@ -1051,6 +1051,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
       if (revived || offPath) problems.push(`${card.name} can only be Special Summoned ${way}, not from the ${{ graveyard: 'graveyard', banished: 'banished cards', hand: 'hand', deck: 'Deck' }[from]}.`);
     }
     if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${{ deck: 'Deck', hand: 'hand', banished: 'banished cards' }[from] || 'Graveyard'}.`);
+    if (card.name === 'Tyrant Dragon' && from === 'graveyard') problems.push('Tyrant Dragon can only be Special Summoned from the Graveyard if you Tribute 1 Dragon monster.');
     if ((r.cannotSpecialSummonFrom || []).includes('graveUnlessField') && from === 'graveyard' && !(card.left && card.left.from === 'field')) problems.push(`${card.name} can only be Special Summoned from the Graveyard if it was sent there from the field.`);
     const stopper = [[boards[0], boards[1]], [boards[1], boards[0]]].flatMap(([b, o]) => (b ? fieldCards(b, o, 'neitherPlayerSpecialSummons') : []))[0];
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);

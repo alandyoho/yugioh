@@ -1935,6 +1935,8 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   if (n.marked && !(card && card[n.marked])) return `${card ? card.name : 'This card'} doesn't have this effect.`;
   if (n.notEquipped && card && card.equippedTo) return `${card.name} is already equipped to a monster.`;
   if (n.tributesNow && !(card && duel && card.summonedTurn === duel.turn && !card.specialSummoned && (card.tributes || []).length === n.tributesNow)) return `${card ? card.name : 'This card'} wasn't Tribute Summoned with ${n.tributesNow} Tribute${n.tributesNow > 1 ? 's' : ''} this turn.`;
+  // Maharaghi: marked on your own turn, or on the turn before this one.
+  if (n.markBefore && !(card && duel && card[n.markBefore] != null && duel.turn > card[n.markBefore] && duel.turn - card[n.markBefore] <= 2)) return `${card ? card.name : 'This card'} wasn't Normal Summoned or flipped face-up since your last Draw Phase.`;
   if (n.markNow && !(card && duel && card[n.markNow] === duel.turn)) return `${card ? card.name : 'This card'} wasn't activated this turn.`;
   if (n.hostNamed || n.hostKilled || n.hostAttacked) {
     const to = card && card.equippedTo, host = to && [mine, theirs].flatMap((b) => ((b && b.m1) || []).map(cardIn)).find((c) => exists(c) && sameCopy(c, to));
@@ -2751,6 +2753,13 @@ export function endPhaseReturn(card) {
   return null;
 }
 
+// Madolche Chateau: a "Madolche" monster's effect that would return monsters in your graveyard to
+// the Deck. You may add them to your hand instead.
+export function chateauSaves(step, card, mine, picks) {
+  return !!(step && step.do === 'move' && step.to === 'deck' && card && /Monster/.test(card.type || '') && matchesFilter(card, { named: 'Madolche' })
+    && picks.length > 0 && picks.every((p) => p.side === 'mine' && p.zone === 'graveyard' && /Monster/.test((p.card && p.card.type) || ''))
+    && ((mine && mine.st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Madolche Chateau'));
+}
 // A step in words, with what it does to the monster afterwards.
 // Without the double space an empty "from" leaves (the monster it battled).
 // A coin toss or die roll: { ok, result } (result in words, for the log).
