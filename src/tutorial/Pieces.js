@@ -83,13 +83,13 @@ export function PhaseBar({ phase, first, off }) {
   );
 }
 
-/** Your Deck, with how many cards are left in it. */
-export const DeckPile = forwardRef(function DeckPile({ count, width, height, onPress, disabled }, ref) {
+/** Your Deck, or your Extra Deck, with how many cards are left in it. open: its cards are being shown. */
+export const DeckPile = forwardRef(function DeckPile({ count, width, height, onPress, disabled, name = 'Deck', open }, ref) {
   return (
     <TouchableOpacity ref={ref} onPress={onPress} disabled={disabled} activeOpacity={0.7} style={{ width, height }}
-      accessibilityRole="button" accessibilityLabel={`Your Deck, ${count} ${count === 1 ? 'card' : 'cards'}`} accessibilityState={{ disabled: !!disabled }}>
-      <Face faceDown />
-      <View pointerEvents="none" style={styles.badge}><Text style={styles.badgeText}>{count}</Text></View>
+      accessibilityRole="button" accessibilityLabel={`Your ${name}, ${count} ${count === 1 ? 'card' : 'cards'}`} accessibilityState={{ disabled: !!disabled, expanded: open }}>
+      <Face faceDown picked={open} />
+      <View pointerEvents="none" style={styles.badge}><Text style={styles.badgeText}>{name === 'Deck' ? count : `Extra ${count}`}</Text></View>
     </TouchableOpacity>
   );
 });
@@ -98,9 +98,9 @@ const HOLD = 380;
 
 /**
  * A card. onDrop(x, y) gets where it was let go, in the window; onTap and onHold are the other two
- * touches. `move` is an Animated.ValueXY the lesson uses to send it into a fight.
+ * touches. under: how many Xyz Materials it has. `move` is an Animated.ValueXY the lesson uses to send it into a fight.
  */
-export const LessonCard = forwardRef(function LessonCard({ k, width, height, picked, faceDown, turned, badge, atk, label, onTurn, move, disabled, onDrop, onTap, onHold, onLift, style }, ref) {
+export const LessonCard = forwardRef(function LessonCard({ k, width, height, picked, faceDown, turned, badge, atk, under, label, onTurn, move, disabled, onDrop, onTap, onHold, onLift, style }, ref) {
   const drag = useRef(new Animated.ValueXY()).current;
   const [lifted, setLifted] = useState(false);
   const now = useRef({});
@@ -139,7 +139,7 @@ export const LessonCard = forwardRef(function LessonCard({ k, width, height, pic
       {...pan.panHandlers}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={label || (faceDown ? `${card.name}, face-down` : card.sort ? `${card.name}, ${card.kind}` : `${card.name}, ${atk ?? card.atk} attack, ${card.def} defense${turned ? ', in Defense Position' : ''}`)}
+      accessibilityLabel={label || (faceDown ? `${card.name}, face-down` : card.sort ? `${card.name}, ${card.kind}` : `${card.name}, ${atk ?? card.atk} attack, ${card.def} defense${under === undefined ? '' : `, ${under} ${under === 1 ? 'material' : 'materials'}`}${turned ? ', in Defense Position' : ''}`)}
       accessibilityHint="Selects it. Double-tap and hold to read it."
       accessibilityState={{ selected: !!picked }}
       onAccessibilityTap={() => !disabled && onTap?.()}
@@ -151,6 +151,7 @@ export const LessonCard = forwardRef(function LessonCard({ k, width, height, pic
       {/* Sideways it has to fit the same zone, so it's smaller. */}
       <View style={[{ flex: 1 }, turned && { transform: [{ rotate: '90deg' }, { scale: (width / height) * 1.1 }] }]}><Face k={k} faceDown={faceDown} picked={picked} /></View>
       {badge ? <View pointerEvents="none" style={styles.badge}><Text style={styles.badgeText} numberOfLines={1}>{badge}</Text></View> : null}
+      {under !== undefined ? <View pointerEvents="none" style={styles.under}><Text style={styles.underText}>{under}</Text></View> : null}
     </Animated.View>
   );
 });
@@ -254,6 +255,8 @@ const styles = StyleSheet.create({
   backEye: { width: '46%', aspectRatio: 1.5, borderRadius: 20, backgroundColor: palette.base, borderWidth: 2, borderColor: '#E3B45F' },
   badge: { position: 'absolute', left: -7, right: -7, bottom: -7, paddingVertical: 1, borderRadius: 3, backgroundColor: palette.baseDeep, borderWidth: 1, borderColor: palette.zoneLine },
   badgeText: { fontSize: 11, lineHeight: 14, fontWeight: '800', textAlign: 'center', color: palette.text, fontVariant: ['tabular-nums'] },
+  under: { position: 'absolute', right: -8, top: -8, minWidth: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.amber },
+  underText: { fontSize: 13, lineHeight: 16, fontWeight: '900', color: palette.baseDeep },
   spot: { position: 'absolute', left: 0, top: 0 },
   ripple: { position: 'absolute', left: -24, top: -24, width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: palette.cyan },
   ghost: { position: 'absolute', left: -30, top: -44, width: 60, height: 87, opacity: 0.7 },

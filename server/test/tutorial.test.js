@@ -4,15 +4,17 @@ import fs from 'node:fs';
 
 // The app's files aren't next to the server's on the Pi: these tests are skipped there.
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
-const { answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
+const { answerCard, answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
 const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
 const { repliesOf, openChain, addLink, vexReply, runChain, resolveChain, speedOf } = await import('../../src/tutorial/chain.js').catch(missing);
+const { materialsWrong } = await import('../../src/tutorial/extra.js').catch(missing);
 const test = (name, body) => run(name, { skip: !LESSONS }, body);
 
 // Every way to play a board out: the winning lines, without the moves that change nothing.
 const nameOf = (board, move) => plainName(board, move) + (move.replies?.some(Boolean) ? ` + ${move.replies.filter(Boolean).join(' + ')}` : '');
 const plainName = (board, move) => {
   if (move.type === 'summon') return `${move.how} ${move.card}`;
+  if (move.type === 'special') return `${move.card} (${move.zones.map((z) => board.mine[z].k).sort().join(' + ')})`;
   if (move.type === 'turn') return `turn ${board.mine[move.zone].k}`;
   if (['end', 'next', 'draw'].includes(move.type)) return move.type;
   if (move.type === 'cast' || move.type === 'place') return `${move.type} ${move.card}`;
@@ -51,10 +53,11 @@ function wanted(step, board) {
   const foe = board.foe.findIndex(Boolean);
   if (step.act === 'end') {
     const answers = [];
-    for (let b = board, event = vexEvent(b); event; b = vexPlay(b, event, answers.at(-1)).board, event = vexEvent(b)) answers.push(answersTo(b, event)[0] ?? null);
-    assert.deepEqual(answers.filter((z) => z !== null).map((z) => board.back[z].k), step.answer ? [step.answer] : [], 'he can be answered exactly when the lesson says so');
+    for (let b = board, event = vexEvent(b); event; b = vexPlay(b, event, answers.at(-1)).board, event = vexEvent(b)) answers.push(step.letIn ? null : answersTo(b, event)[0] ?? null);
+    assert.deepEqual([...new Set(answers.filter((z) => z !== null).map((z) => answerCard(board, z)))], step.answer ? [step.answer] : [], 'he can be answered exactly when the lesson says so');
     return { type: 'end', answers };
   }
+  if (step.with) { const zones = step.with.map((k) => zoneOf(board.mine, k)); return { type: 'special', card: step.card, zones, zone: zones[0] ?? board.mine.findIndex((m) => !m) }; }
   if (step.act === 'draw' || step.why === 'firstDraw') return { type: 'draw' };
   if (step.act === 'discard') return { type: 'discard', card: board.hand[0] };
   if (step.act === 'cast' || step.act === 'place') return { type: step.act, card: step.card, zone: 2, target: step.target ? { side: 'mine', zone: zoneOf(board.mine, step.target) } : null };
@@ -301,7 +304,10 @@ run('card numbers match the card library', { skip: !CARDS || !fs.existsSync(new 
   for (const card of Object.values(CARDS)) {
     const real = all.find((c) => c.id === card.id);
     if (card.sort) assert.deepEqual([card.name, card.kind, card.desc], [real.name, `${real.race} ${real.type.replace(' Card', '')}`, real.desc]);
-    else assert.deepEqual([card.name, card.atk, card.def, card.level, card.kind], [real.name, real.atk, real.def, real.level, real.race]);
+    else assert.deepEqual([card.name, card.atk, card.def, card.level || card.rank, card.kind], [real.name, real.atk, real.def, real.level, real.race]);
+    if (card.sort) continue;
+    assert.deepEqual([!!card.tuner, card.from], [/Tuner/.test(real.type), /(XYZ|Synchro|Fusion)/.exec(real.type)?.[1].toLowerCase()]);
+    if (card.fuse) assert.deepEqual(card.fuse.map((k) => CARDS[k].name), [...real.desc.matchAll(/"([^"]+)"/g)].slice(0, 2).map((m) => m[1]));
   }
 });
 
@@ -466,4 +472,66 @@ test('Chains keep every card: nothing appears twice or vanishes early', () => {
     }
   }
   assert.deepEqual(resolveChain(openChain(makeBoard({ chains: true, mine: { 0: 'fang' } }), { type: 'attack', from: 0, to: null })), []);
+});
+
+// Unit 6: the Extra Deck.
+const onField = (zones) => zones.filter(Boolean).map((m) => m.k);
+
+test('materials: Levels, Tuners and Ranks', () => {
+  const b = makeBoard({ mine: { 0: 'tune', 1: 'ox', 2: 'doll', 3: { k: 'pearl', under: [] }, 4: 'soldier' }, extra: ['pearl', 'gaia', 'archfiend'] });
+  const ok = (k, zones) => materialsWrong(b, k, zones) === null;
+  assert.deepEqual([ok('pearl', [1, 2]), ok('pearl', [0, 1]), ok('pearl', [1]), ok('pearl', []), ok('pearl', [1, 3])], [true, false, false, false, false]);
+  assert.deepEqual([ok('archfiend', [0, 1]), ok('archfiend', [1, 4]), ok('archfiend', [0, 3]), ok('gaia', [0, 1]), ok('gaia', [0, 4]), ok('gaia', [0])], [true, false, false, false, true, false]);
+  assert.match(materialsWrong(b, 'gaia', [0, 1]), /3 \+ 4 = 7/);
+  assert.match(materialsWrong(b, 'archfiend', [0, 3]), /Rank/);
+  assert.match(materialsWrong(b, 'blackskull', [0, 1]), /Polymerization/);
+  assert.ok(!materialsWrong(makeBoard({ mine: { 0: 'ox', 1: { k: 'doll', pos: 'def' } }, extra: ['pearl'] }), 'pearl', [0, 1]), 'Defense Position is fine');
+  assert.ok(materialsWrong(makeBoard({ mine: { 0: 'ox', 1: { k: 'doll', pos: 'set' } }, extra: ['pearl'] }), 'pearl', [0, 1]), 'face-down isn’t');
+});
+
+test('Extra Deck Summons: where the materials go, and the Normal Summon is left alone', () => {
+  const b = makeBoard({ mine: { 1: 'ox', 3: 'doll' }, hand: ['tune'], extra: ['pearl', 'archfiend'] });
+  const xyz = play(b, { type: 'special', card: 'pearl', zones: [3, 1], zone: 3 }).board;
+  assert.deepEqual([xyz.mine[3].k, xyz.mine[3].under, xyz.mine[1], xyz.extra, xyz.summoned], ['pearl', ['doll', 'ox'], null, ['archfiend'], false]);
+  assert.equal(refuse(xyz, { type: 'attack', from: 3, to: null }), null, 'it can attack right away');
+  assert.deepEqual([b.extra.length, onField(b.mine)], [2, ['ox', 'doll']], 'the first board is untouched');
+  assert.equal(refuse(xyz, { type: 'special', card: 'pearl', zones: [3], zone: 3 }), 'gone', 'only once');
+});
+
+test('Fusion: from the hand or the field, and only with the monsters it names', () => {
+  const cast = { type: 'cast', card: 'poly', zone: 2, target: null };
+  const hand = play(makeBoard({ hand: ['skull', 'poly', 'redeyes'], extra: ['blackskull'], spells: true }), cast).board;
+  assert.deepEqual([hand.hand, onField(hand.mine), hand.extra, hand.back[2]], [[], ['blackskull'], [], null]);
+  const field = play(makeBoard({ mine: { 0: 'ox', 1: 'fang', 2: 'skull', 3: 'elf', 4: 'doll' }, hand: ['poly', 'redeyes'], extra: ['blackskull'], spells: true }), cast).board;
+  assert.deepEqual(onField(field.mine), ['ox', 'fang', 'blackskull', 'elf', 'doll'], 'a full field makes room');
+  assert.equal(refuse(makeBoard({ hand: ['skull', 'poly', 'kuriboh'], extra: ['blackskull'], spells: true }), cast), 'noFusion');
+});
+
+test('Utopia: each material stops one attack, and without any it falls', () => {
+  const { board } = boardAt('whats-underneath', 'end');
+  const after = play(board, { type: 'end', answers: [7, 7] }).board;
+  assert.deepEqual([after.you, after.mine[2].under, onField(after.foe), after.foe[1].hit], [500, [], ['dragon', 'skull'], false]);
+  assert.equal(play(board, { type: 'end', answers: [null] }).board.you, 0, 'Blue-Eyes gets through');
+  const one = play(board, { type: 'end', answers: [7, null] }).board;
+  assert.deepEqual([one.you, one.mine[2], onField(one.foe)], [500, null, ['dragon']], 'Summoned Skull ties');
+  const bare = makeBoard({ mine: { 2: { k: 'utopia', under: [] } }, foe: { 1: 'fang', 2: 'dragon' }, turns: 1 });
+  const target = vexPlay(bare, { type: 'attack', from: 2, to: 2, flipped: false });
+  assert.deepEqual([target.board.mine[2], target.board.you, target.damage], [null, 8000, 0]);
+  assert.deepEqual(answersTo(bare, { type: 'attack', from: 2, to: 2 }), []);
+});
+
+test('Trap Hole catches a Normal Summon of 1000 ATK or more, and nothing else', () => {
+  const { board } = boardAt('around-the-trap', 'solve');
+  const summon = (card, how = 'atk') => play(board, { type: 'summon', card, zone: 0, how });
+  assert.deepEqual([summon('ox').trapped, summon('ox').board.mine[0], summon('ox').board.foeBack[2], summon('ox').board.summoned], [2, null, null, true]);
+  assert.deepEqual([summon('ox', 'set').trapped, summon('elf').trapped], [undefined, undefined]);
+  const safe = play(summon('elf').board, { type: 'special', card: 'archfiend', zones: [0, 2], zone: 0 });
+  assert.deepEqual([safe.trapped, safe.board.mine[0].k, safe.board.foeBack[2].k], [undefined, 'archfiend', 'hole']);
+  assert.equal(judge(boardAt('around-the-trap', 'solve').step, board, { type: 'summon', card: 'ox', zone: 0, how: 'atk' }).stuck, true);
+});
+
+test('Around the Trap and Full Power have one way to win', () => {
+  const lines = (id) => [...new Set(wins(boardAt(id, 'solve').board).map((line) => line.filter((m) => !m.startsWith('place') && !m.includes('>')).sort().join(', ')))];
+  assert.deepEqual(lines('around-the-trap'), ['archfiend (elf + tune), atk elf']);
+  assert.deepEqual(lines('full-power'), ['archfiend (elf + tune), atk elf, cast poly']);
 });
