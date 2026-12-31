@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 // The app's files aren't next to the server's on the Pi: these tests are skipped there.
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
-const { CARDS, isLost, makeBoard, judge, movesOn, play, reasonFor, refuse, tributeZones, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
+const { answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, play, reasonFor, refuse, tributeZones, vexEvent, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
 const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
 const test = (name, body) => run(name, { skip: !LESSONS }, body);
 
@@ -13,6 +13,8 @@ const nameOf = (board, move) => {
   if (move.type === 'summon') return `${move.how} ${move.card}`;
   if (move.type === 'turn') return `turn ${board.mine[move.zone].k}`;
   if (move.type === 'end') return 'end';
+  if (move.type === 'cast' || move.type === 'place') return `${move.type} ${move.card}`;
+  if (move.type === 'activate') return `cast ${board.back[move.zone].k}`;
   return `${board.mine[move.from].k}>${move.to === null ? 'vex' : board.foe[move.to].k}`;
 };
 function wins(board, seen = new Map()) {
@@ -26,7 +28,13 @@ function wins(board, seen = new Map()) {
 // The move a step asks for.
 function wanted(step, board) {
   const foe = board.foe.findIndex(Boolean);
-  if (step.act === 'end') return { type: 'end' };
+  if (step.act === 'end') {
+    const answers = answersTo(board, vexEvent(board));
+    assert.deepEqual(answers.map((z) => board.back[z].k), step.answer ? [step.answer] : [], 'he can be answered exactly when the lesson says so');
+    return { type: 'end', answer: answers[0] ?? null };
+  }
+  if (step.act === 'cast' || step.act === 'place') return { type: step.act, card: step.card, zone: 2, target: step.target ? { side: 'mine', zone: zoneOf(board.mine, step.target) } : null };
+  if (step.why === 'freshTrap') return { type: 'activate', zone: zoneOf(board.back, step.card) };
   if (step.act === 'turn' || step.why === 'freshSet') return { type: 'turn', zone: zoneOf(board.mine, step.card) };
   if (step.act === 'summon' || step.why === 'summoned' || step.why === 'tributes') return { type: 'summon', card: step.card, zone: board.mine.findIndex((m) => !m), how: step.how || 'atk' };
   return { type: 'attack', from: zoneOf(board.mine, step.card), to: foe < 0 ? null : foe };
@@ -46,7 +54,7 @@ test('every lesson can be played from start to finish', () => {
       else if (step.act) {
         const verdict = judge(step, board, wanted(step, board));
         assert.equal(verdict.ok, true, at);
-        assert.ok(step.wrong && (step.act !== 'summon' || step.wrongHow), at);
+        assert.ok(step.wrong && (!['summon', 'cast'].includes(step.act) || step.wrongHow) && (!step.target || step.wrongTarget), at);
         board = verdict.board;
       }
     });
@@ -71,6 +79,48 @@ test('Hold the Line needs both walls and then the dragon', () => {
   const lines = wins(LESSONS.find((l) => l.id === 'three-turns').steps.find((s) => s.act === 'solve').board);
   const plays = new Set(lines.map((line) => line.filter((m) => /^(atk|set) /.test(m)).join(', ')));
   assert.deepEqual([...plays].sort(), ['set elf, set soldier, atk dragon', 'set soldier, set elf, atk dragon']);
+});
+
+test('Trap Sprung needs all three Spells before the attack', () => {
+  const board = LESSONS.find((l) => l.id === 'trap-sprung').steps.find((s) => s.act === 'solve').board;
+  const lines = new Set(wins(board).map((line) => line.filter((m) => !m.startsWith('place')).join(', ')));
+  assert.equal(lines.size, 6, 'any order');
+  for (const line of lines) {
+    assert.deepEqual(line.split(', ').slice(0, 3).sort(), ['cast fissure', 'cast nuzzler', 'cast typhoon']);
+    assert.ok(line.endsWith('ox>vex'));
+  }
+  const hasty = judge({ act: 'solve' }, board, { type: 'attack', from: 2, to: 2 });
+  assert.deepEqual([hasty.stuck, hasty.trapped, hasty.board.mine[2]], [true, 2, null]);
+});
+
+test('Spells: burn, equips that leave with their monster, and what Fissure picks', () => {
+  const board = makeBoard({ mine: { 0: 'fang' }, foe: { 1: 'raider', 3: { k: 'soldier', pos: 'def' } }, hand: ['nuzzler', 'fissure', 'ookazi', 'typhoon', 'armor'], spells: true });
+  const cast = (b, card, zone, target = null) => play(b, { type: 'cast', card, zone, target }).board;
+  assert.equal(cast(board, 'ookazi', 0).vex, 7200);
+  assert.deepEqual(cast(board, 'fissure', 0).foe.map((m) => m && m.k), [null, 'raider', null, null, null]);
+  const big = cast(board, 'nuzzler', 4, { side: 'mine', zone: 0 });
+  assert.deepEqual([atkOf(big.mine[0]), big.back[4].on], [1900, 0]);
+  const tie = play(big, { type: 'attack', from: 0, to: 1 }).board;
+  assert.deepEqual([tie.mine[0], tie.foe[1], tie.back[4]], [null, null, null]);
+  assert.equal(refuse(board, { type: 'cast', card: 'typhoon', zone: 0 }), 'noTarget');
+  assert.equal(refuse(board, { type: 'cast', card: 'armor', zone: 0 }), 'trapFromHand');
+  assert.equal(refuse(big, { type: 'place', card: 'armor', zone: 4 }), 'taken');
+});
+
+test('Set cards: not the same turn, and only at their moment', () => {
+  const board = makeBoard({ mine: { 2: 'celtic' }, foe: { 2: 'raider' }, hand: ['armor', 'rush', 'hole', 'fissure'], spells: true, turns: 9 });
+  let b = board;
+  ['armor', 'rush', 'hole', 'fissure'].forEach((card, zone) => { b = play(b, { type: 'place', card, zone }).board; });
+  assert.deepEqual([0, 1, 2, 3].map((zone) => refuse(b, { type: 'activate', zone })), ['freshTrap', 'freshQuick', 'freshTrap', null]);
+  assert.deepEqual(answersTo(b, vexEvent(b)), [0, 1], 'not Trap Hole, on an attack');
+  const armor = play(b, { type: 'end', answer: 0 }), rush = play(b, { type: 'end', answer: 1 }), none = play(b, { type: 'end' });
+  assert.deepEqual([armor.board.foe[2], armor.board.you, armor.board.back[0]], [null, 8000, null]);
+  assert.deepEqual([rush.board.vex, rush.board.foe[2], atkOf(rush.board.mine[2])], [7800, null, 1400], 'the boost ends with the turn');
+  assert.deepEqual([none.board.you, none.board.mine[2]], [7500, null]);
+  assert.equal(refuse(none.board, { type: 'activate', zone: 0 }), 'notYet');
+  assert.equal(refuse(armor.board, { type: 'activate', zone: 1 }), null);
+  assert.deepEqual(answersTo(b, { type: 'summon', card: 'kuriboh', zone: 0 }), []);
+  assert.deepEqual(answersTo(b, { type: 'summon', card: 'ox', zone: 0 }), [2]);
 });
 
 test('Vex’s turn: walls hold, weak defenders fall without damage, an empty field is hit', () => {
@@ -155,6 +205,7 @@ run('card numbers match the card library', { skip: !CARDS || !fs.existsSync(new 
   const all = Array.isArray(file) ? file : file.cards || Object.values(file);
   for (const card of Object.values(CARDS)) {
     const real = all.find((c) => c.id === card.id);
-    assert.deepEqual([card.name, card.atk, card.def, card.level, card.kind], [real.name, real.atk, real.def, real.level, real.race]);
+    if (card.sort) assert.deepEqual([card.name, card.kind, card.desc], [real.name, `${real.race} ${real.type.replace(' Card', '')}`, real.desc]);
+    else assert.deepEqual([card.name, card.atk, card.def, card.level, card.kind], [real.name, real.atk, real.def, real.level, real.race]);
   }
 });

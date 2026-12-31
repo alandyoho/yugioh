@@ -15,9 +15,10 @@ export const pictureOf = (k, size = '_small') => ({ uri: serverFileUrl(`${CARDS[
 
 // A lesson has one row of five zones a side, so they're bigger than a duel's seven across.
 const GAP = 8;
-export const lessonTile = () => {
+// With Spell & Trap Zones there are four rows to fit (small).
+export const lessonTile = (small) => {
   const { width, height } = windowSize();
-  const tall = Math.min(height * 0.125, 130, ((width - 24) / 5 - GAP) / CARD_ASPECT);
+  const tall = Math.min(height * (!small ? 0.125 : height < 740 ? 0.076 : 0.084), 130, ((width - 24) / 5 - GAP) / CARD_ASPECT);
   return { width: tall * CARD_ASPECT, height: tall, inset: GAP / 2 };
 };
 
@@ -29,8 +30,8 @@ export const measure = (ref) => new Promise((resolve) => {
 export const holds = (box, x, y, slack = 6) => !!box && x >= box.x - slack && x <= box.x + box.width + slack && y >= box.y - slack && y <= box.y + box.height + slack;
 
 // A raised tile, like the duel's. bad: a move that isn't allowed was just tried here.
-export const Zone = forwardRef(function Zone({ children, open, bad, onPress, label }, ref) {
-  const tile = lessonTile();
+export const Zone = forwardRef(function Zone({ children, open, bad, onPress, label, small }, ref) {
+  const tile = lessonTile(small);
   const side = useMemo(() => chamferPath(tile.width, tile.height, TILE_CUT, ALL_CORNERS), [tile.width, tile.height]);
   const line = open ? 2 : 1.2;
   const face = chamferPath(tile.width, tile.height, TILE_CUT, ALL_CORNERS, line / 2);
@@ -68,7 +69,7 @@ const HOLD = 380;
  * A card. onDrop(x, y) gets where it was let go, in the window; onTap and onHold are the other two
  * touches. `move` is an Animated.ValueXY the lesson uses to send it into a fight.
  */
-export const LessonCard = forwardRef(function LessonCard({ k, width, height, picked, faceDown, turned, badge, onTurn, move, disabled, onDrop, onTap, onHold, onLift, style }, ref) {
+export const LessonCard = forwardRef(function LessonCard({ k, width, height, picked, faceDown, turned, badge, atk, label, onTurn, move, disabled, onDrop, onTap, onHold, onLift, style }, ref) {
   const drag = useRef(new Animated.ValueXY()).current;
   const [lifted, setLifted] = useState(false);
   const now = useRef({});
@@ -107,7 +108,7 @@ export const LessonCard = forwardRef(function LessonCard({ k, width, height, pic
       {...pan.panHandlers}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={faceDown ? `${card.name}, face-down` : `${card.name}, ${card.atk} attack, ${card.def} defense${turned ? ', in Defense Position' : ''}`}
+      accessibilityLabel={label || (faceDown ? `${card.name}, face-down` : card.sort ? `${card.name}, ${card.kind}` : `${card.name}, ${atk ?? card.atk} attack, ${card.def} defense${turned ? ', in Defense Position' : ''}`)}
       accessibilityHint="Selects it. Double-tap and hold to read it."
       accessibilityState={{ selected: !!picked }}
       onAccessibilityTap={() => !disabled && onTap?.()}

@@ -4,10 +4,13 @@
 //   { act: 'read' | 'pick', card, say }                     hold a card to read it / tap the right one
 //   { act: 'summon' | 'attack', card, say, wrong, guide }   one move. guide: finger, arrow and glow
 //   { act: 'turn', card, say, wrong, guide }                double-tap: change position, or flip
-//   { act: 'end', say, wrong, guide }                       end the turn; Vex's monster attacks
+//   { act: 'end', say, wrong, guide, answer }               end the turn; Vex attacks or Summons. answer: the
+//                                                           Set card to use when he does; wrong is said until it is
+//   { act: 'cast', card, target, say, wrong, wrongHow, wrongTarget }  use a Spell; target: the monster it goes on
+//   { act: 'place', card, say, wrong }                      Set a Spell or Trap
 //   { act: 'refused', why, card, say, wrong }               a move the rules don't allow, tried on purpose
 //   { act: 'solve', say, hint, lose }                       a board to win any way you like
-//   { ask: { options, answer, why, match }, say }           a question. match: two monsters to show with it
+//   { ask: { options, answer, why, match, shows }, say }    a question. match: two monsters to show with it; shows: a card
 //   { order: { items, shown }, say }                        put the items in order
 // A 'summon' step can ask for how: 'set'; wrongHow is said when the other way is chosen. In a "solve" step
 // with turns, held and broke are what Vex says after his attack.
@@ -211,10 +214,109 @@ const wall = {
   ],
 };
 
+const magic = {
+  id: 'one-shot', title: 'One-Shot Magic', icon: 'sun', about: 'Normal Spells',
+  steps: [
+    vex('smug', 'You taught me walls. Enjoy mine.', { board: makeBoard({ vex: 1900, mine: { 2: 'raider' }, foe: { 2: { k: 'soldier', pos: 'def' } }, hand: ['fissure'], spells: true }) }),
+    juno('calm', 'Your 1900 can’t break his 2000 DEF. So don’t fight it. Use a Spell.', { lit: 'hand' }),
+    juno('calm', 'Spells go in the row behind your monsters. You use them on your own turn.', { lit: 'back' }),
+    juno('hint', 'Fissure destroys his face-up monster with the lowest ATK. Drag it to the back row and activate it.', { act: 'cast', card: 'fissure', guide: true, wrong: 'Not yet. Play Fissure first.', wrongHow: 'Set, it would just sit there. Choose Activate.' }),
+    juno('calm', 'A Normal Spell does its job once, then goes to the Graveyard.'),
+    juno('hint', 'The wall is gone. Attack!', { act: 'attack', card: 'raider', guide: true, wrong: 'Drag Vorse Raider up to his side.' }),
+    vex('shock', 'My wall! I only just learned walls!'),
+    juno('hint', 'Now he has 1300, and you have no monsters at all. Win anyway.', { board: makeBoard({ vex: 1300, hand: ['hinotama', 'ookazi'], spells: true }), act: 'solve', hint: 'Hold each card to read it. Nobody said you can only play one.', lose: ['juno', 'hint', 'He’s still standing. Activate both of them this time.'] }),
+    juno('joy', '500 and 800. There’s no once-per-turn limit on playing Spells.'),
+    vex('smug', 'One Spell per turn. Same as Normal Summons.', { ask: { options: ['He’s right', 'He’s wrong: play as many Spells as you like'], answer: 1, why: 'Nobody TELLS me these things.' } }),
+    juno('calm', 'What happens to a Normal Spell after you use it?', { ask: { options: ['It goes back to your hand', 'It stays on the field', 'It goes to the Graveyard'], answer: 2, why: 'Right. One use, so pick your moment.' } }),
+    juno('joy', 'If you can’t go through a wall, take the wall away.'),
+  ],
+};
+
+const power = {
+  id: 'power-up', title: 'Power Up', icon: 'trending-up', about: 'Equip Spells',
+  steps: [
+    vex('smug', '1900 ATK. Your best is 1400. This is just sad.', { board: makeBoard({ vex: 200, mine: { 1: 'fang', 3: 'celtic' }, foe: { 2: 'raider' }, hand: ['nuzzler'], spells: true }) }),
+    juno('calm', 'An Equip Spell stays on the field and makes one monster stronger.', { lit: 'hand' }),
+    juno('hint', 'Malevolent Nuzzler adds 700 ATK. Activate it, then tap Celtic Guardian.', { act: 'cast', card: 'nuzzler', target: 'celtic', guide: true, wrong: 'Play Malevolent Nuzzler first.', wrongHow: 'Set, it wouldn’t help anyone. Choose Activate.', wrongTarget: 'Silver Fang would only reach 1900. Put it on Celtic Guardian.' }),
+    juno('hint', '2100 against 1900, and he has 200 left. Attack!', { act: 'attack', card: 'celtic', guide: true, wrong: 'Attack with Celtic Guardian, the one you powered up.' }),
+    vex('shock', 'That elf was NOT that big a second ago.'),
+    juno('hint', 'What if you’d picked Silver Fang? Equip it and see.', { board: makeBoard({ mine: { 1: 'fang', 3: 'celtic' }, foe: { 2: 'raider' }, hand: ['nuzzler'], spells: true }), act: 'cast', card: 'nuzzler', target: 'fang', wrong: 'Play Malevolent Nuzzler first.', wrongHow: 'Choose Activate.', wrongTarget: 'Put it on Silver Fang this time. It’s only practice.' }),
+    juno('hint', '1900 against 1900. Attack with Silver Fang.', { act: 'attack', card: 'fang', wrong: 'Attack with Silver Fang.' }),
+    juno('calm', 'A tie, so both were destroyed. Your Equip Spell went with Silver Fang.'),
+    vex('smug', 'Equip Spells wear off at the end of the turn.', { ask: { options: ['He’s right', 'He’s wrong: they stay as long as the monster does'], answer: 1, why: 'So it’s just... big now? Forever?' } }),
+    juno('calm', 'Your equipped monster is destroyed. What happens to the Equip Spell?', { ask: { options: ['It’s destroyed too', 'It moves to another monster', 'It returns to your hand'], answer: 0, why: 'Right. Choose carefully who gets it.' } }),
+    juno('joy', 'The right card on the right monster. That’s the whole trick.'),
+  ],
+};
+
+const trap = {
+  id: 'set-the-trap', title: 'Set the Trap', icon: 'alert-triangle', about: 'Trap Cards',
+  steps: [
+    vex('smug', 'Summoned Skull. 2500. You have a dog and 500 Life Points.', { board: makeBoard({ you: 500, vex: 1200, mine: { 2: 'fang' }, foe: { 2: 'skull' }, hand: ['armor'], spells: true, turns: 9 }) }),
+    juno('calm', 'Sakuretsu Armor destroys a monster that attacks you. But Traps are slow.', { lit: 'hand' }),
+    juno('hint', 'Set it now, and let him walk into it. Drag it to the back row.', { act: 'place', card: 'armor', guide: true, wrong: 'Set Sakuretsu Armor first.' }),
+    juno('hint', 'Try to use it right away. Tap it.', { act: 'refused', why: 'freshTrap', card: 'armor', wrong: 'Tap your face-down card.' }),
+    juno('calm', 'It won’t go. A Trap has to wait until the turn after you Set it.'),
+    juno('hint', 'His turn is soon enough. Tap End turn, and use it when he attacks.', { act: 'end', answer: 'armor', guide: true, wrong: 'Silver Fang won’t survive that. Use Sakuretsu Armor!' }),
+    vex('shock', 'I saw that coming. I just didn’t DO anything about it.'),
+    juno('hint', 'His side is empty, and he has 1200 left. Finish him.', { act: 'attack', card: 'fang', guide: true, wrong: 'Drag Silver Fang up to his side.' }),
+    juno('calm', 'When can you use a Trap?', { ask: { options: ['Straight from your hand', 'The same turn you Set it', 'From the turn after you Set it'], answer: 2, why: 'Right. That includes your opponent’s turn.' } }),
+    vex('smug', 'You drew a Trap while I was attacking? Too bad. Oh wait, can you use it?', { ask: { options: ['Yes, from your hand', 'No, it has to be Set first'], answer: 1, why: 'Good. I mean, good for ME.' } }),
+    juno('joy', 'He attacked a 1200 ATK dog and lost his best monster.'),
+  ],
+};
+
+const when = {
+  id: 'read-the-when', title: 'Read the “When”', icon: 'clock', about: 'Trap timing',
+  steps: [
+    vex('smug', 'A face-down card. Ooh. Should I be scared?', { board: makeBoard({ mine: { 2: 'celtic' }, back: { 2: 'hole' }, spells: true, turns: 9, plays: ['kuriboh', 'raider'] }) }),
+    juno('calm', 'That’s Trap Hole. It works WHEN he Normal or Flip Summons a monster with 1000 or more ATK.', { lit: 'back' }),
+    juno('hint', 'End your turn, and watch what he Summons.', { act: 'end', guide: true, wrong: 'Leave everything as it is, and tap End turn.' }),
+    juno('calm', 'Kuriboh has 300 ATK, so Trap Hole couldn’t be used. It’s still waiting.', { lit: 'back' }),
+    juno('hint', 'Give him another turn.', { act: 'end', answer: 'hole', wrong: 'This is the moment. 1900 ATK, Normal Summoned. Use Trap Hole!' }),
+    vex('shock', 'I hadn’t even attacked yet!'),
+    juno('joy', 'You didn’t need him to. Every Trap names its own moment.'),
+    juno('calm', 'Which of these lets you use Trap Hole?', { ask: { shows: 'hole', options: ['He Sets a monster', 'He Special Summons Summoned Skull', 'He Normal Summons Battle Ox', 'He attacks with Vorse Raider'], answer: 2, why: 'Right. A Normal Summon, with 1700 ATK.' } }),
+    juno('calm', 'And Sakuretsu Armor?', { ask: { shows: 'armor', options: ['When he Summons a monster', 'When his monster attacks', 'Whenever you like'], answer: 1, why: 'Right. It waits for an attack.' } }),
+    vex('smug', 'I’ll Flip Summon my monster instead. Trap Hole only stops Normal Summons.', { ask: { options: ['He’s right', 'He’s wrong: it says Normal OR Flip Summons'], answer: 1, why: 'You READ it? The whole thing?' } }),
+    juno('joy', 'Find the word “when”, and you know when to use it.'),
+  ],
+};
+
+const SPEEDS = ['From my hand, on my turn', 'Set it first, then wait', 'Either one'];
+const quick = {
+  id: 'quick-reactions', title: 'Quick Reactions', icon: 'fast-forward', about: 'Quick-Play Spells',
+  steps: [
+    vex('smug', 'My Raider against your elf. We’ve done this. You lose.', { board: makeBoard({ vex: 200, mine: { 2: 'celtic' }, foe: { 2: 'raider' }, back: { 2: 'rush' }, spells: true, turns: 9 }) }),
+    juno('calm', 'You Set Rush Recklessly last turn. It’s a Quick-Play Spell: +700 ATK, until the end of the turn.', { lit: 'back' }),
+    juno('hint', 'End your turn. When he attacks, use it.', { act: 'end', answer: 'rush', guide: true, wrong: '1400 loses to 1900. Use Rush Recklessly now!' }),
+    vex('shock', 'You can do that in the MIDDLE?!'),
+    juno('joy', '2100 against 1900. He walked in and lost his last 200.'),
+    juno('hint', 'Same fight, but Rush Recklessly is in your hand. End your turn.', { board: makeBoard({ mine: { 2: 'celtic' }, foe: { 2: 'raider' }, hand: ['rush'], spells: true, turns: 9 }), act: 'end', wrong: 'Leave it in your hand this time, and tap End turn.' }),
+    juno('calm', 'You never got to respond. On his turn, a Quick-Play Spell has to be Set already.'),
+    juno('calm', 'And like a Trap, it can’t be used the turn you Set it.'),
+    juno('calm', 'Sort these. When can you use Fissure?', { ask: { shows: 'fissure', options: SPEEDS, answer: 0, why: 'It’s a Normal Spell, so only on your own turn.' } }),
+    juno('calm', 'Sakuretsu Armor?', { ask: { shows: 'armor', options: SPEEDS, answer: 1, why: 'It’s a Trap. Set it first, always.' } }),
+    juno('calm', 'Rush Recklessly?', { ask: { shows: 'rush', options: SPEEDS, answer: 2, why: 'Quick-Play Spells are the only ones that do both.' } }),
+    vex('respect', 'You’re reacting now. I liked you better when you just sat there.'),
+  ],
+};
+
+const sprung = makeBoard({ vex: 2400, mine: { 2: 'ox' }, foe: { 2: 'raider' }, foeBack: { 2: 'armor' }, hand: ['typhoon', 'fissure', 'nuzzler', 'armor'], spells: true });
+const trapSprung = {
+  id: 'trap-sprung', title: 'Trap Sprung', icon: 'award', about: 'Final challenge: one turn, no hints', final: true,
+  steps: [
+    vex('smug', 'Go on, attack. That card? Don’t worry about that card.', { board: sprung }),
+    juno('calm', 'He has 2400 Life Points. Win this turn. Hold a card to read it.', { act: 'solve', board: sprung, lose: ['vex', 'respect', 'I TOLD you not to worry about it. That was your clue.'], short: ['vex', 'smug', 'Not enough. Read your hand again, Rookie.'] }),
+    vex('shock', 'You read me. I hate that.'),
+    vex('respect', 'Fine. You’re not a Rookie any more... Challenger.'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
-  { id: 'spells-and-traps', title: 'Spells and Traps', about: 'Break the rules', soon: true, lessons: [] },
+  { id: 'spells-and-traps', title: 'Spells and Traps', about: 'Break the rules', lessons: [magic, power, trap, when, quick, trapSprung] },
   { id: 'the-turn', title: 'The Turn', about: 'Your first full duel', soon: true, lessons: [] },
 ];
 
