@@ -308,7 +308,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['xyzDuel', 'tributeNow', 'equipShot', 'clash', 'juniors', 'theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'tradeAttack', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'tuckTop', 'gatherEquips', 'soulExchange', 'copyCard'];
+const PHONE_STEPS = ['xyzDuel', 'tributeNow', 'equipShot', 'clash', 'juniors', 'theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'tradeAttack', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'tuckTop', 'gatherEquips', 'soulExchange', 'synchroLend', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith
@@ -342,6 +342,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   for (const [stepIndex, written] of effect.steps.entries()) {
     if ((written.coinRight && coinWon === false) || (written.coinWrong && coinWon !== false)) continue;
     if (written.ifRoll && !written.ifRoll.includes(lastRoll)) continue;
+    if (written.ifOwns) { lastMoved = 0; continue; } // the bot leaves Dark Sage where it is
     if (written.unlessGrave && ((written.who === 'me' ? mine : theirs).graveyard || []).some((c) => c && c.name === written.unlessGrave)) continue;
     if ((written.ifControl || written.ifMoved) && !controlsNow(written, mine, lastMoved)) { lastMoved = 0; continue; }
     const step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn, myTurn: io.turnPlayer === undefined || io.turnPlayer === me });
