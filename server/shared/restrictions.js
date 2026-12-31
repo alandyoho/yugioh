@@ -695,6 +695,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   if (attacker.beetle && attacker.beetle.turn === turn && attacker.beetle.at && !(target && isIt(target, attacker.beetle.at))) problems.push(`${attacker.name} can only attack the same monster again.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
   if (duel && (duel.locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === duel.turn) && /synchro|xyz/i.test(`${attacker.frameType || ''} ${attacker.type || ''}`)) problems.push(`Grisaille Prison: ${attacker.name} can't attack.`);
+  if (attacker.starredBy != null) problems.push(`${attacker.name} can't attack (Prevention Star).`);
   if (attacker.chainedNoAttack) problems.push(`${attacker.name} can't attack (${attacker.chainedNoAttack}).`);
   const other = [1, 2, 3, 4, 5].map((i) => i !== attackerIndex && cardIn(mine && mine.m1 && mine.m1[i])).find((c) => faceUp(c) && inPlay(c, { own: mine, other: theirs }).othersCannotAttack);
   if (other) problems.push(`${other.name} stops your other monsters attacking.`);
@@ -1204,6 +1205,7 @@ export function describeRestrictions(card, turn, ctx) {
   }
   if (card.noAttackTurn === turn) out.push("Can't attack this turn.");
   if (card.noDirectTurn === turn) out.push("Can't attack directly this turn.");
+  if (card.starredBy != null) out.push("Can't attack or change its battle position (Prevention Star).");
   if (card.chainedNoAttack) out.push(`Can't attack (${card.chainedNoAttack}).`);
   for (const rule of conditional) {
     const text = ruleText(rule.kind, rule.value, card, turn);

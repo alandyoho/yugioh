@@ -25,6 +25,17 @@ export default {
     effect("When this card is sent to the Graveyard by your opponent's card effect, you can Special Summon 1 of the monsters that were equipped to it from the Graveyard.", [
       summon(pick(GY, 'either', M, { target: true, wornBySelf: true }), null, { say: 'Special Summon 1 of the monsters that were equipped to this card' })],
     { from: [GY], trigger: 'graveyard', fromField: true, cause: 'effect', byOpponent: true, hadEquips: true })]),
+  'Great Dezard': some(['When this monster destroys the following number', 'Two: You can Special Summon 1 "Fushioh Richie"'], [
+    effect('After this card destroyed 2 monsters by battle: During your Main Phase, you can Tribute this card to Special Summon 1 "Fushioh Richie" from your hand or Deck.', [
+      move({ self: true, from: ['monsters'], side: 'mine', filter: {}, n: 1, all: false }, GY, { cost: true, tribute: true, say: 'Tribute this card' }),
+      summon(pick(['hand', 'deck'], 'mine', { ...M, names: ['Fushioh Richie'] }), null, { say: 'Special Summon 1 "Fushioh Richie" from your hand or Deck' })], { ...MAIN, ownNeeds: { dezardKills: 2 } })]),
+  'Prevention Star': some(['Equip only to a monster you control, if it was changed', "Select 1 monster your opponent controls", 'That monster cannot attack or change', 'When the equipped monster is destroyed'], [
+    spell('Equip only to a monster you control that was changed from face-up Attack Position to face-up Defense Position this turn. Select 1 monster your opponent controls: it cannot attack or change its battle position.', [
+      { do: 'equipSelf', pick: pick('monsters', 'mine', UP, { turnedDefense: true }), say: 'Equip this card to a monster you control that was changed to Defense Position this turn' },
+      { do: 'noAttackWhile', apart: true, pick: pick('monsters', 'theirs', M), say: "Select 1 monster your opponent controls: it can't attack or change its battle position" }]),
+    spell('When the equipped monster is destroyed and this card is sent to the Graveyard, banish the selected monster.', [
+      move(pick('monsters', 'either', M, { heldBySelf: true }), 'banished', { say: 'Banish the monster this card was holding' })],
+    { from: [GY], whenText: 'when this card is sent to the Graveyard because the equipped monster was destroyed' })]),
   'Orea, the Sylvan High Arbiter': some(['Once per turn: You can send 1 Plant', 'Once per turn: You can detach 1 Xyz Material', 'Also, place the other cards on the bottom'], [
     effect('Once per turn: You can send 1 Plant monster from your hand or face-up field to the Graveyard; look at as many cards on top of your Deck as its Level, then put them back in any order.', [
       move(pick(['hand', 'monsters'], 'mine', { ...M, race: 'Plant', faceUp: true }), GY, { cost: true, say: 'Send 1 Plant monster from your hand or face-up field to the graveyard' }),
