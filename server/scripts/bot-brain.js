@@ -308,7 +308,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['bait', 'xyzDuel', 'tributeNow', 'equipShot', 'clash', 'lastCounter', 'juniors', 'theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'tradeAttack', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'tuckTop', 'gatherEquips', 'soulExchange', 'synchroLend', 'copyCard'];
+const PHONE_STEPS = ['bait', 'lastTurn', 'xyzDuel', 'tributeNow', 'equipShot', 'clash', 'lastCounter', 'juniors', 'theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'tradeAttack', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'tuckTop', 'gatherEquips', 'soulExchange', 'synchroLend', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith
@@ -584,7 +584,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (step.do === 'skipDraw') { skipDraw = step.theirs ? 'theirs' : true; done.push(step); continue; }
     if (step.do === 'lockOpponent') { lockOpponent.push(step); done.push(step); continue; }
     // Dice Re-Roll, Chain Material, Spirit Elimination: only the duel screen uses these.
-    if (step.do === 'lockSelf' && ['reRoll', 'chainMaterial', 'spiritElimination'].includes(step.kind)) return null;
+    if (step.do === 'lockSelf' && ['pyroClock', 'reRoll', 'chainMaterial', 'spiritElimination'].includes(step.kind)) return null;
     if (step.do === 'lockSelf') { lockSelf.push(step); done.push(step); continue; }
     // Different Dimension Capsule: finished by the server later (shared/later.js).
     if (step.do === 'later') { later.push({ step, ids: laterIds(step, card, lastPicks) }); done.push(step); continue; }

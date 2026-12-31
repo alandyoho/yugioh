@@ -68,6 +68,7 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Convulsion of Nature': [/^As long as this card remains face-up on the field, both players must turn their respective Decks upside down/i],
   'General Raiho of the Ice Barrier': [/^When an effect resolves that was activated by an Effect Monster that was on your opponent's side/i],
   'Theinen the Great Sphinx': [/^This card cannot be Normal Summoned or Set/i, /^This card cannot be Special Summoned except by paying 500 Life Points when both/i],
   'Light Barrier': [/^During your Standby Phase, toss a coin/i, /^If the result is Tails, the following effects are negated/i, /^(?:● )?When you Summon an "Arcana Force" monster, choose which effect/i, /^If an "Arcana Force" monster destroys an opponent's monster by battle/i],
@@ -460,6 +461,38 @@ export function topLockProblems(room, user, action) {
     if (l) out.push(`${l.source || 'Cold Wave'}: neither player can ${l.activateOnly ? 'activate' : 'play or Set'} Spell or Trap Cards this turn.`);
   }
   return out;
+}
+
+// Last Turn, in the End Phase of its turn (or once that turn is over): { winner, name } when one player has the only
+// monster on the field, { winner: null } for a draw, null while it isn't time.
+export function lastTurnResult(room) {
+  const duel = (room && room.duel) || {}, lock = (duel.locks || []).find((l) => l && l.kind === 'lastTurn' && l.turn <= duel.turn);
+  if (!lock || (duel.turn === lock.turn && (duel.phase !== 'end' || duel.pendingAttack))) return null;
+  const left = BOARDS.flatMap((b) => ((room[b] || {}).m1 || []).map(on).filter((c) => c && c.exists !== false).map((c) => ({ b, c })));
+  return left.length === 1 ? { winner: userOf(room, left[0].b), name: left[0].c.set ? 'monster' : left[0].c.name } : { winner: null };
+}
+
+// Pyro Clock of Destiny: every count of turns goes on by one. Cards that count one player's turns (Swords of Revealing
+// Light, Wave-Motion Cannon) skip one of those, 2 turns; Final Countdown counts each turn. Nothing ends before this turn.
+export function turnTheClock(room) {
+  const { duel } = room, { turn } = duel, sooner = (t, n) => Math.max(turn, t - n);
+  let out = room;
+  for (const b of BOARDS) {
+    let changed = false;
+    const st = ((room[b] || {}).st || []).map((slot) => {
+      const c = on(slot);
+      if (!c || c.set || (c.goesTurn == null && c.standbysPassed == null)) return slot;
+      changed = true;
+      const moved = { ...c, ...(c.goesTurn != null ? { goesTurn: sooner(c.goesTurn, 2) } : {}), ...(c.standbysPassed != null ? { activatedTurn: c.activatedTurn - 2, standbysPassed: c.standbysPassed + 1 } : {}) };
+      return slot && slot.card ? { ...slot, card: moved } : moved;
+    });
+    if (changed) out = { ...out, [b]: { ...out[b], st } };
+  }
+  // "During your 2nd Standby Phase after activation": only while more than one is still to come.
+  return { ...out, duel: { ...duel,
+    locks: (duel.locks || []).map((l) => (l && l.kind === 'finalCountdown' ? { ...l, turn: sooner(l.turn, 1) } : l)),
+    ...(duel.later ? { later: duel.later.map((x) => (x && x.turn - 2 > turn ? { ...x, turn: x.turn - 2 } : x)) } : {}),
+    ...(duel.viruses ? { viruses: duel.viruses.map((v) => (v ? { ...v, until: sooner(v.until, 2) } : v)) } : {}) } };
 }
 
 export function topWinners(room) {
@@ -930,6 +963,9 @@ export function applyTopRules(previous, next, writer) {
   // A rule already in force before this change (a card doesn't see its own arrival).
   const lasting = (name) => upNamed(out, name).filter((x) => upNamed(previous, name).some((y) => sameCopy(y.c, x.c) && y.board === x.board));
   const battle = was.pendingAttack && !sameAttack(duel.pendingAttack, was.pendingAttack) ? was.pendingAttack : null;
+
+  const clocks = (d) => (d.locks || []).filter((l) => l && l.kind === 'pyroClock' && l.turn === turn).length;
+  if (clocks(duel) > clocks(was)) { out = turnTheClock(out); say('Pyro Clock of Destiny: every turn count goes forward by 1'); }
 
   // Maharaghi, Normal Summoned or flipped face-up: it shows the top card in its player's next Draw Phase, from the hand by then.
   for (const x of upNamed(out, 'Maharaghi')) {

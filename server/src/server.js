@@ -64,7 +64,7 @@ import { RECORDS, monsterTypes } from './duelRecords.js';
 import { addOlderDuels, duelMoves, historyOf } from './duelHistory.js';
 import { rivalsOf, statsOf, versus } from './playerStats.js';
 import { roomFor, liveDuels } from './spectate.js';
-import { DECKS, deckId, byName, applyDeckRequest, checkDeckOut, DeckError, settleReturns } from './duelDecks.js';
+import { DECKS, deckId, byName, applyDeckRequest, checkDeckOut, DeckError, settleReturns, settleTurnedDecks } from './duelDecks.js';
 import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
@@ -210,7 +210,10 @@ const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..',
 export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null, awayMs = undefined } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   // Cards the room rules sent back to a stored Deck (board.returning): moved there now.
-  const settle = (host, room) => settleReturns(room, (u) => db.getDocument(DECKS, deckId(host, u)), (u, stored) => db.putDocument(DECKS, deckId(host, u), stored));
+  const settle = (host, room) => {
+    const io = [(u) => db.getDocument(DECKS, deckId(host, u)), (u, stored) => db.putDocument(DECKS, deckId(host, u), stored)];
+    return settleTurnedDecks(settleReturns(room, ...io), ...io);
+  };
   // Finished duels are written down (finishedDuels.js). A problem there never stops a move.
   const deckAs = (host, room) => (username) => {
     const dealt = username && db.getDocument(DECKS, deckId(host, username));

@@ -22,6 +22,7 @@ class DraggableOpponentBoard extends PureComponent {
     }
     render() {
         const { boardsRetrieved, thatBanishedZone, thatBoard, thatGraveyard, examineCard, requestAccessToOpponentGraveyard } = this.props
+        const deckTop = boardsRetrieved === true && thatBoard.deckTop && (thatBoard.deckTop.card_images || [])[0] ? thatBoard.deckTop : null
         return (
             <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end" }}>
                 {[1, 2, 3, 4, 5, 6].map(cardIndex => (
@@ -63,8 +64,9 @@ class DraggableOpponentBoard extends PureComponent {
                     {boardsRetrieved && thatBoard.st[cardIndex].exists && <FadeScaleImage item={thatBoard.st[cardIndex]} source={{ uri: thatBoard.st[cardIndex].card_images[0].image_url_small }} resizeMode={"contain"} style={cardOnTile()} />}
                     {boardsRetrieved === true && <RestrictionTag card={thatBoard.st[cardIndex]} turn={this.props.turn} context={this.props.restrictionContext} upsideDown />}
                 </TouchableOpacity>))}
-                <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} >
-                    <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={cardOnTile()} />
+                {/* Their Deck; its top card is face-up while Convulsion of Nature turns it over (thatBoard.deckTop). */}
+                <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} disabled={!deckTop} onPress={this.props.onDeckTop} accessibilityLabel={deckTop ? `Top card of their Deck: ${deckTop.name}` : undefined}>
+                    <FadeScaleImage source={deckTop ? { uri: deckTop.card_images[0].image_url_small } : require("../assets/default_card.png")} resizeMode={"contain"} style={cardOnTile()} />
                     <ZoneFrame pile upsideDown />
                 </TouchableOpacity>
             </View>

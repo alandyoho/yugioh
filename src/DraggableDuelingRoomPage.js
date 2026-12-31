@@ -133,6 +133,8 @@ const pileGridLayout = () => {
     const padX = Math.floor((width - cols * w - (cols - 1) * gap) / 2)
     return { cols, rows, perPage: cols * rows, w, h, gap, pad, padX, top }
 }
+// The picture of a Deck's top card while Convulsion of Nature has it face-up, or null.
+const deckTopImage = (board) => { const c = board && board.deckTop, p = c && c.card_images && c.card_images[0]; return p ? { uri: p.image_url_small } : null }
 const PILE_TITLES = { ExtraDeckView: "Extra Deck", SendToGraveyard: "Graveyard", SendToBanishedZone: "Banished", MainDeckView: "Deck" }
 // Size of the card drawn under your finger while dragging it from your hand.
 const DRAGGED_CARD_WIDTH = 60
@@ -1919,10 +1921,26 @@ class DraggableDuelingRoomPage extends Component {
                     done.push("Look at your opponent's hand")
                     continue
                 }
+                // Last Turn: the monster they Summoned attacks the one you chose; the End Phase decides the Duel (lastTurnResult).
+                if (step.do === "lastTurn") {
+                    const now = this.roomNow(), at = (b, test) => (b.m1 || []).findIndex(z => { const c = z && z.card ? z.card : z; return !!(c && c.exists && test(c)) })
+                    const cardAt = (b, i) => { const z = b.m1[i]; return z && z.card ? z.card : z }
+                    const from = at(now[this.state.thatBoard], c => !c.set), to = at(now[this.state.thisBoard], c => c.lastTurn)
+                    const fields = { "duel.locks": [...((now.duel && now.duel.locks) || []), { by: me, turn: now.duel.turn, kind: "lastTurn", source: card.name }] }
+                    if (from >= 0 && to >= 0) {
+                        const a = cardAt(now[this.state.thatBoard], from), t = cardAt(now[this.state.thisBoard], to), targetName = t.set ? "a face-down monster" : t.name
+                        fields["duel.pendingAttack"] = { by: them, status: "declared", noDamageStep: true, attackerIndex: from, attackerId: a.id, attackerName: a.name, attackerAtk: a.atk, targetIndex: to, targetId: t.id, targetName, modifiers: { noBattleDamage: true, noDamageAttacker: true } }
+                        fields["duel.battle"] = { by: them, attacker: a.name, target: targetName }
+                        fields["duel.attacks"] = [...(now.duel.attacks || []), from]
+                    }
+                    await this.updateDuel(fields)
+                    done.push(describeStep(step))
+                    continue
+                }
                 // Magician's Circle: your opponent does the same step with their own Deck, on their screen.
                 if (step.do === "theirStep") {
                     const held = theirs.banishedZone.length + theirs.graveyard.length
-                    await this.askOpponentChoice({ kind: "ownStep", n: 1, name: card.name, options: [step.step], text: describeStep(step.step), ...(step.theyMay ? { optional: true } : {}) })
+                    await this.askOpponentChoice({ kind: "ownStep", n: 1, name: card.name, options: [step.step], text: describeStep(step.step), patient: step.patient, ...(step.theyMay ? { optional: true } : {}) })
                     mine = this.roomNow()[this.state.thisBoard]
                     theirs = this.roomNow()[this.state.thatBoard]
                     // Extra Gate: whether they had one (ifRoll: [0] is no).
@@ -3131,13 +3149,13 @@ class DraggableDuelingRoomPage extends Component {
     }
     // Your opponent's Creature Swap: choose the monster you give them.
     // Your opponent's Dark World Dealings or Hand Destruction: you choose what you discard.
-    askOpponentChoice = async ({ kind, n, name, options, text, optional }) => {
+    askOpponentChoice = async ({ kind, n, name, options, text, optional, patient }) => {
         const { host, opponent, thisBoard } = this.state
         const me = this.props.user.username, them = me === host ? opponent : host
         const at = Date.now()
         await this.updateDuel({ "duel.pendingChoice": { kind, n, by: me, board: thisBoard, chooser: them, at, turn: this.state.duel && this.state.duel.turn, name, ...(options ? { options, text } : {}), ...(optional ? { optional: true } : {}) } })
         let answer = null
-        for (let i = 0; i < 120 && !answer; i++) {
+        for (let i = 0; i < (patient ? 600 : 120) && !answer; i++) {
             await new Promise(r => setTimeout(r, 500))
             const d = (this.roomNow() || {}).duel || {}
             if (d.choiceAnswer && d.choiceAnswer.at === at) answer = d.choiceAnswer
@@ -6126,9 +6144,16 @@ class DraggableDuelingRoomPage extends Component {
         }
 
     }
+    // Convulsion of Nature: the top card of a Deck lying upside down, which both players see (board.deckTop).
+    showDeckTop = (board) => {
+        const card = (this.state[board] || {}).deckTop
+        if (!card) return
+        this.setState({ examinedCard: { counters: 0, ...card }, examinedPopup: null })
+        this.openCardDetail([])
+    }
     presentDeckOptions = () => {
         if (this.state.mainDeck.length > 0) {
-            let options = ["Cancel", "Draw", "Shuffle", "Mill", "View"]
+            let options = ["Cancel", "Draw", "Shuffle", "Mill", "View", ...((this.state[this.state.thisBoard] || {}).deckTop ? ["See Top Card"] : [])]
             showMenu(
                 {
                     title: "Your Deck",
@@ -6149,7 +6174,9 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ extraDeckPopupVisible: !this.state.extraDeckPopupVisible, pileGridPage: 0 })
     }
     manageCardInDeck = async (type) => {
-        if (type === "Draw") {
+        if (type === "See Top Card") {
+            this.showDeckTop(this.state.thisBoard)
+        } else if (type === "Draw") {
             await this.drawFromDeck()
         } else if (type === "Shuffle") {
             this.shuffleDeck()
@@ -6712,7 +6739,7 @@ class DraggableDuelingRoomPage extends Component {
                         scrollEnabled={true}
                         style={{ position: "absolute", top: -90, left: 0, right: 0, zIndex: 5, transform: [{ rotate: '180deg' }] }} />
                     <View style={{ flex: 12 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-start", transform: [{ rotate: '180deg' }] }}>
-                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} turn={this.state.duel && this.state.duel.turn} restrictionContext={{ own: this.state[thatBoard], other: this.state[thisBoard] }} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
+                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} turn={this.state.duel && this.state.duel.turn} restrictionContext={{ own: this.state[thatBoard], other: this.state[thisBoard] }} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} onDeckTop={() => this.showDeckTop(thatBoard)} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
                     </View>
                     {/* Your board sits at the bottom, its Spell & Trap row right above your hand. */}
                     <View style={{ flex: 20 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end", alignContent: "flex-end" }}>
@@ -6767,7 +6794,7 @@ class DraggableDuelingRoomPage extends Component {
                         </View>))}
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.presentDeckOptions} onLongPress={this.handleDeckLongPress} disabled={!this.myBoard() || this.state.mainDeck.length === 0}>
                             {boardsRetrieved && mainDeck.length > 0 &&
-                                <FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={cardOnTile()} />}
+                                <FadeScaleImage storedCards={this.props.storedCards} source={deckTopImage(this.state[thisBoard]) || require("../assets/default_card.png")} resizeMode={"contain"} style={cardOnTile()} />}
                             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', flex: 1, borderRadius: 10 }} onLayout={this.storeZoneLocations} collapsable={false} ref={view => { this[`_mainDeck0`] = view; }}>
                                 <ZoneFrame open={!!dragZones && dragZones.has("mainDeck0")} pile label="DECK" count={boardsRetrieved ? mainDeck.length : 0} />
                             </View>
