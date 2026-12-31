@@ -1,5 +1,6 @@
 import { sameCopy, uidOf, copyKey, isIt, hasIt } from "../server/shared/copies.js"
-import { detachFromChosen } from "../server/shared/xyz.js"
+import { detachFromChosen, standIns, standInProblem, useStandIns } from "../server/shared/xyz.js"
+import { clearWorldOn } from "../server/shared/clear-world.js"
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, AppState, Image, Animated, ImageBackground, ActivityIndicator, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import { DuelText as Text } from './components/NameText';
@@ -1751,25 +1752,28 @@ class DraggableDuelingRoomPage extends Component {
                     const slot = at != null ? mine.m1[at] : null
                     const here = slot && slot.card ? slot.card : slot
                     const own = (here && here.exists && here.xyzMaterials) || []
-                    // Xyz Unit: the Equip Spell itself can be one of the materials detached.
-                    const units = here && here.exists ? (mine.st || []).map((z, index) => ({ c: z && z.card ? z.card : z, index })).filter(({ c }) => c && c.exists && !c.set && !c.negated && c.name === "Xyz Unit" && c.equippedTo && sameCopy(c.equippedTo, here)) : []
-                    const materials = [...own, ...units.map(u => u.c)]
+                    // Xyz Unit, Rising Sun Slash, Number 19: Freezadon and Xyz Override: what can go in place of a material.
+                    const turnNow = this.state.duel ? this.state.duel.turn : null
+                    const others = step.from === "field" ? [] : standIns({ mine, theirs, index: at, me, turn: turnNow })
+                    const materials = [...own, ...others.map(u => u.card)]
                     if (materials.length < step.n) throw stop(`${card.name} doesn't have ${step.n === 1 ? "a material" : `${step.n} materials`} to detach.`)
                     let chosen = materials.map((_, i) => i).slice(0, step.n)
                     if (materials.length > step.n) {
                         // Number C9: "detach any number of Xyz Materials" (at least 1).
-                        const options = materials.map((c, i) => ({ key: `material:${i}`, card: c, side: "mine", zone: "materials", index: i }))
+                        const options = materials.map((c, i) => ({ key: `material:${i}`, card: c, side: "mine", zone: i >= own.length && others[i - own.length].kind === "override" ? "hand" : "materials", index: i }))
                         const keys = await this.pickCards({ title: card.name, question: describeStep(step), options, n: step.anyNumber ? materials.length : step.n, upTo: !!step.anyNumber })
                         if (!keys || !keys.length) throw stop(null)
                         chosen = keys.map(k => Number(k.split(":")[1]))
                     }
+                    const used = chosen.filter(i => i >= own.length).map(i => others[i - own.length])
+                    const wrong = standInProblem(used)
+                    if (wrong) throw stop(wrong)
                     const m1 = [...mine.m1]
                     m1[at] = { ...here, xyzMaterials: own.filter((_, i) => !chosen.includes(i)) }
-                    const st = [...(mine.st || [])]
-                    for (const i of chosen) if (i >= own.length) st[units[i - own.length].index] = { card: { defenseMode: false, exists: false } }
-                    const after = { ...mine, m1, st, graveyard: [...mine.graveyard, ...chosen.map(i => { const { equippedTo, ...gone } = materials[i]; return { ...gone, exists: false, set: false, defensePosition: false } })] }
-                    await this.writeBoards(after, theirs, { mine, theirs })
-                    mine = after
+                    const paidWith = useStandIns({ mine: { ...mine, m1, graveyard: [...mine.graveyard, ...chosen.filter(i => i < own.length).map(i => ({ ...own[i], exists: false, set: false, defensePosition: false }))] }, theirs, used, me, turn: turnNow })
+                    await this.writeBoards(paidWith.mine, paidWith.theirs, { mine, theirs })
+                    mine = paidWith.mine
+                    theirs = paidWith.theirs
                     if (step.anyNumber) lastMoved = chosen.length
                     done.push(describeStep(step))
                     continue
@@ -6185,7 +6189,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         // The Eye of Truth: "Your opponent must keep their hand revealed": nothing to ask.
         const shows = (board, re) => ["m1", "st"].some(row => ((this.state[board] || {})[row] || []).some(s => { const c = s && s.card ? s.card : s; return c && c.exists && !c.set && !c.negated && re.test(c.desc || "") }))
-        if (shows(this.state.thisBoard, HAND_SHOWN) || shows(this.state.thatBoard, /Both players must keep their hands revealed/i)
+        if (clearWorldOn(this.state[this.state.thatBoard], this.state[this.state.thisBoard], "LIGHT") || shows(this.state.thisBoard, HAND_SHOWN) || shows(this.state.thatBoard, /Both players must keep their hands revealed/i)
             // Respect Play: whoever's turn it is.
             || (this.state.duel && this.state.duel.turnPlayer !== this.props.user.username && ["thisBoard", "thatBoard"].some(k => shows(this.state[k], /During their respective turns, each player must show their opponent their hand/i)))) return this.flipOpponentHand()
         requestAccessToHand({ hostUsername: this.state.hostedBy, board: this.state.thatBoard })

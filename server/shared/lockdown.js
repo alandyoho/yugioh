@@ -7,6 +7,7 @@
 
 import { madeWithDjinn, CURSENCHANTER } from './ritual-grants.js';
 import { sameCopy, copyKey, isIt, hasIt } from './copies.js';
+import { clearWorldOn } from './clear-world.js';
 const SLOTS = [1, 2, 3, 4, 5];
 const ST = [1, 2, 3, 4, 5, 6];
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -107,6 +108,11 @@ export function lockOn(locks, card, row, board) {
 export const stoppedThisTurn = (room, card) => { const d = room && room.duel; return (d && (d.locks || []).find((l) => l && l.turn === d.turn && l.kind === 'thatCard' && hasIt(l.uids, card))) || null; };
 
 // Why this Spell or Trap can't be activated now (room: the whole room), or null.
+// Clear World: a player with a WIND monster pays 500 LP for each Spell Card (not with Spell Economics).
+export function spellToll(room, board) {
+  const own = room[board], foe = room[board === 'hostBoard' ? 'guestBoard' : 'hostBoard'];
+  return !!clearWorldOn(own, foe, 'WIND') && !((own && own.st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Spell Economics');
+}
 export function lockedOut(room, card) {
   if (!card || /Monster/.test(card.type || '')) return null;
   // Xing Zhen Hu: the 2 Set cards it chose.
@@ -127,6 +133,9 @@ export function lockedOut(room, card) {
   const that = stoppedThisTurn(room, card);
   if (that) return `${card.name} can't be activated this turn (${that.source}).`;
   const kind = /Trap/.test(card.type || '') ? 'traps' : 'spells';
+  // Clear World, WIND: a Spell needs 500 LP.
+  const home = room && card.user && (card.user === room.host ? 'hostBoard' : card.user === room.opponent ? 'guestBoard' : null);
+  if (kind === 'spells' && home && spellToll(room, home) && (Number((room[home] || {}).lifePoints) || 0) <= 500) return "Clear World: you can't pay the 500 LP a Spell Card costs you.";
   const l = activeLocks(room).find((x) => reaches(x, kind) && (x.side !== 'opponent' || (x.amplified && card.user && card.user !== (x.board === 'hostBoard' ? room.host : room.opponent))) && !sameCopy(x, card) && !(x.subs && !x.subs.includes(card.race)));
   if (!l) return null;
   const what = kind === 'traps' ? 'Trap Cards' : 'Spell Cards';

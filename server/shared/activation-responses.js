@@ -197,6 +197,8 @@ export const ACTIVATION_RESPONSES = {
   // "the effect of that Normal Spell Card becomes "Your opponent discards 1 random card"".
   'Dark Deal': { kinds: ['spell'], opponentsOnly: true, normalOnly: true, pay: 1000, retarget: 'discards' },
   // Skull Meister: from the hand, in either turn, against an effect activated in the graveyard.
+  // Muko: the draw goes ahead, then the cards drawn are discarded (top-rules.js, the lock 'muko').
+  Muko: { kinds: ['spell', 'trap', 'monster'], drawing: true },
   'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
   // Maxx "C": chained to an effect that Special Summons, it's working before that monster arrives, so it draws for it
   // too. It negates nothing (handTrap: the lock of shared/hand-traps.js).
@@ -276,6 +278,13 @@ export function summonsByEffect(effect) {
   return !(!effect.trigger && !/[:;]/.test(effect.text || '') && brings.every((st) => st.pick && st.pick.self));
 }
 // The activation says so (pending.summons, from the screen that made it), or the card's text does.
+const drawsByEffect = (e) => (e.steps || []).some((st) => ['draw', 'drawTheirs', 'drawBoth', 'drawUntil'].includes(st.do) && !st.cost);
+// The effects the activated card can be using, from where it was activated.
+function pendingEffects(pending, room) {
+  const b = room && room[pending.board];
+  const card = b && [...(b.st || []), ...(b.m1 || []), ...(b.hand || []), ...(b.graveyard || []), ...(b.banishedZone || [])].map(cardIn).find((c) => c && sameCopy(c, pending));
+  return card ? parseActions(card).effects.filter((e) => !pending.zone || !(e.from || []).length || e.from.includes(pending.zone)) : [];
+}
 function pendingSummons(pending, room) {
   if (typeof pending.summons === 'boolean') return pending.summons;
   const b = room && room[pending.board];
@@ -348,6 +357,7 @@ export function chainEffects(card) {
 export const filterWords = (f = {}) => [f.faceUp ? 'face-up' : '', f.attribute || '', f.named ? `"${f.named}"` : '', f.race || '', f.kind === 'card' ? 'card' : 'monster'].filter(Boolean).join(' ');
 export function describeActivationResponse(entry) {
   if (entry && entry.answersOnly === 'Magic Drain') return "discard this Spell Card to negate Magic Drain's effect";
+  if (entry.drawing) return 'both players see the cards that effect draws, then they are discarded';
   if (entry.handTrap) return 'send this card to the graveyard, then draw 1 card each time your opponent Special Summons this turn, this one included';
   const parts = [];
   if (entry.pay) parts.push(entry.pay === 'half' ? 'pay half your LP' : `pay ${entry.pay} LP`);
@@ -464,7 +474,7 @@ export function findActivationResponses(x) {
   // Night Beam: the cards it targets can't answer it (pending.shut).
   const shut = (x.pending && x.pending.shut) || [];
   const out = responsesTo(x).filter((o) => !shut.includes(copyKey(o.card)));
-  return out.length && cannotBeNegated(x.pending, x.room) ? out.filter((o) => o.generic || (o.entry && o.entry.handTrap)) : out;
+  return out.length && cannotBeNegated(x.pending, x.room) ? out.filter((o) => o.generic || (o.entry && (o.entry.handTrap || o.entry.drawing))) : out;
 }
 function responsesTo({ board, duel, pending, room }) {
   const out = [];
@@ -486,6 +496,7 @@ function responsesTo({ board, duel, pending, room }) {
     if (card.name === 'Spell Shield Type-8' && pending.kind === 'spell' && withoutOne(board.hand, card).some((c) => c && discardFits(c, 'Spell'))) out.push({ key: `st2:${i}:${card.id}`, card, index: i, entry: ACTIVATION_RESPONSES[TYPE8_SECOND], response: TYPE8_SECOND });
     if (entry) {
       if (!entry.kinds.includes(pending.kind)) continue;
+      if (entry.drawing && !pendingEffects(pending, room).some(drawsByEffect)) continue;
       if (entry.onField && pending.zone !== 'monsters') continue;
       if (entry.inGraveyard && pending.zone !== 'graveyard') continue;
       if (entry.battleOnly && !(duel && duel.phase === 'battle')) continue;
@@ -874,6 +885,11 @@ export function applyChainRule(previous, next) {
       events.push({ by: link.by, kind: 'effect', name: link.response, steps: ['Draw 1 card each time their opponent Special Summons this turn'] });
       continue;
     }
+    if (entry.drawing) {
+      locks.push({ by: link.by, turn: next.duel.turn, kind: 'muko', user: target.by, name: target.name, source: link.response, ids: [] });
+      events.push({ by: link.by, kind: 'effect', name: link.response, steps: [`Discard the cards ${target.name} draws`] });
+      continue;
+    }
     // Barrel Behind the Door: the activated effect goes ahead, but its player takes the damage.
     if (entry.reflect) {
       if (i === 1) reflect = entry.reflect;
@@ -935,6 +951,11 @@ export function applyChainRule(previous, next) {
 
 // What an attack response does after damage calculation (its modifiers carry afterBattle; top-rules.js adds the entry).
 export const AFTER_BATTLE = {
+  // Clear World: for the player with an EARTH (Standby Phase) or WATER (End Phase) monster.
+  'Clear World: EARTH': { then: 'Destroy 1 face-up Defense Position monster you control.', thenNeeds: [{ faceUpMine: { kind: 'monster', defense: true } }],
+    thenSteps: [{ do: 'move', pick: { from: ['monsters'], side: 'mine', filter: { kind: 'monster', faceUp: true, defense: true }, n: 1, all: false, upTo: false, targets: true }, to: 'graveyard', destroy: true, say: 'Target 1 face-up Defense Position monster you control; destroy it' }] },
+  'Clear World: WATER': { then: 'Discard 1 card.', thenNeeds: [{ handMin: 1 }],
+    thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', discard: true, say: 'Discard 1 card' }] },
   Horseytail: { then: 'Send 1 card from your hand to the Graveyard.', thenNeeds: [{ handMin: 1 }],
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 card from your hand to the graveyard' }] },
   'Reanimation Wave': { then: 'Special Summon the selected Synchro Monster from your Graveyard.', chosen: true,
