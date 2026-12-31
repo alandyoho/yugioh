@@ -17,6 +17,7 @@ import { sameCopy, isIt } from './copies.js';
 import { isUnaffected } from './restrictions.js';
 import { materialsOf, detach } from './xyz.js';
 import { withHandCards, placeFromHand } from './from-hand.js';
+import { vacant } from './blocked-zones.js';
 
 // ---- the cards the app carries out itself ----
 // from: where the card is used from. after: where the card goes afterwards ("graveyard" if not
@@ -128,6 +129,12 @@ export function askedFromHand(card) {
 
 // The defender's options. Each: { key, card, from, index, entry (automated) or null, note }.
 // from is st | hand | graveyard | banishedZone | m1; index is the slot or list position.
+// Set cards that answer only some attacks: (the attacked monster, or null for a direct attack; that player's field).
+const ANSWERS_ONLY = {
+  'Mirror Gate': (target) => exists(target) && !target.set && String(target.name || '').includes('Elemental HERO'),
+  'Magical Arm Shield': (target, board) => SLOTS.some((i) => exists(board.m1 && board.m1[i])),
+  'Reanimation Wave': (target) => !target,
+};
 export function findResponses({ board: own, duel, pending, me = null }) {
   const board = own && pending ? withHandCards(own, { ...duel, pendingAttack: pending }, me || 'defender') : own;
   // Gladiator Beast Nerokius attacking: nothing answers it.
@@ -142,6 +149,7 @@ export function findResponses({ board: own, duel, pending, me = null }) {
     const entry = RESPONSES[card.name] || null;
     if (entry && entry.from !== from) return;
     if (entry && entry.directOnly && !direct) return;
+    if (ANSWERS_ONLY[card.name] && !ANSWERS_ONLY[card.name](direct ? null : board.m1 && board.m1[pending.targetIndex], board)) return;
     if (entry && entry.detach && materialsOf(card) < entry.detach) return;
     out.push({ key: `${from}:${index}:${card.id}`, card, from, index, entry, note });
   };
@@ -273,6 +281,8 @@ export function applyModifiers(battle, modifiers = {}) {
   if (modifiers.reflectDefender && r.damageToDefender) { r.damageToAttacker = (r.damageToAttacker || 0) + r.damageToDefender; r.damageToDefender = 0; }
   if (modifiers.reflectAttacker && r.damageToAttacker) { r.damageToDefender = (r.damageToDefender || 0) + r.damageToAttacker; r.damageToAttacker = 0; }
   if (modifiers.noBattleDamage || modifiers.noDamageDefender) r.damageToDefender = 0;
+  // Reanimation Wave: half of what's left.
+  if (modifiers.halfDefender) r.damageToDefender = Math.floor((r.damageToDefender || 0) / 2);
   // Cross Counter: twice the damage to the attacker's player, and their monster is destroyed.
   if (modifiers.crossCounterDefender) { r.damageToAttacker = 2 * (r.damageToAttacker || 0); r.attackerDestroyed = true; }
   if (modifiers.noDamageAttacker) r.damageToAttacker = 0;
@@ -284,11 +294,40 @@ export const redirectWrite = (pending, to) => ({ 'duel.pendingAttack': { ...pend
 // Cards on the field as places the other player's screen can find (duel.pendingChoice kind 'field').
 export const fieldChoices = (options, mineBoard, theirBoard) => options.map((o) => ({ board: o.side === 'mine' ? mineBoard : theirBoard, zone: o.zone, index: o.index, id: o.card.id }));
 
+// An attack whose monsters change sides (step tradeAttack), used by the attacked player.
+//   'take'  Magical Arm Shield: `picked` ({ index, card } on the other field) comes over until the
+//           Battle Phase ends, and is attacked instead.
+//   'swap'  Mirror Gate: the attacker and its target change places until the End Phase; the attacked
+//           player's old monster now attacks the monster that was attacking.
+// Gives both fields and the attack as they are then, or { problem }.
+export function tradeForAttack({ mine, theirs, pending, how, picked = null, turn, me, opponent }) {
+  const at = (b, i) => { const z = i == null ? null : (b.m1 || [])[i], c = z && z.card && typeof z.card === 'object' ? z.card : z; return exists(c) ? c : null; };
+  const attacker = at(theirs, pending.attackerIndex);
+  if (!attacker || !isIt(attacker, pending.attackerUid ?? pending.attackerId)) return { problem: 'The attacking monster is no longer there.' };
+  const { attackerUid, targetUid, ...rest } = pending;
+  const m1 = [...mine.m1], t1 = [...theirs.m1];
+  const over = (c, owner) => { const { controlTaken, controlUntil, controlUntilBattle, ...kept } = c; const home = c.user || owner; return { kept, home }; };
+  if (how === 'take') {
+    const card = picked && at(theirs, picked.index), free = SLOTS.find((i) => vacant(m1[i]));
+    if (!card || !sameCopy(card, picked.card) || picked.index === pending.attackerIndex) return { problem: 'That monster is no longer there.' };
+    if (!free) return { problem: 'You have no free Monster Zone.' };
+    const { kept, home } = over(card, opponent);
+    m1[free] = { ...kept, user: home, ...(home !== me ? { controlTaken: true, controlUntil: turn, controlUntilBattle: turn } : {}) };
+    t1[picked.index] = emptySlot();
+    return { mine: { ...mine, m1 }, theirs: { ...theirs, m1: t1 }, pending: { ...rest, targetIndex: free, targetId: card.id, targetName: card.name } };
+  }
+  const target = at(mine, pending.targetIndex);
+  if (!target || !isIt(target, pending.targetUid ?? pending.targetId)) return { problem: 'The attacked monster is no longer there.' };
+  const a = over(attacker, opponent), b = over(target, me);
+  m1[pending.targetIndex] = { ...a.kept, user: a.home, ...(a.home !== me ? { controlTaken: true, controlUntil: turn } : {}) };
+  t1[pending.attackerIndex] = { ...b.kept, user: b.home, ...(b.home !== opponent ? { controlTaken: true, controlUntil: turn } : {}) };
+  return { mine: { ...mine, m1 }, theirs: { ...theirs, m1: t1 }, pending: { ...rest, instead: true, attackerId: target.id, attackerName: target.name, attackerAtk: target.atk, targetId: attacker.id, targetName: attacker.name } };
+}
 // The write for a battleMod step ("you take no battle damage from that battle"), for the player
 // whose effect it is.
-export function battleModWrite(duel, mod, me) {
+export function battleModWrite(duel, mod, me, more = {}) {
   const pending = duel && duel.pendingAttack;
   if (!pending) return null;
   const side = pending.by === me ? 'Attacker' : 'Defender';
-  return { 'duel.pendingAttack.modifiers': { ...(pending.modifiers || {}), ...(mod === 'bothSafe' ? { safeAttacker: true, safeDefender: true } : { [`${mod}${side}`]: true }) } }; // (bothSafe: Heroic Advance)
+  return { 'duel.pendingAttack.modifiers': { ...(pending.modifiers || {}), ...more, ...(mod === 'bothSafe' ? { safeAttacker: true, safeDefender: true } : { [`${mod}${side}`]: true }) } }; // (bothSafe: Heroic Advance)
 }

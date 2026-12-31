@@ -1372,6 +1372,15 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     out = setSlot(setSlot(out, x.board, 'm1', x.index, empty()), home, 'm1', free, rest);
     say(`Remove Brainwashing: ${x.c.set ? 'a monster' : x.c.name} went back to ${userOf(out, home)}.`);
   }
+  // Magical Arm Shield: the monster goes back when the Battle Phase ends (its owner's graveyard if there's no room).
+  if (previous.duel && previous.duel.phase === 'battle' && (duel.phase !== 'battle' || previous.duel.turn !== turn)) for (const x of all(out)) {
+    if (x.row !== 'm1' || x.c.controlUntilBattle == null) continue;
+    const home = ownerBoard(out, x.c, x.board), free = [1, 2, 3, 4, 5].find((i) => vacant(out[home].m1[i]));
+    if (home !== x.board && free == null) { out = toGrave(out, x); continue; }
+    const { controlTaken, controlUntil, controlUntilBattle, controlBy, controlWhile, ...rest } = x.c;
+    out = home === x.board ? setSlot(out, x.board, 'm1', x.index, rest) : setSlot(setSlot(out, x.board, 'm1', x.index, empty()), home, 'm1', free, rest);
+    if (home !== x.board) say(`${x.c.name} went back to ${userOf(out, home)}.`);
+  }
   // Mask of Dispel: 500 damage in its controller's Standby Phase, and gone with the card it chose.
   for (const m of upNamed(out, 'Mask of Dispel')) {
     const chosen = all(out).find((x) => isIt(m.c, x.c.dispelledBy) && !x.c.set);

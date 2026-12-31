@@ -40,7 +40,7 @@ import { activatesFromHand, placeFromHand } from "../server/shared/from-hand"
 import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
-import { redirectWrite, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
+import { redirectWrite, tradeForAttack, fieldChoices, findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite } from "../server/shared/attack-responses"
 import ChoiceDialog from "./DuelingRoomPageComponents/ChoiceDialog"
 import CardReveal from "./DuelingRoomPageComponents/CardReveal"
 import SearchedCards from "./DuelingRoomPageComponents/SearchedCards"
@@ -949,8 +949,11 @@ class DraggableDuelingRoomPage extends Component {
                 // Wall of Revealing Light: "Activate by paying any multiple of 1000 Life Points" (card.paidLp).
                 if (step.do === "payMultiple") {
                     const lp = Number(mine.lifePoints) || 0
-                    const amounts = Array.from({ length: Math.floor(Math.min(lp - 1, step.most || lp) / step.unit) }, (_, i) => (i + 1) * step.unit)
-                    if (!amounts.length) throw stop(`You need more than ${step.unit} LP.`)
+                    // Attack of the Cornered Rat: no more than the ATK of the opponent's battling monster.
+                    const foe = step.mostAtk && self && self.battled && self.battled.side === "theirs" ? this.statCard(this.state.thatBoard, self.battled.index) : null
+                    const foeAtk = Number(foe && foe.atk) || 0
+                    const amounts = Array.from({ length: Math.floor(Math.min(lp - 1, step.most || lp, step.mostAtk ? foeAtk : lp) / step.unit) }, (_, i) => (i + 1) * step.unit)
+                    if (!amounts.length) throw stop(step.mostAtk && foeAtk < step.unit ? "Your opponent's monster has too little ATK for that." : `You need more than ${step.unit} LP.`)
                     const i = await this.askChoice(card.name, "Pay how many Life Points?", amounts.map(n => `${n} LP`))
                     if (i == null) throw stop(null)
                     const marked = applyStep({ mine: { ...mine, lifePoints: lp - amounts[i] }, theirs, step: { do: "mark", self: true, set: { paidLp: amounts[i] } }, picks: [], me, opponent: them, self })
@@ -1034,6 +1037,25 @@ class DraggableDuelingRoomPage extends Component {
                     await this.updateDuel({ [`${this.state.thatBoard}.m1`]: m1, "duel.pendingAttack": { ...pa, attackerIndex: by.index, attackerId: by.card.id, attackerName: by.card.name, attackerAtk: by.card.atk, instead: true } })
                     theirs = { ...theirs, m1 }
                     done.push(`${by.card.name} attacks instead`)
+                    continue
+                }
+                // Magical Arm Shield, Mirror Gate: the monsters of this attack change sides (tradeForAttack).
+                if (step.do === "tradeAttack") {
+                    const pa = this.roomNow().duel && this.roomNow().duel.pendingAttack
+                    if (!pa || pa.by === me) throw stop("There's no attack to change right now.")
+                    let picked = null
+                    if (step.how === "take") {
+                        const options = candidates({ mine, theirs, step, self, source: card }).filter(o => o.index !== pa.attackerIndex)
+                        if (!options.length) throw stop("Your opponent has no other face-up monster you can take control of.")
+                        const keys = options.length === 1 ? [options[0].key] : await this.pickCards({ title: card.name, question: "Take control of which monster? It will be attacked instead.", options, n: 1, upTo: false })
+                        picked = keys && options.find(o => keys.includes(o.key))
+                        if (!picked) throw stop(null)
+                    }
+                    const now = tradeForAttack({ mine, theirs, pending: pa, how: step.how, picked, turn: this.state.duel.turn, me, opponent: them })
+                    if (now.problem) throw stop(now.problem)
+                    await this.updateDuel({ [`${this.state.thisBoard}.m1`]: now.mine.m1, [`${this.state.thatBoard}.m1`]: now.theirs.m1, "duel.pendingAttack": now.pending })
+                    mine = now.mine; theirs = now.theirs
+                    done.push(step.how === "take" ? `Take control of ${picked.card.name}, which is attacked instead` : `Switch control of the battling monsters: ${now.pending.attackerName} attacks ${now.pending.targetName}`)
                     continue
                 }
                 // Inspection: 1 random card in your opponent's hand, shown to you only.
@@ -1980,7 +2002,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Used during damage calculation: this battle's result ("you take no battle damage
                 // from that battle": duel.pendingAttack.modifiers).
                 if (step.do === "battleMod") {
-                    const w = battleModWrite(this.roomNow().duel, step.mod, me)
+                    const w = battleModWrite(this.roomNow().duel, step.mod, me, step.revives ? { afterBattle: { name: card.name, id: card.id, user: me, chosen: lastPicks.map(p => copyKey(p.card)) } } : {})
                     if (w) await this.updateDuel(w)
                     done.push(describeStep(step))
                     continue
@@ -2193,6 +2215,8 @@ class DraggableDuelingRoomPage extends Component {
                     p.zone = "taken"
                     mine = { ...mine, hand: r.hand, graveyard: r.graveyard }
                 }
+                // Combination Attack: the Union Monster comes back in Attack or Defense Position.
+                if (step.do === "unionUnequip" && step.eitherPosition && picks.length) step = { ...step, position: (await this.askPosition(picks[0].card.name)) || "attack" }
                 if (chateauSaves(step, card, mine, picks) && (await this.askChoice("Madolche Chateau", `Add ${picks.filter(p => p.zone === "graveyard" && p.side === "mine").map(p => p.card.name).join(" and ")} to your hand instead of returning to the Deck?`, ["Add to Hand", "Return to the Deck"])) === 0) step = { ...step, to: "hand", top: undefined, bottom: undefined, say: undefined }
                 if (step.to === "field" && step.do === "move" && !step.control && !step.onto) {
                     for (const p of picks) {
@@ -2482,7 +2506,7 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 if (self) await this.waitForRoom(s => !!where(s) && about(s), 3000)
                 // An answer to an attack (Kiseitai): the attack has to be on this screen too.
-                if (effect.steps.some(st => st.do === "negateAttack" || st.do === "redirectAttack")) await this.waitForRoom(s => !!(s.duel && s.duel.pendingAttack), 3000)
+                if (effect.steps.some(st => ["negateAttack", "redirectAttack", "tradeAttack"].includes(st.do))) await this.waitForRoom(s => !!(s.duel && s.duel.pendingAttack), 3000)
                 const here = self ? where(this.state) : { none: true }
                 if (!here) { Alert.alert(card.name, "It isn't where it was any more."); continue }
                 // A Set Trap or Quick-Play Spell: turned face-up first.

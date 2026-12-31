@@ -509,6 +509,12 @@ const OTHERS = [
     if (m[5] && !whileHolds(m[5], x)) return null;
     return { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker };
   }],
+  // Vylon Element: every "Vylon" card that was an Equip Card then (Equip Spells, and monsters equipped to others).
+  [/^a face-up "([^"]+)" Equip Card you control is destroyed, except during the Damage Step$/i, (m, x) => {
+    if (x.f.finished) return null;
+    const hits = x.f.left.filter((l) => l.field && l.field.row === 'st' && l.field.s === 'mine' && !l.field.c.set && l.destroyed && matchesFilter({ ...l.card, set: false }, { named: m[1] }) && (l.field.c.equippedTo || (/Spell/.test(l.card.type || '') && l.card.race === 'Equip')));
+    return hits.length ? { cards: hits.map((l) => copyKey(l.card)) } : null;
+  }],
   // Karakuri Showdown Castle; Call of the Reaper.
   [/^a face-up "([^"]+)" monster you control selects an opponent's face-up monster as an attack target$/i, (m, x) => { const a = x.f.declared; return a && a.mine && a.target && !a.target.set && matchesFilter(a.attacker, { named: m[1] }) ? { side: 'theirs', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   [/^an? (.*?)monster you control is (?:targeted for an attack|selected as an attack target)(?: \(choose that monster\))?$/i, (m, x) => { const a = x.f.declared, f = filterOf(m[1]); return a && !a.mine && a.target && f && fits(a.target, f) ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
