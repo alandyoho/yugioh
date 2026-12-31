@@ -23,7 +23,7 @@ export default {
     spell('Place 1 card from your hand on either the top or bottom of the Deck, and if you do, Special Summon 1 "Sylvan" monster from your hand or Graveyard. It is unaffected by other card effects this turn.', [
       move(pick('hand', 'mine', CARD), 'deck', { askEnd: true, say: 'Place 1 card from your hand on the top or bottom of your Deck' }),
       summon(pick(['hand', GY], 'mine', { ...M, named: 'Sylvan' }), null, { ifDone: true, markOnSummon: { blessed: true } }),
-      { do: 'unaffected', pick: all('monsters', 'mine', BLESSED), kinds: ['monster', 'spell', 'trap'] }]),
+      { do: 'unaffected', pick: all('monsters', 'mine', BLESSED), kinds: ['monster', 'spell', 'trap'], say: 'It is unaffected by other card effects this turn' }]),
     effect('During the End Phase: Place the monster this card Summoned on either the top or bottom of the Deck.', [
       move(pick('monsters', 'mine', BLESSED), 'deck', { askEnd: true, say: 'Place the Summoned monster on the top or bottom of your Deck' })],
     { from: [GY], trigger: 'phase', phase: 'end', turn: 'both', noResponse: true, boardNeeds: [{ side: 'mine', min: 1, filter: BLESSED }] })]),
