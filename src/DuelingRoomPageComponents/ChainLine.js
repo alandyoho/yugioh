@@ -1,5 +1,7 @@
 import React from "react"
-import { ScrollView, StyleSheet, Text, View } from "react-native"
+import { ScrollView, StyleSheet, View } from "react-native"
+import { DuelText as Text } from "../components/NameText"
+import { duelText } from "../utils/playerNames"
 import { colors } from "../ui/duelTheme"
 import { palette, terminalText } from "../ui/terminal"
 import { chainRows } from "../utils/chainRows"
@@ -20,7 +22,7 @@ export default function ChainLine({ pending, me, note = false }) {
                     const now = row.status === "resolving"
                     return (
                         <View key={row.number} style={styles.row} accessible
-                            accessibilityLabel={`Chain Link ${row.number}: ${row.name}, ${row.by}${WORDS[row.status] ? `, ${WORDS[row.status]}` : ""}`}>
+                            accessibilityLabel={`Chain Link ${row.number}: ${row.name}, ${duelText(row.by)}${WORDS[row.status] ? `, ${WORDS[row.status]}` : ""}`}>
                             <View style={[styles.rail, over && styles.over]}>
                                 <View style={[styles.line, i === 0 && styles.hidden]} />
                                 <View style={[styles.node, { borderColor: color }, now && { backgroundColor: color }]}>

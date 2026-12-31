@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import { View, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import { DuelText as Text } from "../components/NameText"
 import Modal from "../components/AppModal"
 import CardPreview from "./CardPreview"
 import { resolveBattle, describeBattle, atkOf, defOf } from "../utils/battle"

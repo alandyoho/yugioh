@@ -1,5 +1,7 @@
 import React, { Component } from "react"
-import { View, Text, TouchableOpacity, StyleSheet, Animated } from "react-native"
+import { View, TouchableOpacity, StyleSheet, Animated } from "react-native"
+import { DuelText as Text } from "../components/NameText"
+import { duelText } from "../utils/playerNames"
 import Modal from "../components/AppModal"
 import { createAudioPlayer } from "expo-audio"
 import { colors } from '../ui/duelTheme';
@@ -68,7 +70,7 @@ export class LifePointsCounter extends Component {
         const scale = this.pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] })
         return (
             <TouchableOpacity onPress={this.props.onPress} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={this.props.style}
-                accessibilityRole="button" accessibilityLabel={`${name}${badge ? `, ${badge.name} badge` : ""}: ${Math.max(0, value)} Life Points, ${hand} in hand`}>
+                accessibilityRole="button" accessibilityLabel={`${duelText(name)}${badge ? `, ${badge.name} badge` : ""}: ${Math.max(0, value)} Life Points, ${hand} in hand`}>
                 <TerminalPanel tone={low ? "amber" : active ? "cyan" : "muted"} active={active} cut={9} contentStyle={styles.counter}>
                     <Text style={terminalText.telemetry} numberOfLines={1}>{name}</Text>
                     <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={[terminalText.value, low && styles.low, { transform: [{ scale }] }]}>{Math.max(0, value)}</Animated.Text>

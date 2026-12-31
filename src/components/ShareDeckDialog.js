@@ -6,6 +6,8 @@ import { colors, type } from '../ui/theme';
 import { DuelWindow } from '../ui/terminal';
 import AppButton from '../ui/AppButton';
 import { listPlayers, sendDeck } from '../../backend/client';
+import { PlayerName } from "./NameText"
+import { shown } from "../utils/playerNames"
 
 // Send a copy of a deck to a friend. They get a push notification and find it at the top of
 // Your Decks, to add or turn down. username: you; deck: the deck's name.
@@ -44,11 +46,11 @@ export default class ShareDeckDialog extends Component {
                         <ScrollView style={{ maxHeight: 380 }}>
                             {(friends || []).map(f => (
                                 <View key={f.username} style={styles.row}>
-                                    <Text style={styles.name} numberOfLines={1}>{f.username}</Text>
+                                    <Text style={styles.name} numberOfLines={1}><PlayerName username={f.username} /></Text>
                                     {sent.includes(f.username)
                                         ? <Text style={styles.sent}>Sent ✓</Text>
                                         : <AppButton size="small" icon="send" title="Send" loading={sending === f.username} disabled={!!sending}
-                                            onPress={() => this.send(f.username)} accessibilityLabel={`Send ${deck} to ${f.username}`} />}
+                                            onPress={() => this.send(f.username)} accessibilityLabel={`Send ${deck} to ${shown(f.username)}`} />}
                                 </View>
                             ))}
                         </ScrollView>

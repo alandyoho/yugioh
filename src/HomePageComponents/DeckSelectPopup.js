@@ -7,6 +7,7 @@ import { TextInput } from "react-native-gesture-handler";
 import { updateMainDeckInfo, retrieveDeckInfo, retrieveCardsFromDeck, deleteDeck, hostDuel, joinDuel, sendDuelInvite } from "../../backend/methods"
 import { deckProblems, LIST_NAME } from "../../server/shared/banlist"
 import { colors, radius, type } from '../ui/theme';
+import { shown } from "../utils/playerNames"
 
 export default class DeckSelectPopup extends Component {
     constructor(props) {
@@ -71,7 +72,7 @@ export default class DeckSelectPopup extends Component {
         }
         this.props.resetState()
         if (friend) sendDuelInvite({ from: username, to: friend, room }).catch(() =>
-            Alert.alert("Couldn't send the invite", `Your room is open, but ${friend} wasn't told. Leave the duel and try again.`))
+            Alert.alert("Couldn't send the invite", `Your room is open, but ${shown(friend)} wasn't told. Leave the duel and try again.`))
 
         await this.props.disableAudio()
         this.props.updateSelectedDeck(deck)

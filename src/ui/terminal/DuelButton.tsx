@@ -6,6 +6,8 @@ import { chamferPath, Corner } from './geometry';
 import { haptic } from './haptics';
 import { palette, stroke, text } from './tokens';
 import { useSize } from './useSize';
+import { useNames } from '../../components/NameText';
+import { duelText } from '../../utils/playerNames';
 
 const CORNERS: readonly Corner[] = ['topLeft', 'bottomRight'];
 
@@ -38,6 +40,7 @@ export type DuelButtonProps = {
  * touch handling, so it also works inside a <Modal> without a GestureHandlerRootView.
  */
 function DuelButtonView({ title, onPress, variant = 'primary', size = 'large', icon, subtitle, sentence, disabled, loading, accessibilityLabel, style, testID }: DuelButtonProps) {
+  useNames();
   const [box, onLayout] = useSize();
   const look = VARIANTS[variant];
   const idle = !!(disabled || loading);
@@ -50,7 +53,7 @@ function DuelButtonView({ title, onPress, variant = 'primary', size = 'large', i
       disabled={idle}
       activeOpacity={0.7}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityLabel={duelText(accessibilityLabel ?? title)}
       accessibilityState={{ disabled: idle, busy: !!loading }}
       onLayout={onLayout}
       style={[styles.button, small && styles.small, idle && styles.idle, style]}
@@ -73,9 +76,9 @@ function DuelButtonView({ title, onPress, variant = 'primary', size = 'large', i
               minimumFontScale={0.75}
               style={[text.button, small && styles.smallText, sentence && styles.sentence, { color: look.color }]}
             >
-              {title}
+              {duelText(title)}
             </Text>
-            {subtitle ? <Text numberOfLines={1} style={[styles.subtitle, { color: look.color }]}>{subtitle}</Text> : null}
+            {subtitle ? <Text numberOfLines={1} style={[styles.subtitle, { color: look.color }]}>{duelText(subtitle)}</Text> : null}
           </View>
         </View>
       )}

@@ -21,6 +21,7 @@ import { FadeImage } from "./ComplexComponents"
 import * as Haptics from 'expo-haptics';
 import FriendsPopup from "./HomePageComponents/FriendsPopup"
 import setNativeProps from './utils/setNativeProps';
+import { shown } from './utils/playerNames'
 
 
 
@@ -111,7 +112,7 @@ class HomePage extends Component {
             if (!invite || !this.onHomeScreen()) return
             this.promptedInvites.add(invite.room)
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => { })
-            Alert.alert(`${invite.username} invited you to a ${invite.match ? "Match (best of 3)" : "duel"}`, "Join, and pick the deck you'll play with.", [
+            Alert.alert(`${shown(invite.username)} invited you to a ${invite.match ? "Match (best of 3)" : "duel"}`, "Join, and pick the deck you'll play with.", [
                 { text: "Not now", style: "cancel" },
                 { text: "Decline", style: "destructive", onPress: () => declineDuelInvite({ username: this.props.user.username, room: invite.room }).catch(() => { }) },
                 { text: "Join", onPress: () => this.acceptDuelInvite(invite.room) },

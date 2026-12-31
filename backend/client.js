@@ -16,6 +16,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { createTiming } from './timing';
+import { setPlayerNames } from '../src/utils/playerNames';
 
 const SERVER_PORT = 4000;
 const SESSION_KEY = 'yugioh-session';
@@ -128,6 +129,7 @@ function connectSocket() {
     } catch {
       return;
     }
+    if (msg.type === 'names') return setPlayerNames(msg.names);
     if (msg.type !== 'snapshot') return;
     if (msg.path.startsWith('rooms/')) noteSeen(msg.path.slice(6), msg.data);
     const snapshot = new DocumentSnapshot(msg.path.split('/')[1], msg.exists, msg.data);
@@ -499,6 +501,12 @@ export const storage = {
 // The other player's latest turn in this duel, move by move (server/src/replay.js):
 // { replay: { turn, player, frames: [{ lines, phase, boards: { hostBoard, guestBoard } }] } | null }.
 // Friends' duels under way, to watch (see the server's GET /duel/live): [{ room, host, opponent, turn, turnPlayer }].
+// Changes the name you're shown by. Your username stays your ID (server/shared/player-names.js).
+export async function changeShownName(username, name) {
+  const { name: now } = await request('POST', '/players/rename', { body: { username, name } });
+  return now;
+}
+
 // A player's stats, yours or a friend's (server playerStats.js): { username, imageURL, stats, ... }
 // with rivals and month for your own, versus for a friend's.
 export async function playerStats(username, of = username) {

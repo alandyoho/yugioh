@@ -7,6 +7,7 @@ import defaultAvatarImage from "../assets/default-image.jpg"
 import Icon from '@expo/vector-icons/Feather'
 import { colors } from './ui/theme';
 import { codeVersion } from "./utils/appUpdates"
+import { PlayerName } from './components/NameText'
 
 // The slide-out menu. On the home page: the player at the top (tap for Profile), then
 // Friends and Preferences, with Log Out kept apart at the bottom. Elsewhere it holds one way back.
@@ -50,7 +51,7 @@ export default class CustomSideMenu extends Component {
                     <TouchableOpacity style={styles.player} onPress={() => this.choose(this.props.toggleProfilePopup)} accessibilityRole="button" accessibilityLabel="Profile">
                         <Image style={styles.avatar} source={user.imageURL ? { uri: user.imageURL } : defaultAvatarImage} />
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.name} numberOfLines={1}>{user.username || "Your profile"}</Text>
+                            <Text style={styles.name} numberOfLines={1}>{user.username ? <PlayerName username={user.username} /> : "Your profile"}</Text>
                             <Text style={styles.subtle}>View profile</Text>
                         </View>
                     </TouchableOpacity>

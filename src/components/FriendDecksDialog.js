@@ -6,6 +6,7 @@ import { colors, type } from '../ui/theme';
 import { DuelWindow } from '../ui/terminal';
 import AppButton from '../ui/AppButton';
 import { friendDecks, copyFriendDeck } from '../../backend/client';
+import { PlayerName } from "./NameText"
 
 // A friend's decks, to copy into your own. username: you; friend: their username.
 export default class FriendDecksDialog extends Component {
@@ -35,11 +36,11 @@ export default class FriendDecksDialog extends Component {
             <Modal visible transparent animationType="fade" onRequestClose={onClose}>
                 <View style={styles.dim}>
                     <DuelWindow style={styles.box}>
-                        <Text style={styles.title}>{friend}'s Decks</Text>
+                        <Text style={styles.title}><PlayerName username={friend} />'s Decks</Text>
                         <Text style={styles.subtitle}>Copy one into Your Decks. Your copy is yours to change.</Text>
                         {!decks && !error && <ActivityIndicator color={colors.accent} style={{ marginVertical: 30 }} />}
                         {error && <Text style={styles.note}>Couldn't load their decks: {error}</Text>}
-                        {decks && !decks.length && <Text style={styles.note}>{friend} has no decks yet.</Text>}
+                        {decks && !decks.length && <Text style={styles.note}><PlayerName username={friend} /> has no decks yet.</Text>}
                         <ScrollView style={{ maxHeight: 400 }}>
                             {(decks || []).map(d => (
                                 <View key={d.name} style={styles.row}>

@@ -18,6 +18,7 @@
 //   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
 //   GET    /stats?username=&of=                         a player's stats, yours or a friend's (playerStats.js)
 //   POST   /badges/show  { username, badge }           the badge beside your name (shared/badges.js), or null
+//   POST   /players/rename  { username, name }          change the name you're shown by (playerNames.js)
 //   GET    /duel/mine?username=…                            your unfinished duels (rooms.js)
 //   GET    /duel/rooms?username=…                           rooms you could join
 //   POST   /duel/open     { username, invited?, format? }   opens a room: { room }. `host` below is a room's id
@@ -51,6 +52,8 @@ import { duelInviteNotification, deckGiftNotification, turnNotification, respons
 import { createPresence, PING_MS } from './presence.js';
 import { badgesOf } from '../shared/badges.js';
 import { checkWrite, AccessError } from './access.js';
+import { changeName, NameError, namesOfAll, nameTaken } from './playerNames.js';
+import { shownName, withShownNames } from '../shared/player-names.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
 import { createWrites } from './writes.js';
@@ -275,11 +278,16 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     const names = { botName: practiceBotName(), roomId };
     pushDuel(turnNotification(previous, next, names) || responseNotification(previous, next, names));
   };
+  // A notification with the players' shown names in it: messages are written with their IDs.
+  const named = (message, ...ids) => {
+    const all = playerNames(), names = Object.fromEntries(ids.filter((id) => id && Object.hasOwn(all, id)).map((id) => [id, all[id]]));
+    return { ...message, title: withShownNames(message.title, names), body: withShownNames(message.body, names) };
+  };
   const pushDuel = (turn) => {
     if (!turn) return;
     const tokens = db.pushTokensFor(turn.to);
     if (!tokens.length) return;
-    push.send(tokens, turn.message).then((results) => {
+    push.send(tokens, named(turn.message, turn.to, turn.message.data.rival)).then((results) => {
       for (const r of results || []) if (r && r.gone) db.deletePushToken(r.token);
     }).catch((err) => log.error("Couldn't send the duel notification:", err.message));
   };
@@ -349,6 +357,14 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     child.on('error', (err) => log.error('The practice bot failed to start:', err.message));
     return child;
   };
+
+  // Who is shown by which name (shared/player-names.js); phones get it when they connect and
+  // whenever it changes.
+  const playerNames = () => namesOfAll(db.listDocuments('users'));
+  const playerName = (id) => shownName(id, playerNames());
+  const connected = new Set();
+  const namesMessage = () => JSON.stringify({ type: 'names', names: playerNames() });
+  const tellNames = () => { const message = namesMessage(); for (const ws of connected) if (ws.readyState === ws.OPEN) ws.send(message); };
 
   // The signed-in account's own profile by username, or a 403.
   const ownProfile = (me, username) => {
@@ -506,11 +522,11 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const deck = typeof body.deck === 'string' && body.deck ? db.getDocument('decks', `${mine.username}-${body.deck}`) : null;
         if (!deck) throw new HttpError(404, "You don't have that deck");
         const pending = db.listDocuments(GIFTS).filter(({ data }) => data.to === friend.username);
-        if (pending.length >= MAX_PENDING_GIFTS) throw new HttpError(409, `${friend.username} has ${MAX_PENDING_GIFTS} decks waiting already`, 'resource-exhausted');
+        if (pending.length >= MAX_PENDING_GIFTS) throw new HttpError(409, `${playerName(friend.username)} has ${MAX_PENDING_GIFTS} decks waiting already`, 'resource-exhausted');
         const id = `${friend.username}~${mine.username}~${Date.now()}`;
         db.putDocument(GIFTS, id, { to: friend.username, from: mine.username, name: body.deck, deck: deckCopy(deck), at: Date.now() });
         if (push && push.configured()) {
-          push.send(db.pushTokensFor(friend.username), deckGiftNotification(mine.username, body.deck)).then((results) => {
+          push.send(db.pushTokensFor(friend.username), deckGiftNotification(playerName(mine.username), body.deck)).then((results) => {
             for (const r of results) if (r.gone) db.deletePushToken(r.token);
           }).catch((err) => log.error('A deck push failed:', err.message));
         }
@@ -568,7 +584,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         }
         if (req.method === 'POST' && parts.length === 5 && parts[4] === 'copy') {
           const deck = names.includes(parts[3]) ? db.getDocument('decks', `${friend.username}-${parts[3]}`) : null;
-          if (!deck) throw new HttpError(404, `${friend.username} doesn't have that deck`);
+          if (!deck) throw new HttpError(404, `${playerName(friend.username)} doesn't have that deck`);
           return send(res, 201, { deck: saveDeckCopy(mine.username, parts[3], deckCopy(deck)) });
         }
       }
@@ -612,6 +628,23 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       db.transaction(() => db.putDocument('users', username, { ...db.getDocument('users', username), badge }));
       notify('users', username);
       return send(res, 200, { badge });
+    }
+
+    // ---- the name you're shown by ----
+    if (req.method === 'POST' && url.pathname === '/players/rename') {
+      const me = requireUser();
+      const { username, name } = await readJson(req);
+      ownProfile(me, username);
+      const wanted = typeof name === 'string' ? name.trim() : name;
+      try {
+        db.transaction(() => changeName(db, username, wanted, { botName: practiceBotName() }));
+      } catch (err) {
+        if (err instanceof NameError) throw new HttpError(err.status, err.message, err.code);
+        throw err;
+      }
+      tellNames();
+      notify('users', username);
+      return send(res, 200, { name: wanted });
     }
 
     // ---- everyone signed up, for adding friends without searching ----
@@ -767,7 +800,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
       limiter.invitePushPerPair.hit(pair);
       const tokens = db.pushTokensFor(to);
-      const results = await push.send(tokens, duelInviteNotification(from));
+      const results = await push.send(tokens, { ...duelInviteNotification(playerName(from)), data: duelInviteNotification(from).data });
       for (const r of results) {
         if (r.gone) db.deletePushToken(r.token);
         else if (!r.ok) log.error(`A duel-invite push failed (${r.status} ${r.reason})`);
@@ -969,7 +1002,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const data = db.getDocument(collection, id);
           if (!user) {
             if (collection !== 'users') requireUser();
-            return send(res, 200, { id, exists: data !== null });
+            // Signing up asks this: a name someone is shown by is taken too.
+            return send(res, 200, { id, exists: data !== null || nameTaken(db.listDocuments('users'), id) });
           }
           return sendDocs(res, req, 200, { id, exists: data !== null, data: shownTo(user, collection, data) });
         }
@@ -1157,6 +1191,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     });
   });
   wss.on('connection', (ws) => {
+    connected.add(ws);
+    if (Object.keys(playerNames()).length) ws.send(namesMessage());
     const watching = new Set();
     // The phone answered: whoever holds it still has these duels open.
     const heard = () => {
@@ -1201,6 +1237,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
     });
     ws.on('close', () => {
+      connected.delete(ws);
       for (const key of watching) watchers.get(key)?.delete(ws);
     });
   });
