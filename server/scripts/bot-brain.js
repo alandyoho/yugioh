@@ -417,7 +417,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       continue;
     }
     // Steps the bot doesn't plan for: it leaves those effects alone (and answers yours).
-    if (PHONE_STEPS.includes(step.do) || step.sameTarget || step.keepMoved || (step.do === 'fusion' && step.materials.withSelf) || (step.do === 'atEnd' && !['destroyLast', 'eclipse'].includes(step.kind)) || (step.pick && (step.pick.including || step.pick.atkTotal || step.pick.exactTotalLevel || step.pick.minTotalLevel || step.pick.totalLevel || step.pick.sameAtk || step.pick.nextMessage))) return null;
+    if (PHONE_STEPS.includes(step.do) || step.sameTarget || step.keepMoved || (step.do === 'fusion' && step.materials.withSelf) || (step.do === 'atEnd' && !['destroyLast', 'eclipse'].includes(step.kind)) || (step.pick && (step.pick.including || step.pick.atkTotal || step.pick.exactTotalLevel || step.pick.totalLevel || step.pick.sameAtk || step.pick.nextMessage))) return null;
     if (step.do === 'mill' && step.to === 'banished') return null;
     // Your half (The Shallow Grave, Exchange): you do it on your screen (io.theirStep), after what the bot
     // has done so far is on the board. In a plan, the best you could do from what's in sight.
@@ -715,6 +715,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     let picks = (theirs1 || (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options, { want, seen, self }))).map((o) => ({ ...o }));
     if (step.pick.target) lastTargetPick = JSON.stringify(step.pick);
+    // A cost it can't pay in full: the effect can't be used.
+    if (!picks.length && step.cost && !step.optional) return null;
     if (!picks.length) continue;
     // Skill Prisoner: the effect is negated.
     if (prisonerOf(card, step, picks, turn)) return null;
