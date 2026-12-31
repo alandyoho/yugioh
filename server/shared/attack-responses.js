@@ -323,6 +323,23 @@ export function tradeForAttack({ mine, theirs, pending, how, picked = null, turn
   t1[pending.attackerIndex] = { ...b.kept, user: b.home, ...(b.home !== opponent ? { controlTaken: true, controlUntil: turn } : {}) };
   return { mine: { ...mine, m1 }, theirs: { ...theirs, m1: t1 }, pending: { ...rest, instead: true, attackerId: target.id, attackerName: target.name, attackerAtk: target.atk, targetId: attacker.id, targetName: attacker.name } };
 }
+// Mutant Mindmaster, used by the attacking player: `picked` ({ index, card } on the other field) comes
+// over until the Battle Phase ends and attacks `next`, another monster there, instead.
+export function lendForAttack({ mine, theirs, pending, picked, next, turn, me, opponent }) {
+  const at = (b, i) => { const z = i == null ? null : (b.m1 || [])[i], c = z && z.card && typeof z.card === 'object' ? z.card : z; return exists(c) ? c : null; };
+  const by = at(mine, pending.attackerIndex), card = picked && at(theirs, picked.index), to = next && at(theirs, next.index);
+  if (!by || !isIt(by, pending.attackerUid ?? pending.attackerId)) return { problem: 'The attacking monster is no longer there.' };
+  if (!card || !sameCopy(card, picked.card)) return { problem: 'That monster is no longer there.' };
+  if (!to || !sameCopy(to, next.card) || next.index === picked.index) return { problem: 'It needs another monster to attack.' };
+  const free = SLOTS.find((i) => vacant(mine.m1[i]));
+  if (!free) return { problem: 'You have no free Monster Zone.' };
+  const { controlTaken, controlUntil, controlUntilBattle, ...kept } = card, home = card.user || opponent;
+  const m1 = [...mine.m1], t1 = [...theirs.m1];
+  m1[free] = { ...kept, user: home, ...(home !== me ? { controlTaken: true, controlUntil: turn, controlUntilBattle: turn } : {}) };
+  t1[picked.index] = emptySlot();
+  const { attackerUid, targetUid, ...rest } = pending;
+  return { mine: { ...mine, m1 }, theirs: { ...theirs, m1: t1 }, pending: { ...rest, instead: true, attackerIndex: free, attackerId: card.id, attackerName: card.name, attackerAtk: card.atk, targetIndex: next.index, targetId: to.id, targetName: to.set ? 'a face-down monster' : to.name } };
+}
 // The write for a battleMod step ("you take no battle damage from that battle"), for the player
 // whose effect it is.
 export function battleModWrite(duel, mod, me, more = {}) {

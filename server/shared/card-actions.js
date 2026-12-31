@@ -5117,7 +5117,7 @@ function liveMonsters(mine, theirs) {
 //   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
 //   levelMaxLastPlusSelf      its Level is at most that card's plus this card's (Unibird)
 //   levelSumOfLast            its Level is the total of the cards of the steps before (Psychic Feel Zone)
-const PICK_NOW = ['unionWorn', 'wearsUnion', 'nGained', 'listedSet', 'hasUnion', 'unionFits', 'madeFrom', 'tributedForSelf', 'listedOnBattled', 'materialsOfLast', 'heldTo', 'lvBelowLast', 'purged', 'ownColumn', 'nCounters', 'levelMaxSumOfLast', 'rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['wearsNamed', 'wornBySelf', 'unionWorn', 'wearsUnion', 'nGained', 'listedSet', 'hasUnion', 'unionFits', 'madeFrom', 'tributedForSelf', 'listedOnBattled', 'materialsOfLast', 'heldTo', 'lvBelowLast', 'purged', 'ownColumn', 'nCounters', 'levelMaxSumOfLast', 'rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 const holding = (b) => ((b && b.hand) || []).filter(Boolean).length + ['m1', 'st'].reduce((n, r) => n + ((b && b[r]) || []).map(cardIn).filter(exists).length, 0);
 function pickNow(step, { mine, theirs, self, lastPicks }) {
   const p = { ...step.pick };
@@ -5153,6 +5153,12 @@ function pickNow(step, { mine, theirs, self, lastPicks }) {
     else extra.ids = before ? unions.filter((u) => !(field && sameCopy(u, before)) && fits(u, before)).map(copyKey) : [];
   }
   // The Union monsters you have equipped, and the monsters wearing one (Combination Attack).
+  // Dragunity Arma Leyvaten: monsters wearing such a card; the monsters that were equipped to it.
+  if (p.wearsNamed) {
+    const worn = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).filter((c) => exists(c) && !c.set && c.equippedTo && !c.equippedTo.bond && matchesFilter(c, { named: p.wearsNamed }));
+    extra.ids = ((mine && mine.m1) || []).map(cardIn).filter((m) => exists(m) && worn.some((u) => sameCopy(u.equippedTo, m))).map(copyKey);
+  }
+  if (p.wornBySelf) extra.ids = (self && self.wore) || [];
   if (p.unionWorn || p.wearsUnion) {
     const worn = ((mine && mine.st) || []).map(cardIn).filter((c) => exists(c) && c.unionEquip && c.equippedTo);
     extra.ids = p.unionWorn ? worn.map(copyKey) : ((mine && mine.m1) || []).map(cardIn).filter((m) => exists(m) && worn.some((u) => sameCopy(u.equippedTo, m))).map(copyKey);
@@ -5381,6 +5387,12 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
     const a = at(self && self.battling), b = at(self && self.battled);
     const gap = a && b ? Math.max(0, b.atk - a.atk) : 0;
     step = { ...step, battleGap: undefined, ...(step.do === 'lp' ? { amount: (step.amount || 0) + step.battleGap * gap } : { atk: (step.atk || 0) + step.battleGap * gap }) };
+  }
+  // Prepare to Strike Back: how far the attacking monster's ATK is above the attacked monster's DEF.
+  if (step && step.overDef) {
+    const at = (p) => (p ? liveMonsters(mine, theirs).find((x) => x.side === p.side && x.index === p.index) : null);
+    const a = at(self && self.attacker), b = at(self && self.battled);
+    step = { ...step, overDef: undefined, amount: (step.amount || 0) + step.overDef * (a && b ? Math.max(0, a.atk - b.def) : 0) };
   }
   if (step && step.atkDiffOfLast) {
     const to = lastPicks[0], m = to && liveMonsters(mine, theirs).find((x) => x.side === to.side && x.index === to.index);
