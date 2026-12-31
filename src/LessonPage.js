@@ -166,6 +166,10 @@ function LessonPage({ navigation, user }) {
     if (live.current) setFinished({ text: finishText(lesson.id, before, done) });
   }, [lesson, user.username]);
 
+  // The board as this step began, for starting it again. It can come from an earlier step.
+  const begun = useRef(lesson.steps[0].board);
+  useEffect(() => { begun.current = board; }, [at]);
+
   const next = useCallback(() => (at + 1 < lesson.steps.length ? go(at + 1) : finish()), [at, lesson, go, finish]);
 
   // The finger and arrow, once the board has been drawn.
@@ -341,7 +345,7 @@ function LessonPage({ navigation, user }) {
   const retry = () => {
     walls.current = 0;
     setAiming(null);
-    setBoard(step.board);
+    setBoard(begun.current);
     setPicked(null);
     setBusy(false);
     setLine(step.hint ? { who: 'juno', mood: 'hint', say: step.hint } : step);
