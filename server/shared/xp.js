@@ -38,7 +38,8 @@ const afterRest = (xp, since, now) => {
 
 // { xp, rank: its id or null, since: when they last got some, or null,
 //   losing: what they lose a day now, or 0, safeUntil: when that starts, or null with nothing to lose,
-//   last: their latest duel, for the result window: { startedAt, duel, streak, badges, total, rank: a new one or null } }
+//   last: their latest duel, for the result window: { startedAt, duel, streak, badges, total,
+//         before and after: their XP then, rank: a new one or null } }
 export function xpOf(records, name, tutorial = null, now = Date.now(), badges = badgesOf(records, name, tutorial)) {
   const events = [], byDuel = new Map();
   let streak = 0;
@@ -65,11 +66,11 @@ export function xpOf(records, name, tutorial = null, now = Date.now(), badges = 
   }
   let xp = 0, since = null, last = null;
   for (const e of events.sort((a, b) => a.at - b.at)) {
-    const total = e.duel + e.streak + e.badges, before = rankFor(xp);
-    if (total) { xp = afterRest(xp, since, e.at) + total; since = e.at; }
+    const total = e.duel + e.streak + e.badges, was = afterRest(xp, since, e.at);
+    if (total) { xp = was + total; since = e.at; }
     if (e.lesson) continue;
-    const rank = rankFor(xp);
-    last = { startedAt: e.startedAt, duel: e.duel, streak: e.streak, badges: e.badges, total, rank: rank !== before ? rank.id : null };
+    const rank = rankFor(was + total);
+    last = { startedAt: e.startedAt, duel: e.duel, streak: e.streak, badges: e.badges, total, before: was, after: was + total, rank: rank !== rankFor(was) ? rank.id : null };
   }
   xp = afterRest(xp, since, now);
   const rank = rankFor(xp), above = xp > (rank ? rank.at : 0);
