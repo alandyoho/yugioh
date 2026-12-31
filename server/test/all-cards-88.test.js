@@ -1,4 +1,4 @@
-import { findActivationResponses, payResponse, linkFor, forOtherPlayer } from '../shared/activation-responses.js';
+import { findActivationResponses, payResponse, linkFor, forOtherPlayer, canBecomeTarget } from '../shared/activation-responses.js';
 import test from 'node:test';
 import { findTriggers } from '../shared/triggers.js';
 import assert from 'node:assert/strict';
@@ -46,7 +46,9 @@ const answer = (name, mine, { kind = 'spell', tribute } = {}) => {
 
 test('Remote Revenge: the target becomes a monster of theirs', () => {
   const a = answer('Remote Revenge', board({ m: [card('Elf')], s: [set('Remote Revenge')] }));
-  assert.deepEqual([a.said.negated, a.said.retarget.where, names(a.done.hostBoard.graveyard)], [false, 'own', ['Remote Revenge']]);
+  assert.deepEqual([a.said.negated, a.said.retarget.where, names(a.done.hostBoard.graveyard)], [false, 'theirs', ['Remote Revenge']]);
+  const can = (where, side) => canBecomeTarget({ where }, { side, zone: 'monsters', card: card('X') });
+  assert.deepEqual([can('theirs', 'mine'), can('theirs', 'theirs'), can('own', 'mine'), can('own', 'theirs'), can('any', 'mine')], [true, false, false, true, true]);
   assert.equal(answer('Remote Revenge', board({ s: [set('Remote Revenge')] })), null);
 });
 test('Mystical Refpanel: a Spell is applied to the other player', () => {
@@ -72,7 +74,7 @@ test('Fake Trap: it is destroyed instead of the other Trap Cards', () => {
 test('Dragonic Knight: the targeted card is sent away, and it is Summoned from the hand', () => {
   const target = card('Elf'), knight = real('Dragonic Knight', { exists: false }), b = board({ m: [target] }); b.hand = [knight];
   const a = answer('Dragonic Knight', b, { kind: 'monster', tribute: target });
-  assert.deepEqual([names(a.paid.hand), names(a.paid.graveyard), M(a.paid).length, a.said.negated], [['Dragonic Knight'], ['Elf'], 0, false]);
+  assert.deepEqual([names(a.paid.hand), names(a.paid.graveyard), M(a.paid).length, a.said.negated, a.said.retarget.where], [['Dragonic Knight'], ['Elf'], 0, false, 'gone']);
   const [up] = findTriggers(a.before, a.done, { me: 'yugi', board: 'hostBoard' });
   assert.equal(up.card.name, 'Dragonic Knight');
   const [pick] = candidates({ mine: a.done.hostBoard, theirs: a.done.guestBoard, step: up.effect.steps[0], self: up.self });

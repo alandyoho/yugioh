@@ -201,7 +201,7 @@ export function findTriggers(before, after, { me, board }) {
     const card = held ? held : at ? (at.zone === 'spelltraps' ? on(after[at.side === 'mine' ? board : other].st[at.index]) : at.zone === 'monsters' ? on(((after[at.side === 'mine' ? board : other]) || {}).m1[at.index]) : after[at.side === 'mine' ? board : other].graveyard[at.index]) : null;
     const effect = card && followUpEffect(x, card);
     // Horseytail: the card is in the other player's graveyard, so there's no place of yours it's used from.
-    if (effect && !boardNeedsProblem(effect, after[board], after[other], card)) found.push({ card, effect, self: at && at.side === 'mine' ? { side: 'mine', zone: at.zone, index: at.index, id: card.id, ...uidOf(card), card } : null, what: x.afterBattle ? (AFTER_BATTLE[x.name] || {}).what || 'the battle ended' : x.stopped ? `stopped the damage from ${x.target}` : `negated ${x.target}` });
+    if (effect && !boardNeedsProblem(effect, after[board], after[other], card)) found.push({ card, effect, self: at && at.side === 'mine' ? { side: 'mine', zone: at.zone, index: at.index, id: card.id, ...uidOf(card), card } : null, what: x.afterBattle ? (AFTER_BATTLE[x.name] || {}).what || 'the battle ended' : x.goesOn ? `answered ${x.target}` : x.stopped ? `stopped the damage from ${x.target}` : `negated ${x.target}` });
   }
 
   // You took damage: from your hand (Tragoedia, Gorz) and your face-up cards. self.damage is how much

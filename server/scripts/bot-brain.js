@@ -13,7 +13,7 @@
 import { sameCopy, copyKey, hasIt, uidOf } from '../shared/copies.js';
 import { mustAttack } from '../shared/forced-attacks.js';
 import { vacant } from '../shared/blocked-zones.js';
-import { BECAME, forOtherPlayer } from '../shared/activation-responses.js';
+import { BECAME, forOtherPlayer, canBecomeTarget } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
@@ -317,6 +317,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   if (answer && answer.reflect === 'spare') effect = { ...effect, steps: effect.steps.map((st) => (st.pick && st.destroy ? { ...st, pick: { ...st.pick, side: 'mine' } } : st)) };
   if (answer && answer.reflect === 'fake') effect = { ...effect, steps: effect.steps.map((st) => (st.destroy ? { ...st, sparesTraps: true } : st)) };
   let retarget = (answer && answer.retarget) || null;
+  // Dragonic Knight: the card it targeted is gone.
+  if (retarget && retarget.where === 'gone') { retarget = null; const i = effect.steps.findIndex((st) => !st.cost && st.destroy && st.pick); effect = { ...effect, steps: effect.steps.filter((st, k) => k !== i) }; }
   if (retarget && retarget.where === 'player') { retarget = null; effect = { ...effect, steps: effect.steps.map((st) => (st.cost ? st : forOtherPlayer(st))) }; }
   // Artifact Durendal: the effect becomes "Destroy 1 Spell/Trap Card your opponent controls" (its costs were paid).
   if (retarget && BECAME[retarget.where]) { const became = BECAME[retarget.where === 'dianaira' ? 'discards' : retarget.where]; retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), became] }; }
@@ -684,7 +686,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     if (prisonerOf(card, step, picks, turn)) return null;
     // Shift, Fairy's Hand Mirror: you choose the new target of the bot's effect.
     if (retarget && step.pick.target && picks.length === 1 && ['monsters', 'spelltraps'].includes(picks[0].zone)) {
-      const others = options.filter((o) => o.key !== picks[0].key && ['monsters', 'spelltraps'].includes(o.zone) && (retarget.where !== 'own' || o.side === 'theirs') && (retarget.where !== 'self' || sameCopy(o.card, retarget)));
+      const others = options.filter((o) => o.key !== picks[0].key && canBecomeTarget(retarget, o));
       if (others.length) {
         const chosen = others.length === 1 || !io.theirField ? [0] : (await io.theirField(others, 1, retarget.name, `as the new target of ${card.name}`)) || [];
         picks = [{ ...(others[chosen[0] ?? Math.floor(Math.random() * others.length)] || others[0]) }];

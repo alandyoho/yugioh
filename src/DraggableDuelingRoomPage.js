@@ -22,7 +22,7 @@ import BattleDialog from "./DuelingRoomPageComponents/BattleDialog"
 import AttackResponse from "./DuelingRoomPageComponents/AttackResponse"
 import SummonResponse from "./DuelingRoomPageComponents/SummonResponse"
 import ActivationResponse from "./DuelingRoomPageComponents/ActivationResponse"
-import { forOtherPlayer, findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, sealedBy, monstersOnlyAnswer, shutTargets, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
+import { forOtherPlayer, canBecomeTarget, findActivationResponses, payResponse, linkFor, activationKind, summonsByEffect, unanswerable, sealedBy, monstersOnlyAnswer, shutTargets, BECAME, discardFits, chainEffects, chainCosts, chainPayable, withoutCosts, paidCard, tributeOptions, banishOptions } from "../server/shared/activation-responses"
 import BlockedZone from "./DuelingRoomPageComponents/BlockedZone"
 import { vacant, blockable, zoneWords, neighbours } from "../server/shared/blocked-zones.js"
 import { mustAttack } from "../server/shared/forced-attacks.js"
@@ -895,6 +895,13 @@ class DraggableDuelingRoomPage extends Component {
                         theirs = this.state[thatBoard]
                         start.mine = mine
                         start.theirs = theirs
+                    }
+                    // Dragonic Knight: the card it targeted is gone, so it destroys nothing.
+                    if (retarget && retarget.where === "gone") {
+                        retarget = null
+                        const k = steps.findIndex((s, i) => i >= stepIndex && !s.cost && s.destroy && s.pick)
+                        if (k === stepIndex) { done.push(`${answer.name || "Dragonic Knight"} took its target away`); lastMoved = 0; lastPicks = []; continue }
+                        if (k > stepIndex) steps.splice(k, 1)
                     }
                     // Mystical Refpanel: the Spell is applied to the other player.
                     if (retarget && retarget.where === "player") {
@@ -2445,8 +2452,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (guarded) throw Object.assign(new Error(""), { quiet: true, negated: { by: them, name: "Skill Prisoner" } })
                 // Shift, Fairy's Hand Mirror: your opponent chose to move your one target: they pick the new one.
                 if (retarget && step.pick.target && picks.length === 1 && ["monsters", "spelltraps"].includes(picks[0].zone)) {
-                    const others = options.filter(o => o.key !== picks[0].key && ["monsters", "spelltraps"].includes(o.zone)
-                        && (retarget.where !== "own" || o.side === "theirs") && (retarget.where !== "self" || sameCopy(o.card, retarget)))
+                    const others = options.filter(o => o.key !== picks[0].key && canBecomeTarget(retarget, o))
                     if (others.length) {
                         const answer = others.length === 1 ? { picks: [0] } : await this.askOpponentChoice({ kind: "field", n: 1, name: retarget.name, options: fieldChoices(others, thisBoard, thatBoard), text: `as the new target of ${card.name}` })
                         const to = others[((answer && answer.picks) || [])[0] ?? Math.floor(Math.random() * others.length)] || others[0]
