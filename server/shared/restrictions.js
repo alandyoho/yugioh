@@ -1364,6 +1364,7 @@ export function materialBlock(card, kind, summoning) {
   }
   // Pain Painter: the monsters it made Level 2.
   if (card.onlySynchroFor && String((summoning && summoning.race) || '').toLowerCase() !== card.onlySynchroFor.toLowerCase()) return `${card.name} can only be a Synchro Material for a ${card.onlySynchroFor} monster.`;
+  if (card.onlySynchroNamed && !String((summoning && summoning.name) || '').includes(card.onlySynchroNamed)) return `${card.name} can only be a Synchro Material for a "${card.onlySynchroNamed}" monster.`; // Vylon Element
   const no = r.noSynchroMaterial;
   if (!no) return null;
   if (no === true) return `${card.name} can't be used as a Synchro Material.`;

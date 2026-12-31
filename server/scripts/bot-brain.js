@@ -307,7 +307,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'gatherEquips', 'soulExchange', 'copyCard'];
+const PHONE_STEPS = ['theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'tradeAttack', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'bottomCard', 'gatherEquips', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith
@@ -567,6 +567,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     // Different Dimension Capsule: finished by the server later (shared/later.js).
     if (step.do === 'later') { later.push({ step, ids: laterIds(step, card, lastPicks) }); done.push(step); continue; }
     // "you take no battle damage from that battle" (duel-bot.js writes duel.pendingAttack.modifiers).
+    if (step.do === 'battleMod' && step.revives) return null; // Reanimation Wave: what comes after the battle
     if (step.do === 'battleMod') { battleMods.push(step.mod); done.push(step); continue; }
     if (step.do === 'atEnd') { atEnd.push({ kind: step.kind, ids: lastPicks.map((p) => p && copyKey(p.card)).filter((id) => id != null) }); done.push(step); continue; }
     if (step.do === 'negateAttack' || step.do === 'endBattle') {

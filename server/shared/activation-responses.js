@@ -920,6 +920,8 @@ export function applyChainRule(previous, next) {
 export const AFTER_BATTLE = {
   Horseytail: { then: 'Send 1 card from your hand to the Graveyard.', thenNeeds: [{ handMin: 1 }],
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 card from your hand to the graveyard' }] },
+  'Reanimation Wave': { then: 'Special Summon the selected Synchro Monster from your Graveyard.', chosen: true,
+    thenSteps: [{ do: 'move', pick: { from: ['graveyard'], side: 'mine', filter: { kind: 'monster', frame: 'synchro' }, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon the selected Synchro Monster from your graveyard' }] },
   'Fake Explosion': { then: 'Special Summon 1 "Summon Reactor SK" from your hand or Graveyard.' },
 };
 // The effect a duel.followUps entry offers its player: the card's `then` words, read as an effect.
@@ -929,7 +931,8 @@ export function followUpEffect(x, card) {
   const needs = entry.thenNeeds ? { boardNeeds: entry.thenNeeds } : {};
   const read = parseActions({ id: `then:${x.name}`, name: x.name, type: (card && card.type) || 'Trap Card', race: 'Normal', desc: entry.then });
   // Retort: "a card with that name", the negated card's.
-  const steps = entry.sameNameInGY ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, names: [x.target] } } })) : entry.thenSteps;
+  const steps = entry.sameNameInGY ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, names: [x.target] } } }))
+    : entry.chosen ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, ids: x.chosen || [] } } })) : entry.thenSteps;
   if (steps) return { text: entry.then, steps, note: null, from: ['monsters', 'graveyard', 'spelltraps'], trigger: 'followUp', noResponse: true, ...needs };
   const effect = read.effects[0];
   return effect && !read.left.length ? { ...effect, trigger: 'followUp', limit: undefined, noResponse: true, text: entry.then, ...needs } : null;
