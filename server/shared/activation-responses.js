@@ -118,6 +118,8 @@ export const ACTIVATION_RESPONSES = {
   'Herald of Orange Light': { kinds: ['monster'], from: 'hand', discard: { race: 'Fairy' }, opponentsOnly: true, anyTurn: true, destroyMonster: true },
   'Herald of Green Light': { kinds: ['spell'], from: 'hand', discard: { race: 'Fairy' }, opponentsOnly: true, anyTurn: true },
   // Set cards.
+  // As Chain Link 4 or higher (chain-links.js): every other card in the Chain, its player's too.
+  "Vanity's Call": { kinds: ['spell', 'trap', 'monster'], pay: 'half', allLinks: true, destroyMonster: true },
   'Dark Bribe': { kinds: ['spell', 'trap'], opponentDraws: 1 },
   'My Body as a Shield': { kinds: ['spell', 'trap', 'monster'], pay: 1500, destroyMonster: true, judged: 'that would destroy a monster on the field' },
   // Magic Drain: the Spell's player can answer it by discarding a Spell (MAGIC_DRAIN_ANSWER).
@@ -356,6 +358,7 @@ export function chainEffects(card) {
 // "Plant monster", "\"Lightsworn\" monster" (for descriptions).
 export const filterWords = (f = {}) => [f.faceUp ? 'face-up' : '', f.attribute || '', f.named ? `"${f.named}"` : '', f.race || '', f.kind === 'card' ? 'card' : 'monster'].filter(Boolean).join(' ');
 export function describeActivationResponse(entry) {
+  if (entry && entry.allLinks) return 'pay half your LP, negate every other card in the Chain and destroy them';
   if (entry && entry.answersOnly === 'Magic Drain') return "discard this Spell Card to negate Magic Drain's effect";
   if (entry.drawing) return 'both players see the cards that effect draws, then they are discarded';
   if (entry.handTrap) return 'send this card to the graveyard, then draw 1 card each time your opponent Special Summons this turn, this one included';
@@ -496,6 +499,7 @@ function responsesTo({ board, duel, pending, room }) {
     if (card.name === 'Spell Shield Type-8' && pending.kind === 'spell' && withoutOne(board.hand, card).some((c) => c && discardFits(c, 'Spell'))) out.push({ key: `st2:${i}:${card.id}`, card, index: i, entry: ACTIVATION_RESPONSES[TYPE8_SECOND], response: TYPE8_SECOND });
     if (entry) {
       if (!entry.kinds.includes(pending.kind)) continue;
+      if (entry.allLinks && chainProblem(card, pending)) continue;
       if (entry.drawing && !pendingEffects(pending, room).some(drawsByEffect)) continue;
       if (entry.onField && pending.zone !== 'monsters') continue;
       if (entry.inGraveyard && pending.zone !== 'graveyard') continue;
@@ -854,6 +858,7 @@ export function applyChainRule(previous, next) {
   const boards = { hostBoard: next.hostBoard, guestBoard: next.guestBoard };
   const negatedAt = new Set(p.negatedLinks || []);
   const followUps = [];
+  let sweep = null; // Vanity's Call: the link that negated all the others
   const comeBack = []; // Bending Destiny: what it banished returns to the hand in the End Phase (later.js)
   let reflect = 0;
   let retarget = null;
@@ -913,6 +918,18 @@ export function applyChainRule(previous, next) {
       boards[target.board] = { ...b, hand: (b.hand || []).filter((c) => !same(c)), graveyard: [...(b.graveyard || []), ...(b.hand || []).filter(same).map(leaving)], returning: [...(b.returning || []), { purge: target.name }] };
     }
     negatedAt.add(target.at);
+    // Vanity's Call: "Negate the activation and effects of all other cards in the same Chain, and destroy them."
+    if (entry.allLinks) {
+      sweep = link;
+      for (const lower of links.slice(0, i - 1)) {
+        if (negatedAt.has(lower.at)) continue;
+        const foe = other(lower.board), gone = resolveResponse({ entry, target: lower, owner: boards[foe], targetBoard: boards[lower.board], names: { owner: next[BOARD_OF[foe]] } });
+        boards[foe] = gone.owner;
+        boards[lower.board] = gone.targetBoard;
+        negatedAt.add(lower.at);
+        events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: lower.response || lower.name });
+      }
+    }
     // "..., then you can ...": offered to its player once the Chain is done (triggers.js).
     if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, ...(entry.thenHit ? { chosen: [copyKey(target)] } : {}), at: link.at, turn: next.duel.turn });
     events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: target.name });
@@ -940,7 +957,7 @@ export function applyChainRule(previous, next) {
   }
   if (!events.length && links.length === 1) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
   // Which link negated the bottom one: the one right above it.
-  const answer = { at: links[0].at, by: links[1] ? links[1].by : null, negated: negated[0], ...(negated[0] ? { name: links[1].response } : {}), ...(reflect && !negated[0] ? { reflect } : {}), ...(retarget && !negated[0] ? { retarget } : {}) };
+  const answer = { at: links[0].at, by: links[1] ? (sweep || links[1]).by : null, negated: negated[0], ...(negated[0] ? { name: (sweep || links[1]).response } : {}), ...(reflect && !negated[0] ? { reflect } : {}), ...(retarget && !negated[0] ? { retarget } : {}) };
   // Lightning Punisher, Iris: a Chain of 3 or more links, none with the same name.
   const chainNames = links.map((l) => l.response || l.name);
   const long = links.length >= 2 ? { longChain: { at: p.at, n: links.length, distinct: new Set(chainNames).size === links.length, main1: next.duel.phase === 'main1' ? next.duel.turn : (next.duel.longChain || {}).main1 || null } } : {};
@@ -953,6 +970,8 @@ export function applyChainRule(previous, next) {
 
 // What an attack response does after damage calculation (its modifiers carry afterBattle; top-rules.js adds the entry).
 export const AFTER_BATTLE = {
+  'Arcana Force EX - The Dark Ruler': { then: 'Destroy all cards on the field.', what: 'was destroyed (its coin came up tails)',
+    thenSteps: [{ do: 'move', pick: { from: ['monsters', 'spelltraps'], side: 'either', filter: { kind: 'card' }, n: 1, all: true, upTo: false }, to: 'graveyard', destroy: true, say: 'Destroy all cards on the field' }] },
   "Tyrant's Tantrum": { then: 'Send 1 Spell Card from your Deck to the Graveyard.', what: 'makes you send a Spell from your Deck for the Spell you activated',
     thenSteps: [{ do: 'move', pick: { from: ['deck'], side: 'mine', filter: { kind: 'spell' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 Spell Card from your Deck to the graveyard' }] },
   // Clear World: for the player with an EARTH (Standby Phase) or WATER (End Phase) monster.

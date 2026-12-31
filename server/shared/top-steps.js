@@ -76,7 +76,10 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   // Phantom of Chaos, Neo-Spacian Dark Panther: this card has the chosen card's name and effects (and original
   // ATK: atk) until the End Phase. What it was is kept in card.copied (rules.js brings it back).
   if (step.do === 'copyCard') {
-    const from = picks[0] && picks[0].card, row = self && ROW[self.zone];
+    const from = picks[0] && picks[0].card;
+    // Arcana Call: onto the monster chosen before (step.with), not this card.
+    if (step.ontoLast) self = step.with && step.with.side === 'mine' ? { ...step.with, zone: 'monsters' } : null;
+    const row = self && ROW[self.zone];
     const here = row && cardIn(boards.mine[row][self.index]);
     if (!from || !exists(here) || !sameCopy(here, self)) return done();
     const was = here.copied || { name: here.name, desc: here.desc, turn, ...(step.stats ? { stats: { attribute: here.attribute, level: here.level, atk: here.atk, def: here.def } } : {}) };

@@ -32,7 +32,7 @@ export const STEPS = {
   clearCounters: {},
   coin: { times: 'number', atLeast: 'number', wrong: 'boolean', faces: 'boolean' },
   comeBack: { when: 'string', position: 'string' },
-  copyCard: { ifLastIs: 'object', atk: 'boolean', stays: 'boolean', stats: 'boolean' },
+  copyCard: { ontoLast: 'boolean', ifLastIs: 'object', atk: 'boolean', stays: 'boolean', stats: 'boolean' },
   copyChosen: { thenBanish: 'boolean', noCost: 'boolean', ifLastIs: 'object' },
   counter: { shield: 'boolean', perDamage: 'number', perTributed: 'string' },
   iChoose: { options: 'array', steps: 'array', upTo: 'number', upToTributed: 'string' },
