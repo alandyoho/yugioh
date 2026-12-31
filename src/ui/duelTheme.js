@@ -23,6 +23,3 @@ export const colors = {
 };
 
 export const radius = { control: 4, card: 4 };
-
-// iOS's own action sheet, in dark, so the cyan choices can be read.
-export const darkSheet = { tintColor: palette.cyan, userInterfaceStyle: 'dark' };

@@ -1,5 +1,6 @@
 import React from "react"
-import { Text, View, Alert } from "react-native"
+import { Text, View } from "react-native"
+import Alert from "./components/duelAlert"
 import { deckProblems, statusOf, limitOf, LIST_NAME } from "../server/shared/banlist"
 import { colors, radius } from './ui/theme';
 

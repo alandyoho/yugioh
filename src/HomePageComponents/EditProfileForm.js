@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { StyleSheet, Text, View, Dimensions, TextInput, Alert, ActivityIndicator, ScrollView, Image, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, Dimensions, TextInput, ActivityIndicator, ScrollView, Image, TouchableOpacity } from 'react-native';
+import Alert from '../components/duelAlert';
 import { TouchableWithoutFeedback, Keyboard } from 'react-native';
 // import { auth } from "../backend/client"
 import defaultAvatarImage from "../../assets/default-image.jpg"

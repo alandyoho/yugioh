@@ -1,9 +1,8 @@
 import React, { Component } from "react"
 import { View, Text, ScrollView, Dimensions, Animated, TouchableOpacity, StyleSheet } from "react-native"
 import Modal from "../components/AppModal"
-import Alert from "../components/duelAlert"
-import showActionSheet from "../utils/showActionSheet"
-import { colors, darkSheet, radius } from '../ui/duelTheme';
+import Alert, { showMenu } from "../components/duelAlert"
+import { colors, radius } from '../ui/duelTheme';
 import { boardLayout } from '../utils/screenSize';
 import { DuelButton, DuelWindow, TerminalButton, TerminalPanel, palette, terminalText } from '../ui/terminal';
 import { phaseAfter } from '../../server/shared/turn-locks';
@@ -56,9 +55,9 @@ export default class DuelStatus extends Component {
     openMenu = () => {
         const finished = !!(this.props.duel && this.props.duel.result)
         const asking = !!this.props.alwaysAsk
-        const windows = asking ? "Response Windows: Always Ask" : "Response Windows: When I Can Respond"
+        const windows = asking ? "Responses: Always Ask" : "Responses: When I Can"
         const options = ["Replay Last Turn", "Duel Log", ...(this.props.onAlwaysAsk ? [windows] : []), ...(finished ? [] : ["Surrender"]), "Cancel"]
-        showActionSheet({ options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : options.indexOf("Surrender"), ...darkSheet }, (index) => {
+        showMenu({ title: "Duel Menu", options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : options.indexOf("Surrender") }, (index) => {
             if (options[index] === "Replay Last Turn") this.props.onReplay && this.props.onReplay()
             if (options[index] === "Duel Log") this.setState({ logVisible: true })
             if (options[index] === windows) {

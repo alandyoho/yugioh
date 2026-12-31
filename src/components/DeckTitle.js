@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { View, Text, TextInput, Modal, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform } from "react-native"
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform } from "react-native"
+import Modal from "./AppModal"
 import Icon from '@expo/vector-icons/Feather'
 import { colors, radius, type } from '../ui/theme';
 import { DuelWindow } from '../ui/terminal';

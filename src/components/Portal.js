@@ -3,6 +3,7 @@
 // key to pass to portal.update(key, element) and portal.remove(key).
 // Stands in for react-native-root-siblings.
 import React, { Component } from 'react';
+import AlertLayer from './AlertLayer';
 
 let host = null;
 let nextKey = 1;
@@ -47,6 +48,7 @@ export class PortalHost extends Component {
       <>
         {this.props.children}
         {Array.from(items, ([key, element]) => <React.Fragment key={key}>{element}</React.Fragment>)}
+        <AlertLayer />
       </>
     );
   }

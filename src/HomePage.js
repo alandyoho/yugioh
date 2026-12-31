@@ -1,5 +1,6 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Dimensions, Image, Animated, Alert } from 'react-native';
+import { StyleSheet, View, Dimensions, Image, Animated } from 'react-native';
+import Alert from './components/duelAlert';
 import { colors } from './ui/theme';
 import { firestore } from '../backend/client';
 import { myDuels } from '../backend/client';

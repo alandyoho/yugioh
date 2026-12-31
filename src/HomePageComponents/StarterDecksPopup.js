@@ -1,5 +1,6 @@
 import React, { Component } from 'react';
-import { View, Text, FlatList, SectionList, TouchableOpacity, ActivityIndicator, Alert, Dimensions, StyleSheet } from 'react-native';
+import { View, Text, FlatList, SectionList, TouchableOpacity, ActivityIndicator, Dimensions, StyleSheet } from 'react-native';
+import Alert from '../components/duelAlert';
 import Dialog, { DialogContent, SlideAnimation } from '../components/Dialog';
 import { FadeScaleImage } from '../ComplexComponents';
 import { listStarterDecks, getStarterDeck, copyStarterDeck } from '../../backend/client';

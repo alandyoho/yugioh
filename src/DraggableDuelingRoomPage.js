@@ -2,8 +2,7 @@ import { sameCopy, uidOf, copyKey, isIt, hasIt } from "../server/shared/copies.j
 import { detachFromChosen } from "../server/shared/xyz.js"
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
-import showActionSheet from './utils/showActionSheet';
-import Alert from './components/duelAlert';
+import Alert, { showMenu } from './components/duelAlert';
 import { legalZones } from './utils/legalZones';
 import { FadeScaleImage, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -93,7 +92,7 @@ import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef
 import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, ritualPay, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText, synchroSets } from './utils/synchro';
-import { colors, darkSheet } from './ui/duelTheme';
+import { colors } from './ui/duelTheme';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
 // The most cards a player can end their turn holding.
@@ -350,12 +349,11 @@ class DraggableDuelingRoomPage extends Component {
                         if (!this.state.requestingAccessToHand) {
                             this.setState({ requestingAccessToHand: true })
                             const options = ["Deny", "Approve"]
-                            showActionSheet(
+                            showMenu(
                                 {
                                     title: `${opponent === this.props.user.username ? host : opponent} would like to see your hand`,
                                     options: options,
-                                    // cancelButtonIndex: 0,
-                                    ...darkSheet
+                                    // cancelButtonIndex: 0
                                 },
                                 index => this.respondToOpponentRequest(options[index])
                             );
@@ -531,7 +529,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (boosts.length === 1) return go(boosts[0])
         const options = ["Cancel", ...boosts.map(describeBoost)]
-        showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, ...darkSheet }, index => { if (index > 0) go(boosts[index - 1]) })
+        showMenu({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0 }, index => { if (index > 0) go(boosts[index - 1]) })
     }
     finishBoostPick = (side, index) => {
         const { boostPick, thisBoard, thatBoard } = this.state
@@ -602,7 +600,7 @@ class DraggableDuelingRoomPage extends Component {
         if (effects.length === 1) go(effects[0])
         else {
             const options = ["Cancel", ...effects.map(e => e.steps.map(describeStep).join(", then "))]
-            showActionSheet({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0, ...darkSheet }, i => { if (i > 0) go(effects[i - 1]) })
+            showMenu({ title: `Which effect of ${card.name}?`, options, cancelButtonIndex: 0 }, i => { if (i > 0) go(effects[i - 1]) })
         }
         return true
     }
@@ -4770,7 +4768,7 @@ class DraggableDuelingRoomPage extends Component {
             // Ritual Monsters aren't Normal Summoned or Set: they're Ritual Summoned with a Ritual
             // Spell, or Special Summoned by another card's effect.
             const ritualOptions = ["Cancel", "Ritual Summon", "Special Summon"]
-            showActionSheet({ options: ritualOptions, cancelButtonIndex: 0, ...darkSheet },
+            showMenu({ title: card.name, options: ritualOptions, cancelButtonIndex: 0 },
                 index => index !== 0 && this.manageCardInHand(ritualOptions[index], location, card))
         } else if (location[0] === "extraDeck") {
 
@@ -4782,11 +4780,11 @@ class DraggableDuelingRoomPage extends Component {
             // so those still get the choice.
             this.manageCardInHand("Set", location, card)
         } else {
-            showActionSheet(
+            showMenu(
                 {
+                    title: card.name,
                     options: options[location[0]],
-                    cancelButtonIndex: 0,
-                    ...darkSheet
+                    cancelButtonIndex: 0
                 },
                 index => index !== 0 && this.manageCardInHand(options[location[0]][index], location, card)
             );
@@ -4895,7 +4893,7 @@ class DraggableDuelingRoomPage extends Component {
         }
         if (materials.length === 1) return detach(0)
         const options = ["Cancel", ...materials.map(m => m.name)]
-        showActionSheet({ title: "Detach which material?", options, cancelButtonIndex: 0, ...darkSheet }, index => index !== 0 && detach(index - 1))
+        showMenu({ title: "Detach which material?", options, cancelButtonIndex: 0 }, index => index !== 0 && detach(index - 1))
     }
     // A Gemini Summon is the turn's Normal Summon: the monster gets its effects until it leaves the field.
     geminiSummon = async (card, zoneLocation) => {
@@ -5137,7 +5135,7 @@ class DraggableDuelingRoomPage extends Component {
             ])
         }
         const options = ["Cancel", ...monsters.map(m => m.name)]
-        showActionSheet({ title: "Ritual Summon which monster?", options, cancelButtonIndex: 0, ...darkSheet }, i => i !== 0 && start(monsters[i - 1]))
+        showMenu({ title: "Ritual Summon which monster?", options, cancelButtonIndex: 0 }, i => i !== 0 && start(monsters[i - 1]))
     }
     // index is the Monster Zone it was dropped on (null to pick one when it's summoned); spell is
     // the Ritual Spell used, when it's already known.
@@ -5656,11 +5654,11 @@ class DraggableDuelingRoomPage extends Component {
     presentDeckOptions = () => {
         if (this.state.mainDeck.length > 0) {
             let options = ["Cancel", "Draw", "Shuffle", "Mill", "View"]
-            showActionSheet(
+            showMenu(
                 {
+                    title: "Your Deck",
                     options: options,
-                    cancelButtonIndex: 0,
-                    ...darkSheet
+                    cancelButtonIndex: 0
                 },
                 index => index !== 0 && this.manageCardInDeck(options[index])
             );

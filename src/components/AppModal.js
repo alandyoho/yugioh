@@ -1,17 +1,26 @@
-import React, { useEffect } from "react"
+import React, { useCallback, useEffect, useRef, useState } from "react"
 import { Modal } from "react-native"
+import AlertLayer, { alertStack } from "./AlertLayer"
 
-// A <Modal> that's counted while it's open. It's a window of its own on the phone, so nothing the app
-// draws can appear above it: duelAlert (duelAlert.js) checks here and uses the phone's alert instead.
-let open = 0
-export const modalOpen = () => open > 0
-
-export default function AppModal(props) {
+// Use this in place of React Native's <Modal>. A Modal is a window of its own on the phone, so nothing
+// the app draws can appear above it. This one draws the app's questions and menus itself while it's
+// the window on top. It counts from when it's really on screen: iOS can fail to open one.
+export default function AppModal({ children, onShow, ...props }) {
     const visible = props.visible !== false
+    const [window] = useState(() => ({}))
+    const close = useRef(null)
+    const shown = useCallback((event) => {
+        if (!close.current) close.current = alertStack.opened(window)
+        if (onShow) onShow(event)
+    }, [onShow])
     useEffect(() => {
         if (!visible) return undefined
-        open += 1
-        return () => { open -= 1 }
+        return () => { if (close.current) close.current(); close.current = null }
     }, [visible])
-    return <Modal {...props} />
+    return (
+        <Modal {...props} onShow={shown}>
+            {children}
+            <AlertLayer window={window} />
+        </Modal>
+    )
 }

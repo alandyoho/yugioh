@@ -1,5 +1,6 @@
 import React, { Component } from 'react';
-import { TouchableOpacity, Alert, View, StyleSheet, Text, ActivityIndicator, PanResponder } from "react-native"
+import { TouchableOpacity, View, StyleSheet, Text, ActivityIndicator, PanResponder } from "react-native"
+import Alert from "./components/duelAlert"
 import { FadeScaleImage } from './ComplexComponents';
 import { limitOf, statusOf } from '../server/shared/banlist';
 import { colors, radius, type } from './ui/theme';
