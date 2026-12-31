@@ -4,11 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Icon from '@expo/vector-icons/Feather';
 import { connect } from 'react-redux';
-import defaultAvatarImage from '../assets/default-image.jpg';
 import { duelHistory, playerStats, showBadge } from '../backend/client';
 import { BADGES, badgeOf } from '../server/shared/badges';
+import { earnedCount, nextRank, rankFor, rankInfo, RANKS } from '../server/shared/ranks';
 import { syncDone } from './tutorial/progress';
 import { updateUser } from './actions';
+import Avatar from './components/Avatar';
+import { RANK_LOOKS } from './components/RankRing';
 import Badge, { badgeColor } from './components/Badge';
 import Alert from './components/duelAlert';
 import Dialog, { DialogContent } from './components/Dialog';
@@ -126,7 +128,7 @@ function Rivals({ rivals, month, me, onOpen, onChallenge }) {
       <Panel label="Head to head (your wins – theirs)">
         {rivals.map((r) => (
           <TouchableOpacity key={r.username} style={styles.rival} onPress={() => onOpen(r)} accessibilityRole="button" accessibilityLabel={`${nameOf(r.username)}: ${r.played ? `you won ${r.won} and lost ${r.lost}` : 'no duels yet'}`}>
-            <Image source={r.imageURL ? { uri: r.imageURL } : defaultAvatarImage} style={styles.small} />
+            <Avatar imageURL={r.imageURL} rank={r.rank} size={40} style={styles.small} />
             <View style={{ flex: 1 }}>
               <View style={styles.line}>
                 <Text style={styles.name} numberOfLines={1}><PlayerName username={r.username} /></Text>
@@ -162,7 +164,7 @@ function History({ duels, problem, onOpen }) {
       {duels.map((d) => (
         <TouchableOpacity key={d.id} style={styles.rival} onPress={() => onOpen(d)} accessibilityRole="button"
           accessibilityLabel={`${OUTCOMES[d.outcome].label} against ${nameOf(d.opponent)}, ${when(d.at)}, ${count(d.turns, 'turn')}`}>
-          <Image source={d.imageURL ? { uri: d.imageURL } : defaultAvatarImage} style={styles.small} />
+          <Avatar imageURL={d.imageURL} rank={d.rank} size={40} style={styles.small} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.name, { flex: 0 }]} numberOfLines={1}><PlayerName username={d.opponent} /></Text>
             <Text style={styles.note} numberOfLines={1}>{[when(d.at), count(d.turns, 'turn'), d.match && `Duel ${d.match} of a Match`, d.deck].filter(Boolean).join(' · ')}</Text>
@@ -177,6 +179,29 @@ function History({ duels, problem, onOpen }) {
 }
 
 const day = (at) => new Date(at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+
+// The ranks, by badges earned: where they are, and what's next. Each ring around their own picture.
+function Rank({ badges, picture, mine }) {
+  const have = earnedCount(badges), now = rankFor(have), next = nextRank(have);
+  const from = now ? now.at : 0;
+  return (
+    <Panel label="Rank">
+      <Text style={[styles.value, now && { color: RANK_LOOKS[now.id].text }]}>{now ? now.name : 'No rank yet'}</Text>
+      <Text style={styles.note}>{count(have, 'badge')}{next ? `. ${next.at - have} more for ${next.name}` : '. The highest rank there is'}{next && mine && !now ? ', and a ring around your picture' : ''}.</Text>
+      {next && <View style={styles.rankBar}><View style={{ height: '100%', width: `${(100 * (have - from)) / (next.at - from)}%`, backgroundColor: RANK_LOOKS[next.id].text }} /></View>}
+      <View style={styles.ranks}>
+        {RANKS.map((r) => (
+          <View key={r.id} style={[styles.rankStep, have < r.at && { opacity: 0.5 }]} accessible
+            accessibilityLabel={`${r.name}: ${count(r.at, 'badge')}${now && r.id === now.id ? (mine ? '. Your rank' : '. Their rank') : ''}`}>
+            <Avatar imageURL={picture} rank={r.id} size={54} moving={have >= r.at} />
+            <Text style={[styles.rankStepName, { color: RANK_LOOKS[r.id].text }]}>{r.name}</Text>
+            <Text style={styles.badgeNote}>{count(r.at, 'badge')}</Text>
+          </View>
+        ))}
+      </View>
+    </Panel>
+  );
+}
 
 // Earned ones first, the latest first; then the rest in their own order.
 function Badges({ badges, shown, onOpen }) {
@@ -269,6 +294,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
   }, [load]);
 
   const picture = mine ? user.imageURL : (page && page.imageURL) || navigation.getParam('imageURL', null);
+  const rank = page ? page.rank : navigation.getParam('rank', null);
   const challenge = (name) => navigation.navigate('HomePage', { invite: name, inviteAt: Date.now() });
   const shown = page && page.badge;
   const show = async (badge) => {
@@ -283,7 +309,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
     }
     setSaving(false);
   };
-  const see = (r) => navigation.push('PlayerPage', { username: r.username, imageURL: r.imageURL });
+  const see = (r) => navigation.push('PlayerPage', { username: r.username, imageURL: r.imageURL, rank: r.rank });
   return (
     <LinearGradient colors={[palette.gridDeep, colors.backdrop]} end={{ x: 0.5, y: 0.6 }} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
@@ -291,9 +317,10 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
             <Icon name="chevron-left" size={28} color={colors.accent} />
           </TouchableOpacity>
-          <Image source={picture ? { uri: picture } : defaultAvatarImage} style={styles.avatar} />
+          <Avatar imageURL={picture} rank={rank} size={56} moving edge style={styles.avatar} />
           <View style={{ flex: 1, marginHorizontal: 12 }}>
             <Text style={styles.player} numberOfLines={1}><PlayerName username={username} /></Text>
+            {rankInfo(rank) && <Text style={[styles.rankName, { color: RANK_LOOKS[rank].text }]}>{rankInfo(rank).name} rank</Text>}
             {badgeOf(shown) && (
               <View style={styles.wearing} accessible accessibilityLabel={`Badge: ${badgeOf(shown).name}`}>
                 <Badge id={shown} size={18} />
@@ -322,13 +349,14 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
             </Panel>
           )}
           {page && tab === 'Stats' && <Stats stats={page.stats} mine={mine} />}
+          {page && tab === 'Badges' && <Rank badges={page.badges} picture={picture} mine={mine} />}
           {page && tab === 'Badges' && <Badges badges={page.badges || []} shown={shown} onOpen={setLooking} />}
           {page && mine && tab === 'Rivals' && <Rivals rivals={page.rivals} month={page.month} me={me} onOpen={see} onChallenge={challenge} />}
           {mine && tab === 'History' && <History duels={history.duels} problem={history.problem} onOpen={(d) => navigation.push('DuelHistoryPage', { id: d.id, username: me })} />}
         </ScrollView>
       </SafeAreaView>
       <Dialog visible={editing} width={0.88} height={600} onTouchOutside={() => setEditing(false)}>
-        <DialogContent style={styles.edit}><EditProfileForm user={user} updateUser={saveUser} /></DialogContent>
+        <DialogContent style={styles.edit}><EditProfileForm rank={rank} user={user} updateUser={saveUser} /></DialogContent>
       </Dialog>
       <Dialog visible={!!looking} width={0.82} onTouchOutside={() => setLooking(null)}>
         <DialogContent>{looking && <BadgeDetail badge={looking} mine={mine} shown={looking.id === shown} saving={saving} onShow={show} />}</DialogContent>
@@ -342,10 +370,15 @@ export default connect(({ user }) => ({ user }), { updateUser })(PlayerPage);
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingRight: 16, paddingTop: 6, paddingBottom: 10 },
   back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.surfaceAlt },
+  avatar: { marginVertical: 8, marginLeft: 6, marginRight: 6 },
   player: { ...StyleSheet.flatten(type.heading), textAlign: 'left', fontSize: 23 },
   wearing: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   wearingName: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: colors.textMuted },
+  rankName: { fontSize: 15, fontWeight: '700', marginTop: 1 },
+  rankBar: { height: 7, marginTop: 10, backgroundColor: '#1C2947', overflow: 'hidden' },
+  ranks: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 20, marginTop: 24, marginBottom: 4 },
+  rankStep: { width: '33.33%', alignItems: 'center' },
+  rankStepName: { marginTop: 14, fontSize: 15, fontWeight: '800' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 },
   badge: { width: '33.33%', alignItems: 'center', paddingHorizontal: 4 },
   badgeName: { marginTop: 6, fontSize: 14, lineHeight: 17, fontWeight: '700', color: colors.text, textAlign: 'center' },
@@ -373,7 +406,7 @@ const styles = StyleSheet.create({
   outcome: { flex: 1, maxWidth: 34, height: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1C2947' },
   outcomeText: { fontSize: 14, fontWeight: '800', color: '#A9B7D6' },
   rival: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, minHeight: 52 },
-  small: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceAlt },
+  small: { margin: 4 },
   line: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   name: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.text },
   score: { ...terminalText.value, fontSize: 15, lineHeight: 20, color: colors.textMuted },

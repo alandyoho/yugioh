@@ -27,7 +27,7 @@ export default class FriendsComponent extends Component {
         await deleteFriendRequest({ name: user.username, username: this.props.user.username })
         const requests = this.state.requests.filter(friend => friend.username !== user.username)
         // A declined request puts them back in the list of players.
-        const declined = { username: user.username, imageURL: user.imageURL || null, friend: false, requestSent: false, requestReceived: false }
+        const declined = { username: user.username, imageURL: user.imageURL || null, rank: user.rank, friend: false, requestSent: false, requestReceived: false }
         const players = [...this.state.players.filter(p => p.username !== user.username), declined]
             .sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: "base" }))
         this.setState({ requests, players })
@@ -41,9 +41,12 @@ export default class FriendsComponent extends Component {
             listPlayers().catch(() => null),
             liveDuels(this.props.user.username).catch(() => []),
         ])
+        // Profiles don't have the rank; the list of players does.
+        const ranks = Object.fromEntries((players || []).map(p => [p.username, p.rank]))
+        const ranked = (list) => list.map(p => ({ ...p, rank: ranks[p.username] }))
         this.setState({
-            friends: info.friends,
-            requests: info.requests,
+            friends: ranked(info.friends),
+            requests: ranked(info.requests),
             // Friends and people who've asked you are already in the sections above.
             players: players ? players.filter(p => !p.friend && !p.requestReceived) : this.state.players,
             playersError: !players,

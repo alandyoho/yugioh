@@ -5,7 +5,7 @@ import { useDerivedValue } from 'react-native-reanimated';
 import { driftCards, LOOP_MS } from '../../utils/driftCards';
 import { palette } from '../terminal/tokens';
 import { MARGIN, SHADES, Shade, SMALL_BELOW, STILL_AT } from '../terminal/driftLook';
-import { useLoop } from './useLoop';
+import { useLoop } from '../useLoop';
 
 const SHARP = require('../../../assets/driftCard.png');
 const SMALL = require('../../../assets/driftCardSmall.png');

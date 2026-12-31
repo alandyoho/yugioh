@@ -618,9 +618,9 @@ test('the player list shows names and pictures only, and how each player relates
     assert.equal((await fetch(`${base}/players`)).status, 401);
     const { players } = await (await fetch(`${base}/players`, { headers: { Authorization: `Bearer ${ann}` } })).json();
     assert.deepEqual(players, [
-      { username: 'bo', imageURL: null, friend: true, requestSent: false, requestReceived: false },
-      { username: 'cy', imageURL: null, friend: false, requestSent: false, requestReceived: true },
-      { username: 'Di', imageURL: 'https://images.example/di.jpg', friend: false, requestSent: true, requestReceived: false },
+      { username: 'bo', imageURL: null, rank: null, friend: true, requestSent: false, requestReceived: false },
+      { username: 'cy', imageURL: null, rank: null, friend: false, requestSent: false, requestReceived: true },
+      { username: 'Di', imageURL: 'https://images.example/di.jpg', rank: null, friend: false, requestSent: true, requestReceived: false },
     ]);
   } finally {
     await local.close();

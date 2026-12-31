@@ -3,7 +3,7 @@ import { StyleSheet, View, Dimensions, Image, Animated } from 'react-native';
 import Alert from './components/duelAlert';
 import { colors } from './ui/theme';
 import { firestore } from '../backend/client';
-import { myDuels } from '../backend/client';
+import { myDuels, myRank } from '../backend/client';
 import { openDuelInvites, declineDuelInvite, setOpenRoom } from '../backend/methods';
 import { registerForPushNotifications, onNotificationOpened, getDuelOnScreen } from './utils/pushNotifications';
 import { connect } from 'react-redux';
@@ -104,8 +104,16 @@ class HomePage extends Component {
             this.offerDuelInvites()
         })
         if (this.props.navigation && this.props.navigation.addListener) {
-            this.unsubscribeFocus = this.props.navigation.addListener("focus", () => this.offerDuelInvites())
+            this.loadRank()
+            this.unsubscribeFocus = this.props.navigation.addListener("focus", () => { this.offerDuelInvites(); this.loadRank() })
         }
+    }
+    // The ring around your picture in the menu: again after each duel or lesson.
+    loadRank = async () => {
+        try {
+            const rank = await myRank(this.props.user.username)
+            this.setState({ rank })
+        } catch { /* offline, or an older server: the ring it had */ }
     }
     onHomeScreen = () => {
         const nav = this.props.navigation
@@ -233,13 +241,13 @@ class HomePage extends Component {
     openProfile = () => this.props.navigation.navigate("PlayerPage", {})
     openFriend = (friend) => {
         this.setState({ friendsPopupVisible: false })
-        this.props.navigation.navigate("PlayerPage", { username: friend.username, imageURL: friend.imageURL || null })
+        this.props.navigation.navigate("PlayerPage", { username: friend.username, imageURL: friend.imageURL || null, rank: friend.rank })
     }
     render() {
         const { user, navigation, updateSelectedDeck } = this.props
         const { duelingRoomSelectPageVisible, deckSelectPageVisible, settingsPopupVisible, friendsPopupVisible } = this.state
         return (
-            <SideMenu openMenuOffset={Math.min(Dimensions.get("window").width * 0.66, 280)} menu={<CustomSideMenu screen={"HomePage"} navigation={navigation} CustomSideMenu={Dimensions.get("window").width / 3} toggleSettingsPopup={() => this.setState({ settingsPopupVisible: true })} toggleFriendsPopup={this.toggleFriendsPopup} toggleProfilePopup={this.openProfile} user={this.props.user} />}>
+            <SideMenu openMenuOffset={Math.min(Dimensions.get("window").width * 0.66, 280)} menu={<CustomSideMenu screen={"HomePage"} navigation={navigation} CustomSideMenu={Dimensions.get("window").width / 3} toggleSettingsPopup={() => this.setState({ settingsPopupVisible: true })} toggleFriendsPopup={this.toggleFriendsPopup} toggleProfilePopup={this.openProfile} user={this.props.user} rank={this.state.rank} />}>
                 <View style={styles.container}>
                     <CardDrift />
                     <Animated.View style={{ position: "absolute", flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "transparent", zIndex: 20 }} ref={v => this.fadeView = v}>

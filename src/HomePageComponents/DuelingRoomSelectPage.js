@@ -1,9 +1,9 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Text, TouchableOpacity, FlatList, Image } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, FlatList } from 'react-native';
 import Icon from '@expo/vector-icons/Feather'
 import { returnAvailableDuels } from "../../backend/methods"
 import { myDuels } from "../../backend/client"
-import defaultAvatarImage from "../../assets/default-image.jpg"
+import Avatar from "../components/Avatar"
 import { colors, radius, type } from '../ui/theme';
 import AppButton from '../ui/AppButton';
 import { PlayerName } from "../components/NameText"
@@ -46,7 +46,7 @@ export default class DuelingRoomSelectPage extends Component {
         return (
             <TouchableOpacity style={styles.row} onPress={() => this.joinDuel({ room: item.room, username: this.props.user.username })}
                 accessibilityRole="button" accessibilityLabel={`Join ${shown(item.username)}'s room`}>
-                <Image style={styles.avatar} source={item.imageURL ? { uri: item.imageURL } : defaultAvatarImage} />
+                <Avatar imageURL={item.imageURL} rank={item.rank} size={40} style={styles.avatar} />
                 <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle} numberOfLines={1}><PlayerName username={item.username} /></Text>
                     {item.invitedYou ?
@@ -75,7 +75,7 @@ export default class DuelingRoomSelectPage extends Component {
                             {i > 0 && this.FlatListItemSeparator()}
                             <TouchableOpacity style={styles.row} onPress={() => this.props.returnToDuel(duel)}
                                 accessibilityRole="button" accessibilityLabel={`Resume your duel with ${shown(duel.opponentName)}. ${duel.yourMove ? "Your move" : "Their move"}`}>
-                                <Image style={styles.avatar} source={duel.imageURL ? { uri: duel.imageURL } : defaultAvatarImage} />
+                                <Avatar imageURL={duel.imageURL} rank={duel.rank} size={40} style={styles.avatar} />
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.rowTitle} numberOfLines={1}><PlayerName username={duel.opponentName} /></Text>
                                     <Text style={styles.hint} numberOfLines={2}>
@@ -187,11 +187,8 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
     },
     avatar: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        marginRight: 12,
-        backgroundColor: colors.surfaceAlt,
+        marginLeft: 4, // room for a rank's ring
+        marginRight: 14,
     },
     rowTitle: type.rowTitle,
     joinPill: {

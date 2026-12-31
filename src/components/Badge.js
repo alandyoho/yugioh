@@ -2,8 +2,11 @@ import React, { useEffect, useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { badgeOf } from '../../server/shared/badges';
+import { earnedCount, rankFor } from '../../server/shared/ranks';
 import { playerStats } from '../../backend/client';
 import { palette, terminalText } from '../ui/terminal';
+import Avatar from './Avatar';
+import { RANK_LOOKS } from './RankRing';
 
 // A badge (server/shared/badges.js): an eight-sided plate with a line drawing. Blue, gold for the
 // hard ones, gray until it's earned.
@@ -75,17 +78,22 @@ export default function Badge({ id, earned = true, size = 74 }) {
   );
 }
 
-// The badges a duel just earned, for the result window. Nothing while loading, or when there are none.
+// The badges a duel just earned, and the rank they brought, for the result window. Nothing while loading, or when there are none.
 const SHOWN = 2;
 export function NewBadges({ me, startedAt }) {
   const [won, setWon] = useState([]);
+  const [rank, setRank] = useState(null); // a new one, with your picture
   useEffect(() => {
     let open = true;
     // The result can reach the phone a moment before the server has written the duel down.
     const timer = setTimeout(async () => {
       try {
-        const { badges = [] } = await playerStats(me);
-        if (open) setWon(badges.filter((b) => b.earned && b.duel === startedAt).map((b) => badgeOf(b.id)).filter(Boolean).sort((a, b) => Number(!!b.gold) - Number(!!a.gold)));
+        const { badges = [], imageURL } = await playerStats(me);
+        if (!open) return;
+        const fresh = badges.filter((b) => b.earned && b.duel === startedAt), all = earnedCount(badges);
+        const now = rankFor(all), before = rankFor(all - fresh.length);
+        if (now && now !== before) setRank({ ...now, imageURL });
+        setWon(fresh.map((b) => badgeOf(b.id)).filter(Boolean).sort((a, b) => Number(!!b.gold) - Number(!!a.gold)));
       } catch { /* they're on the player's page too */ }
     }, 700);
     return () => { open = false; clearTimeout(timer); };
@@ -104,6 +112,15 @@ export function NewBadges({ me, startedAt }) {
           </View>
         </View>
       ))}
+      {rank && (
+        <View style={[styles.newsRow, styles.newRank]} accessible accessibilityLabel={`New rank: ${rank.name}`}>
+          <Avatar imageURL={rank.imageURL} rank={rank.id} size={48} moving />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.newsName, { color: RANK_LOOKS[rank.id].text }]}>{rank.name} rank</Text>
+            <Text style={styles.newsHow}>A new ring for your picture</Text>
+          </View>
+        </View>
+      )}
       {more > 0 && <Text style={styles.newsHow}>And {more} more on your page</Text>}
     </View>
   );
@@ -131,6 +148,7 @@ const styles = StyleSheet.create({
   news: { marginTop: 14, padding: 12, gap: 9, borderWidth: 1, borderColor: palette.grid, backgroundColor: palette.baseDeep },
   newsTitle: { ...StyleSheet.flatten(terminalText.button), color: palette.text },
   newsRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  newRank: { paddingVertical: 10, paddingLeft: 8, gap: 18 },
   newsName: { fontSize: 17, fontWeight: '800' },
   newsHow: { fontSize: 14, lineHeight: 18, color: palette.label },
 });

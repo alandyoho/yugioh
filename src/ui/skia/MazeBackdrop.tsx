@@ -9,7 +9,7 @@ import { DROP, SOFT, THICK, TILE_CUT } from '../terminal/BoardFloor';
 import { ALL_CORNERS, chamferPath } from '../terminal/geometry';
 import { PULSES, SPACING, SPEED, TRAIL } from '../terminal/mazeLook';
 import { palette, stroke } from '../terminal/tokens';
-import { useLoop } from './useLoop';
+import { useLoop } from '../useLoop';
 
 // Every pulse is worked out from one clock, which starts over after this long. Each pulse goes round
 // a whole number of times in it, so nothing jumps.

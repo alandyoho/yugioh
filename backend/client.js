@@ -534,6 +534,12 @@ export async function tutorialProgress(username, done) {
   return request('POST', '/tutorial', { body: { username, done } });
 }
 
+// Your rank (server/shared/ranks.js), or null before your first badge.
+export async function myRank(username) {
+  const { rank } = await request('GET', `/rank?username=${encodeURIComponent(username)}`);
+  return rank;
+}
+
 // The badge beside your name in duels (one you've earned), or null for none.
 export async function showBadge(username, badge) {
   return request('POST', '/badges/show', { body: { username, badge } });

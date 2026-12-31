@@ -19,6 +19,7 @@
 //   GET    /stats?username=&of=                         a player's stats, yours or a friend's (playerStats.js)
 //   GET    /duel/history?username=&id=                 your finished duels, or one of them move by move (duelHistory.js)
 //   POST   /tutorial  { username, done }              adds finished Tutorial lessons, answers all of them: { done }
+//   GET    /rank?username=                              your rank, by badges earned (shared/ranks.js): { rank }
 //   POST   /badges/show  { username, badge }           the badge beside your name (shared/badges.js), or null
 //   POST   /players/rename  { username, name }          change the name you're shown by (playerNames.js)
 //   GET    /duel/mine?username=…                            your unfinished duels (rooms.js)
@@ -53,6 +54,7 @@ import { resetCodeEmail } from './mailer.js';
 import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
 import { createPresence, PING_MS } from './presence.js';
 import { badgesOf } from '../shared/badges.js';
+import { createRanks } from './ranks.js';
 import { withLessons } from '../shared/tutorial-units.js';
 import { checkWrite, AccessError } from './access.js';
 import { changeName, NameError, namesOfAll, nameTaken } from './playerNames.js';
@@ -405,6 +407,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     return { ...profile, username };
   };
   const pictureOf = (username) => (db.getDocument('users', username) || {}).imageURL || null;
+  // The practice bot has a picture, but no rank.
+  const ranks = createRanks(db, TUTORIAL);
+  const rankOf = (username) => (username === practiceBotName() ? null : ranks(username));
   // Saves a copy of a deck among the player's decks, under a name they don't have yet, and
   // answers that name. hasUpdates makes the app save the new pictures on the phone.
   const saveDeckCopy = (username, wanted, deck) => {
@@ -637,7 +642,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const card = stats.favoriteCard && cards.card(stats.favoriteCard.name);
         if (card) stats.favoriteCard.card_images = (card.card_images || []).slice(0, 1);
         const { badge = null } = db.getDocument('users', name) || {};
-        return { username: name, imageURL: pictureOf(name), badge, badges: badgesOf(records, name, db.getDocument(TUTORIAL, name)), stats };
+        return { username: name, imageURL: pictureOf(name), rank: rankOf(name), badge, badges: badgesOf(records, name, db.getDocument(TUTORIAL, name)), stats };
       };
       if (of !== username) {
         if (!areFriends(mine, db.getDocument('users', of))) throw new HttpError(403, "You can only see your friends' stats", 'permission-denied');
@@ -645,7 +650,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
       const friends = (Array.isArray(mine.friends) ? mine.friends : []).filter((name) => name !== practiceBotName() && areFriends(mine, db.getDocument('users', name)));
       const { rivals, month } = rivalsOf(records, username, friends, Date.now());
-      return sendDocs(res, req, 200, { ...shown(username), rivals: rivals.map((r) => ({ ...r, imageURL: pictureOf(r.username) })), month });
+      return sendDocs(res, req, 200, { ...shown(username), rivals: rivals.map((r) => ({ ...r, imageURL: pictureOf(r.username), rank: rankOf(r.username) })), month });
     }
 
     // ---- your finished duels, and one of them move by move (duelHistory.js) ----
@@ -661,7 +666,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
       const pictures = new Map();
       const pictureOf = (name) => { if (!pictures.has(name)) pictures.set(name, (db.getDocument('users', name) || {}).imageURL || null); return pictures.get(name); };
-      return sendDocs(res, req, 200, { duels: historyOf(db, username).map((d) => ({ ...d, imageURL: pictureOf(d.opponent) })) });
+      return sendDocs(res, req, 200, { duels: historyOf(db, username).map((d) => ({ ...d, imageURL: pictureOf(d.opponent), rank: rankOf(d.opponent) })) });
     }
 
     // ---- the Tutorial lessons you've finished: adds the phone's, answers all of them ----
@@ -676,6 +681,12 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         return next;
       });
       return send(res, 200, { done: kept.done });
+    }
+
+    // ---- your rank, for the ring around your own picture ----
+    if (req.method === 'GET' && url.pathname === '/rank') {
+      const { username } = ownProfile(requireUser(), url.searchParams.get('username'));
+      return send(res, 200, { rank: rankOf(username) });
     }
 
     // ---- the badge shown beside your name: one you've earned, or null for none ----
@@ -721,6 +732,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         .map((p) => ({
           username: p.username,
           imageURL: p.imageURL || null,
+          rank: rankOf(p.username),
           friend: !!mine && Array.isArray(mine.friends) && mine.friends.includes(p.username),
           // I've asked them / they've asked me.
           requestSent: !!mine && Array.isArray(p.friendRequests) && p.friendRequests.includes(mine.username),
@@ -744,13 +756,13 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     // Those they can come back to, the ones waiting for them first.
     if (req.method === 'GET' && url.pathname === '/duel/mine') {
       const mine = ownProfile(requireUser(), url.searchParams.get('username'));
-      const duels = duelsOf(db.listDocuments('rooms'), mine.username).map((d) => ({ ...d, imageURL: pictureOf(d.opponentName) }));
+      const duels = duelsOf(db.listDocuments('rooms'), mine.username).map((d) => ({ ...d, imageURL: pictureOf(d.opponentName), rank: rankOf(d.opponentName) }));
       return send(res, 200, { duels, most: MAX_DUELS_AT_ONCE });
     }
     // Rooms they could join.
     if (req.method === 'GET' && url.pathname === '/duel/rooms') {
       const mine = ownProfile(requireUser(), url.searchParams.get('username'));
-      return send(res, 200, { rooms: openRooms(db.listDocuments('rooms'), mine.username).map((r) => ({ ...r, imageURL: pictureOf(r.username) })) });
+      return send(res, 200, { rooms: openRooms(db.listDocuments('rooms'), mine.username).map((r) => ({ ...r, imageURL: pictureOf(r.username), rank: rankOf(r.username) })) });
     }
     // Opens a room, beside any duels they have going: { username, invited?, format? } -> { room }.
     if (req.method === 'POST' && url.pathname === '/duel/open') {
