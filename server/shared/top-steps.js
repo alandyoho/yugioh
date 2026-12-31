@@ -168,7 +168,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
         if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; break; }
         const card = takeOut(boards, p);
         if (!card) continue;
-        boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, user: card.user || me, equippedTo: to };
+        boards.mine.st[zone] = { ...leaving(card), exists: true, set: false, user: card.user || (p.side === 'theirs' ? opponent : me), equippedTo: to };
       } else {
         const here = cardIn(boards[p.side].st[p.index]);
         if (!exists(here)) continue;
@@ -206,7 +206,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     if (!card) return done();
     const old = cardIn(boards.mine.st[6]);
     if (exists(old)) graveOf(old, 'mine').push(leaving(old));
-    boards.mine.st[6] = { ...leaving(card), exists: true, set: false, user: card.user || me };
+    boards.mine.st[6] = { ...leaving(card), exists: true, set: false, user: card.user || (p.side === 'theirs' ? opponent : me) };
     result.moved = 1;
     return done();
   }
@@ -218,7 +218,7 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
       if (!card) continue;
       for (const mat of card.xyzMaterials || []) graveOf(mat, p.side).push(leaving(mat));
       const { xyzMaterials, ...rest } = leaving(card);
-      boards.mine.st[zone] = { ...rest, exists: true, set: !!step.set, defensePosition: false, user: card.user || me, ...(step.set && turn ? { setTurn: turn } : {}), ...(step.crystal ? { crystal: true } : {}) };
+      boards.mine.st[zone] = { ...rest, exists: true, set: !!step.set, defensePosition: false, user: card.user || (p.side === 'theirs' ? opponent : me), ...(step.set && turn ? { setTurn: turn } : {}), ...(step.crystal ? { crystal: true } : {}) };
       result.moved++;
     }
     return done();

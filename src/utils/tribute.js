@@ -114,6 +114,8 @@ export const canSkipTributes = (card, board = null, other = null, turn = null) =
 const SKIPS_ALWAYS = (card) => /Normal Summon(ed)? (this card )?without Tributing/i.test((card && card.desc) || "")
 
 const HALVED_WITHOUT = /Normal Summon(?:ed)?(?:\/Set)? (?:this card )?without Tributing, but its original ATK(?: and |\/)DEF become halved/i
+const LEVEL_WITHOUT = /Normal Summon this card without Tributing, but its original ATK is halved and its Level becomes (\d+)/i
+export const noTributeLevel = (card) => { const m = LEVEL_WITHOUT.exec((card && card.desc) || ""); return m ? Number(m[1]) : null }
 export const noTributeDef = (card) => (HALVED_WITHOUT.test((card && card.desc) || "") ? Math.floor((Number(card.def) || 0) / 2) : null)
 // The original ATK a monster gets when it's Normal Summoned without its Tributes (Hieratic
 // Dragon of Eset: "You can Normal Summon this card without Tributing, but its original ATK
@@ -121,6 +123,8 @@ export const noTributeDef = (card) => (HALVED_WITHOUT.test((card && card.desc) |
 export function noTributeAtk(card) {
     // Fusilier Dragon, the Dual-Mode Beast: "but its original ATK and DEF become halved" (its DEF: noTributeDef).
     if (HALVED_WITHOUT.test((card && card.desc) || "")) return Math.floor((Number(card.atk) || 0) / 2)
+    // Genomix Fighter: "but its original ATK is halved and its Level becomes 3" (its Level: noTributeLevel).
+    if (LEVEL_WITHOUT.test((card && card.desc) || "")) return Math.floor((Number(card.atk) || 0) / 2)
     const m = /Normal Summon(?:ed)?(?:\/Set)? (?:this card )?without Tributing, but its original ATK becomes (\d+)/i.exec((card && card.desc) || "")
     return m ? Number(m[1]) : null
 }

@@ -48,6 +48,8 @@ export const SUMMON_RESPONSES = {
   'The Selection': { how: ['normal', 'special', 'flip'], pay: 1000, negate: true, destroy: 'summoned', sameType: true },
   // Banishes a face-up Fusion Monster, which comes back later (card.comesBackBy, top-rules.js).
   'Paradox Fusion': { how: ['special'], negate: true, destroy: 'summoned', tribute: { filter: { kind: 'monster', frame: 'fusion' }, to: 'banished' } },
+  // Its cost is a face-up Synchro Monster; the other player can't Summon for the rest of the turn (locksSummons: activation-responses.js).
+  'Gravity Collapse': { how: ['normal', 'special', 'flip'], negate: true, destroy: 'summoned', tribute: { filter: { kind: 'monster', frame: 'synchro', faceUp: true } }, locksSummons: true },
   // Face-up, it stays, and either player can use it (eitherPlayer: the other player's too).
   'Royal Oppression': { how: ['special'], pay: 800, negate: true, destroy: 'summoned', faceUp: true, eitherPlayer: true },
   // A face-up monster sent to the graveyard (monster: true), only against exactly 1 monster.
@@ -107,7 +109,7 @@ export const summonFits = (entry, s) => entry.how.includes(s.how) && (!entry.min
   && (!entry.minLevel || (s.level || 0) >= entry.minLevel) && (!entry.attributes || entry.attributes.includes(s.attribute));
 const monstersOf = (board) => SLOTS.map((i) => ({ i, c: cardIn((board.m1 || [])[i]) })).filter(({ c }) => exists(c));
 // The card is in the hand, so a monster on the field with its name is another copy and can be Tributed.
-export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => !(entry.tribute.to === 'banished' && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
+export const summonTributeOptions = (board, entry, self) => (entry && entry.tribute ? monstersOf(board).filter(({ c }) => !((entry.tribute.to === 'banished' || entry.tribute.filter.faceUp) && c.set) && matchesFilter(c, entry.tribute.filter)).map(({ i, c }) => ({ index: i, card: c })) : []);
 export const summonDiscardOptions = (board, entry, self) => (entry && entry.discard ? (board.hand || []).map((c, i) => ({ c, i })).filter(({ c, i }) => c && (!self || i !== (board.hand || []).findIndex((x) => x && sameCopy(x, self))) && (!entry.discardFilter || matchesFilter(c, entry.discardFilter))).map(({ i, c }) => ({ index: i, card: c })) : []);
 const payable = (board, entry, card) => (!entry.pay || entry.pay === 'half' || (Number(board.lifePoints) || 0) > entry.pay)
   && (!entry.tribute || summonTributeOptions(board, entry, card).length) && (!entry.discard || summonDiscardOptions(board, entry, card).length);

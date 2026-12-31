@@ -23,6 +23,12 @@ export function synchroMaterialProblem(card) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+// Genomix Fighter: with it among the materials, all of them are the Type it declared this turn (card.genomix).
+export function asDeclaredType(materials, turn) {
+  const by = materials.find((m) => m && m.genomix && m.genomixTurn === turn && !m.negated);
+  return by ? materials.map((m) => ({ ...m, race: by.genomix })) : materials;
+}
+
 // What's wrong with the chosen materials as a whole, as sentences (empty when they fit).
 export function synchroProblems(card, materials, requirement = synchroRequirement(card)) {
   const problems = [];
