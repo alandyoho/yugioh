@@ -1524,9 +1524,12 @@ class DraggableDuelingRoomPage extends Component {
                     if (declared) done.push(`${them} chose ${declared}`)
                     continue
                 }
-                if (step.do === "declare" && step.what === "attribute" && step.times) {
+                if (step.do === "declare" && step.what === "attribute" && (step.times || step.perOwnGrave)) {
                     const said = []
-                    while (said.length < step.times) {
+                    // Disciple of the Forbidden Spell: one for each copy of it in your graveyard.
+                    const times = step.perOwnGrave ? Math.min(ALL_ATTRIBUTES.length, (mine.graveyard || []).filter(c => c && c.name === step.perOwnGrave).length) : step.times
+                    if (!times) throw stop(`There is no "${step.perOwnGrave}" in your graveyard, so no Attribute is declared.`)
+                    while (said.length < times) {
                         const left = ALL_ATTRIBUTES.filter(a => !said.includes(a))
                         const i = await this.askChoice(card.name, said.length ? `You chose ${said.join(", ")}. Choose another Attribute:` : "Choose an Attribute:", left)
                         if (i == null) throw stop("No Attribute was chosen.")
@@ -2112,6 +2115,21 @@ class DraggableDuelingRoomPage extends Component {
                     const w = battleModWrite(this.roomNow().duel, step.mod, me, step.revives ? { afterBattle: { name: card.name, id: card.id, user: me, chosen: lastPicks.map(p => copyKey(p.card)) } } : step.summons ? { afterBattle: { name: card.name, id: card.id, user: me } } : {})
                     if (w) await this.updateDuel(w)
                     done.push(describeStep(step))
+                    continue
+                }
+                // Escalation of the Monarchs: "Immediately after this effect resolves, Tribute Summon 1 monster".
+                if (step.do === "tributeNow") {
+                    const room = this.roomNow(), bodies = (mine.m1 || []).filter(z => { const c = z && z.card ? z.card : z; return c && c.exists }).length
+                    const options = (mine.hand || []).map((c, i) => ({ key: `mine:hand:${c && c.id}:${i}`, card: c, side: "mine", zone: "hand", index: i })).filter(o => {
+                        const need = o.card && /Monster/.test(o.card.type || "") ? tributesNeeded(o.card) - fewerTributes(room, o.card, this.state.thisBoard) : 0
+                        return need > 0 && need <= bodies && !summonProblems(o.card, { how: "normal", from: "hand", boards: [mine, theirs], duel: { ...this.state.duel, turnPlayer: me, phase: "main1" }, username: me }).length
+                    })
+                    if (!options.length) throw stop("You have no monster in your hand that you can Tribute Summon now.")
+                    const keys = await this.pickCards({ title: card.name, question: "Tribute Summon which monster?", options, n: 1, upTo: false })
+                    if (!keys || !keys.length) throw stop(null)
+                    const chosen = options.find(o => keys.includes(o.key)).card
+                    this.beginTributeSummon(chosen, [1, 2, 3, 4, 5].find(i => vacant((mine.m1 || [])[i])) || 1, false, true)
+                    done.push(`Tribute Summon ${chosen.name}`)
                     continue
                 }
                 // Swap Frog: one more Normal Summon this turn, of a "Frog" monster.
@@ -5084,11 +5102,12 @@ class DraggableDuelingRoomPage extends Component {
     // ---- Tribute Summons (see utils/tribute.js) ----
     // Dropping a Level 5+ monster from the hand with Normal Summon or Set asks which monsters to
     // Tribute. A monster in the zone it was dropped on is chosen to start with.
-    beginTributeSummon = (card, index, set) => {
+    // free: by a card's effect (Escalation of the Monarchs), so not your Normal Summon for the turn.
+    beginTributeSummon = (card, index, set, free = false) => {
         const m1 = this.state[this.state.thisBoard].m1
         const own = (i) => m1[i] && m1[i].exists && m1[i].user === this.props.user.username && !tributeBlock(m1[i], "summon", { ...card, setting: set, turn: this.state.duel && this.state.duel.turn })
         Haptics.impactAsync("medium")
-        this.setState({ tributeSummon: { card, index, set, needed: Math.max(0, tributesNeeded(card) - fewerTributes(this.roomNow(), card, this.state.thisBoard)), chosen: own(index) ? [index] : [], theirs: this.soulExchangeTarget() } })
+        this.setState({ tributeSummon: { card, index, set, free, needed: Math.max(0, tributesNeeded(card) - fewerTributes(this.roomNow(), card, this.state.thisBoard)), chosen: own(index) ? [index] : [], theirs: this.soulExchangeTarget() } })
     }
     // Soul Exchange: the monster of your opponent's you must Tribute this turn, as if you controlled
     // it (card.soulExchange: { user, turn }): its Monster Zone, or null.
@@ -5181,7 +5200,7 @@ class DraggableDuelingRoomPage extends Component {
         const hand = [...board.hand]
         removeFirst(hand, e => sameCopy(e, card))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard, [`${thisBoard}.hand`]: hand, ...this.normalSummonField(card, set) }
+        const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.graveyard`]: graveyard, [`${thisBoard}.hand`]: hand, ...(tributeSummon.free ? {} : this.normalSummonField(card, set)) }
         if (taken && taken.exists) {
             const other = this.state.thatBoard
             fields[`${other}.m1`] = this.state[other].m1.map((c, i) => (i === theirs ? empty() : c))

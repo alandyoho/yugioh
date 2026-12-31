@@ -953,6 +953,8 @@ export function applyChainRule(previous, next) {
 
 // What an attack response does after damage calculation (its modifiers carry afterBattle; top-rules.js adds the entry).
 export const AFTER_BATTLE = {
+  "Tyrant's Tantrum": { then: 'Send 1 Spell Card from your Deck to the Graveyard.', what: 'makes you send a Spell from your Deck for the Spell you activated',
+    thenSteps: [{ do: 'move', pick: { from: ['deck'], side: 'mine', filter: { kind: 'spell' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 Spell Card from your Deck to the graveyard' }] },
   // Clear World: for the player with an EARTH (Standby Phase) or WATER (End Phase) monster.
   'Clear World: EARTH': { then: 'Destroy 1 face-up Defense Position monster you control.', what: 'applies in your Standby Phase (EARTH)',
     thenSteps: [{ do: 'move', pick: { from: ['monsters'], side: 'mine', filter: { kind: 'monster', faceUp: true, defense: true }, n: 1, all: false, upTo: false, targets: true }, to: 'graveyard', destroy: true, say: 'Target 1 face-up Defense Position monster you control; destroy it' }] },

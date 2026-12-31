@@ -68,6 +68,9 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  "Tyrant's Tantrum": [/^Your opponent cannot activate a Spell Card unless they also send/i],
+  'Cyber Shadow Gardna': [/^When an opponent's monster declares an attack that targets this card/i, /^Once per turn, during your opponent's End Phase: Set this card/i],
+  'Disciple of the Forbidden Spell': [/^If this card attacks a monster that has a declared Attribute/i],
   'Gravity Collapse': [/^Activate by sending 1 face-up Synchro Monster/i, /^Your opponent cannot Summon a monster until the End Phase/i],
   "Gravekeeper's Vassal": [/^Any battle damage this card inflicts to your opponent is treated as effect damage/i],
   Doppelganger: [/^When you take damage from the effect of a monster your opponent controls/i],
@@ -477,15 +480,19 @@ export function applyTopEvents(previous, next, writer) {
   // Clear World, WIND: 500 LP for each Spell Card activated, put face-up or announced from being Set
   // (duel.tolls { turn, cards }: the ones already paid for).
   const payer = boardOf(next, writer);
-  if (payer && spellToll(previous, payer)) {
+  const tantrum = payer ? upNamed(previous, "Tyrant's Tantrum").find((x) => x.board !== payer) : null;
+  if (payer && (tantrum || spellToll(previous, payer))) {
     const paid = duel.tolls && duel.tolls.turn === duel.turn ? duel.tolls.cards : [];
     const wasUp = (c) => fieldOf(previous, payer).some((x) => !x.c.set && sameCopy(x.c, c)), p = duel.pendingActivation;
     const announced = p && p.by === writer && p.kind === 'spell' && p.at !== (previous.duel.pendingActivation || {}).at;
     const played = fieldOf(next, payer).filter(({ c, row }) => row === 'st' && /Spell/.test(c.type || '') && !wasUp(c) && !paid.includes(copyKey(c)) && (!c.set || (announced && sameCopy(c, p)))).map((x) => x.c);
     if (played.length) {
-      out = damage(out, payer, 500 * played.length);
-      const text = `Clear World: ${writer} pays ${500 * played.length} LP to activate ${played.map((c) => c.name).join(', ')} (WIND).`;
-      out = { ...out, duel: { ...out.duel, tolls: { turn: duel.turn, cards: [...paid, ...played.map(copyKey)] }, log: [...(out.duel.log || []), { at: Date.now(), text }].slice(-200) } };
+      const wind = spellToll(previous, payer), names = played.map((c) => c.name).join(', ');
+      if (wind) out = damage(out, payer, 500 * played.length);
+      const text = wind ? `Clear World: ${writer} pays ${500 * played.length} LP to activate ${names} (WIND).` : `Tyrant's Tantrum: ${writer} sends a Spell Card from their Deck to activate ${names}.`;
+      // Tyrant's Tantrum: they choose which Spell goes (activation-responses.js AFTER_BATTLE).
+      const owed = tantrum ? played.map((c) => ({ user: writer, ...uidOf(tantrum.c), id: tantrum.c.uid || tantrum.c.id, name: "Tyrant's Tantrum", afterBattle: true, target: '', at: `tantrum:${copyKey(c)}:${duel.turn}`, turn: duel.turn })) : [];
+      out = { ...out, duel: { ...out.duel, tolls: { turn: duel.turn, cards: [...paid, ...played.map(copyKey)] }, ...(owed.length ? { followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === duel.turn), ...owed] } : {}), log: [...(out.duel.log || []), { at: Date.now(), text }].slice(-200) } };
     }
   }
   // Muko: the effect it answered is over (applyTopRules discards what it drew).
@@ -551,6 +558,9 @@ export function applyTopEvents(previous, next, writer) {
     const at = board && fieldOf(out, board).find((x) => x.row === 'm1' && isIt(x.c, pa.attackerUid ?? pa.attackerId) && (pa.attackerIndex == null || x.index === pa.attackerIndex));
     const walls = at ? upNamed(out, 'Mirror Wall').filter((x) => x.board !== board && !hasIt(at.c.mirrorWalls, x.c)).map((x) => copyKey(x.c)) : [];
     if (at) out = setSlot(out, board, 'm1', at.index, { ...at.c, attackedTurn: duel.turn });
+    // Cyber Shadow Gardna: "The ATK/DEF of this card become the ATK/DEF of the attacking monster."
+    { const g = board && at && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && up(x.c) && x.c.name === 'Cyber Shadow Gardna' && isIt(x.c, pa.targetUid ?? pa.targetId));
+      if (g) { const now = currentStats(out, board, at.index); out = setSlot(out, other(board), 'm1', g.index, { ...g.c, originalAtk: now.atk, originalDef: now.def }); } }
     // Turbo Booster: which monsters battled this turn.
     if (at) out = setSlot(out, board, 'm1', at.index, { ...on(out[board].m1[at.index]), battledTurn: duel.turn });
     { const h = board && pa.targetId != null && fieldOf(out, other(board)).find((x) => x.row === 'm1' && isIt(x.c, pa.targetUid ?? pa.targetId) && (pa.targetIndex == null || x.index === pa.targetIndex)); if (h) out = setSlot(out, other(board), 'm1', h.index, { ...h.c, battledTurn: duel.turn }); }
@@ -1536,6 +1546,15 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   }
   // The End Phase just began, or the turn passed without one.
   const ending = duel.turn === was.turn ? duel.phase === 'end' && was.phase !== 'end' : was.phase !== 'end';
+  // Cyber Shadow Gardna: "during your opponent's End Phase: Set this card in its Spell & Trap Zone."
+  if (ending) for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.row !== 'm1' || !up(x.c) || x.c.name !== 'Cyber Shadow Gardna' || !x.c.trapMonster || x.board === boardOf(out, was.turnPlayer)) continue;
+    const zone = [1, 2, 3, 4, 5].find((i) => vacant((out[x.board].st || [])[i]));
+    if (zone == null) continue;
+    const { trapMonster, summonedTurn, specialSummoned, originalAtk, originalDef, defensePosition, ...rest } = x.c;
+    out = setSlot(setSlot(out, x.board, 'm1', x.index, { exists: false }), x.board, 'st', zone, { ...rest, ...trapMonster, exists: true, set: true, defensePosition: false, setTurn: turn });
+    say(`${userOf(out, x.board)}'s Cyber Shadow Gardna was Set again.`);
+  }
   // Clear World.
   const worldAt = (board, attribute) => { const c = clearWorldOn(out[board], out[other(board)], attribute); return c && upNamed(previous, 'Clear World').some((x) => sameCopy(x.c, c)) ? c : null; };
   const owes = (board, c, part) => { out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { user: userOf(out, board), ...uidOf(c), id: c.uid || c.id, name: `Clear World: ${part}`, afterBattle: true, target: '', at: `world:${part}:${was.turn}:${userOf(out, board)}`, turn }] } }; };

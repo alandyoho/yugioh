@@ -673,6 +673,13 @@ export function parseBattleEffects(card) {
 export function battleStats(room, { attackerBoard, attackerIndex, defenderBoard, targetIndex, targetSet = false }) {
   const flip = (r) => (targetIndex == null || !targetSet ? r : { ...r, [defenderBoard]: { ...r[defenderBoard], m1: r[defenderBoard].m1.map((c, i) => (i === targetIndex ? { ...cardIn(c), set: false } : c)) } });
   const live = flip(room);
+  // Forbidden Scripture: "negate all other card effects on the field ..., also damage calculation for this battle uses
+  // each monster's original ATK and DEF" (duel.pendingAttack.modifiers, battle-tricks.js).
+  const mods = live.duel && live.duel.pendingAttack && live.duel.pendingAttack.modifiers;
+  if (targetIndex != null && mods && mods.scripture) {
+    const bare = (board, index, more) => { const c = cardIn(((live[board] || {}).m1 || [])[index]); return c && c.exists ? { ...c, atk: Math.max(0, num(c.originalAtk ?? c.atk)), def: Math.max(0, num(c.originalDef ?? c.def)), negated: true, scripture: true, battleChanges: [], ...more } : c; };
+    return { attacker: bare(attackerBoard, attackerIndex), target: bare(defenderBoard, targetIndex, { set: targetSet }) };
+  }
   const a = withCurrentStats(live, attackerBoard, attackerIndex);
   const t = targetIndex == null ? null : withCurrentStats(live, defenderBoard, targetIndex);
   if (!a || !faceUp(a)) return { attacker: a, target: t };
