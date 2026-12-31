@@ -3076,9 +3076,16 @@ class DraggableDuelingRoomPage extends Component {
                 try { if (await this.insteadOfDraw(choices[i - 1])) return } catch (error) { Alert.alert(`Couldn't finish ${choices[i - 1].card.name}`, error.message) }
             }
         }
+        // The server says whether there was a card to draw. This phone's copy of the Deck may not have
+        // loaded yet, and a request that failed says nothing about the Deck: neither loses the duel.
+        let drew
         try {
-            const drew = this.state.mainDeck.length ? await this.drawCard() : null
-            if (!drew || !drew.drawn) {
+            drew = await this.deckOp("draw")
+        } catch (error) {
+            return Alert.alert("Couldn't draw your card", `${error.message} Tap your Deck to draw it.`)
+        }
+        try {
+            if (!drew.drawn) {
                 await this.updateDuel({ "duel.deckOut": me, "duel.drawnTurn": duel.turn })
             } else {
                 await this.updateDuel({ "duel.drawnTurn": duel.turn })
