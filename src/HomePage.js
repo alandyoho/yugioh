@@ -62,7 +62,7 @@ class HomePage extends Component {
             }, 400)
         }, 1000)
         this.watchDuelInvites()
-        registerForPushNotifications(this.props.user && this.props.user.username)
+        this.askForNotifications()
         // "It's your turn": into that duel, if it's still going. Another one on screen is paused.
         this.stopNotificationTaps = onNotificationOpened(async (data) => {
             if (!data || data.type !== 'yourTurn' || !this.props.user) return
@@ -76,6 +76,15 @@ class HomePage extends Component {
                 for (let i = 0; i < 40 && getDuelOnScreen(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
             }
             this.returnToDuel(duel)
+        })
+    }
+    // Once the home page shows: asking while Juno greets a new player would cover them.
+    askForNotifications = () => {
+        const register = () => registerForPushNotifications(this.props.user && this.props.user.username)
+        if (this.onHomeScreen()) return register()
+        this.unsubscribeFirstFocus = this.props.navigation.addListener("focus", () => {
+            this.unsubscribeFirstFocus()
+            register()
         })
     }
     // ---- duel invites from friends ----
@@ -169,6 +178,7 @@ class HomePage extends Component {
     componentWillUnmount() {
         if (this.unsubscribeUser) this.unsubscribeUser()
         if (this.unsubscribeFocus) this.unsubscribeFocus()
+        if (this.unsubscribeFirstFocus) this.unsubscribeFirstFocus()
         if (this.stopNotificationTaps) this.stopNotificationTaps()
         if (this.soundObject) {
             this.soundObject.remove();
