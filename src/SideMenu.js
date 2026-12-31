@@ -10,7 +10,7 @@ import { codeVersion } from "./utils/appUpdates"
 import { PlayerName } from './components/NameText'
 
 // The slide-out menu. On the home page: the player at the top (tap for Profile), then
-// Friends and Preferences, with Log Out kept apart at the bottom. Elsewhere it holds one way back.
+// Friends, the Tutorial and Preferences, with Log Out kept apart at the bottom. Elsewhere it holds one way back.
 export default class CustomSideMenu extends Component {
     // Close the menu, then open what was picked, so the popup isn't covered by the open menu.
     choose = (open) => {
@@ -57,6 +57,7 @@ export default class CustomSideMenu extends Component {
                     </TouchableOpacity>
                     <View style={styles.divider} />
                     {this.renderRow({ icon: "users", label: "Friends", onPress: () => this.choose(this.props.toggleFriendsPopup) })}
+                    {this.renderRow({ icon: "book-open", label: "Tutorial", onPress: () => this.choose(() => this.props.navigation.navigate("TutorialPage")) })}
                     {this.renderRow({ icon: "settings", label: "Preferences", onPress: () => this.choose(this.props.toggleSettingsPopup) })}
                     <View style={{ flex: 1 }} />
                     <View style={styles.divider} />
