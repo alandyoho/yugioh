@@ -9,6 +9,7 @@
 // hands are private. scripts/finished-duels.js reads them on the server.
 import { addedLines } from './replay.js';
 import { snapshotBoard } from '../shared/board-snapshot.js';
+import { addMove, saveHistory } from './duelHistory.js';
 import { addFacts, recordOf, RECORDS } from './duelRecords.js';
 
 export const RUNNING = 'runningDuels';
@@ -49,6 +50,9 @@ export function addToRunning(stored, previous, next, by = {}) {
 
 const cardsOnly = (deck) => { if (!deck) return deck; const { types, ...rest } = deck; return rest; };
 
+// A problem with the history must never stop a move from being made.
+const keepHistory = (fn) => { try { fn(); } catch (err) { console.error("Couldn't keep a duel's history:", err.message); } };
+
 // Called in the same transaction as the room write. deckOf(username) is that player's Deck name
 // cards and monster Types for this duel, or null; writer and pending: see addFacts (duelRecords.js).
 export function recordDuel(db, host, previous, next, deckOf = () => null, { writer = null, pending = null, isBot } = {}) {
@@ -57,6 +61,7 @@ export function recordDuel(db, host, previous, next, deckOf = () => null, { writ
   const was = previous && previous.duel;
   const sameDuel = was && was.startedAt === duel.startedAt;
   if (sameDuel && was.result) return; // over already
+  keepHistory(() => addMove(db, host, previous, next));
   const stored = db.getDocument(RUNNING, host);
   const running = addToRunning(stored, previous, next, { writer, pending });
   if (!duel.result) {
@@ -64,13 +69,15 @@ export function recordDuel(db, host, previous, next, deckOf = () => null, { writ
     return;
   }
   const last = duel.log && duel.log.length ? duel.log[duel.log.length - 1].at : Date.now();
-  db.putDocument(FINISHED, `${last}-${host}`, {
+  const finished = {
     host: next.host || host, room: host, guest: next.opponent, startedAt: running.startedAt, endedAt: last, turns: duel.turn, result: duel.result,
     ...(next.match ? { match: next.match } : {}),
     decks: { host: cardsOnly(deckOf(next.host)), guest: cardsOnly(deckOf(next.opponent)) },
     boards: { hostBoard: lastBoard(next.hostBoard), guestBoard: lastBoard(next.guestBoard) },
     lines: running.lines, byTurn: running.turns,
-  });
+  };
+  db.putDocument(FINISHED, `${last}-${host}`, finished);
+  keepHistory(() => saveHistory(db, `${last}-${host}`, finished, { isBot }));
   // The small record for stats, never deleted.
   db.putDocument(RECORDS, `${last}-${host}`, recordOf(next, running.facts, { startedAt: running.startedAt, at: last, deckOf: (name) => (deckOf(name) || {}).name || null, typesOf: (name) => (deckOf(name) || {}).types || null, isBot }));
   db.deleteDocument(RUNNING, host);

@@ -14,6 +14,7 @@ import userReducer from './src/reducer';
 import { HomePage } from './src';
 import AuthLoadingScreen from './src/AuthLoadingPage';
 import PlayerPage from './src/PlayerPage';
+import DuelHistoryPage from './src/DuelHistoryPage';
 import DraggableDuelingRoomPage from './src/DraggableDuelingRoomPage';
 import MainDeckDeckConstructor from './src/MainDeckDeckConstructor';
 import ExtraDeckDeckConstructor from './src/ExtraDeckDeckConstructor';
@@ -46,6 +47,7 @@ const Screens = {
   AuthLoading: screen(AuthLoadingScreen),
   HomePage: screen(HomePage),
   PlayerPage: screen(PlayerPage),
+  DuelHistoryPage: screen(DuelHistoryPage),
   MainDeckDeckConstructor: screen(MainDeckDeckConstructor),
   ExtraDeckDeckConstructor: screen(ExtraDeckDeckConstructor),
   DraggableDuelingRoomPage: screen(DraggableDuelingRoomPage),
@@ -75,6 +77,7 @@ function AppFlow() {
     <AppStack.Navigator screenOptions={{ ...fullScreen, headerShown: false }}>
       <AppStack.Screen name="HomePage" component={Screens.HomePage} />
       <AppStack.Screen name="PlayerPage" component={Screens.PlayerPage} />
+      <AppStack.Screen name="DuelHistoryPage" component={Screens.DuelHistoryPage} />
       <AppStack.Screen name="DeckConstructorPage" component={DeckConstructorPage} options={{ gestureEnabled: true }} />
       <AppStack.Screen name="DraggableDuelingRoomPage" component={Screens.DraggableDuelingRoomPage} options={{ gestureEnabled: false }} />
     </AppStack.Navigator>

@@ -513,6 +513,15 @@ export async function playerStats(username, of = username) {
   return request('GET', `/stats?username=${encodeURIComponent(username)}&of=${encodeURIComponent(of)}`);
 }
 
+// Your finished duels, the newest first (server duelHistory.js), and one of them move by move:
+// { ...the duel, mine: "hostBoard" or "guestBoard", cards, frames }, packed (server/shared/duel-moves.js).
+export async function duelHistory(username) {
+  return request('GET', `/duel/history?username=${encodeURIComponent(username)}`);
+}
+export async function duelMoves(username, id) {
+  return request('GET', `/duel/history?username=${encodeURIComponent(username)}&id=${encodeURIComponent(id)}`);
+}
+
 // The badge beside your name in duels (one you've earned), or null for none.
 export async function showBadge(username, badge) {
   return request('POST', '/badges/show', { body: { username, badge } });

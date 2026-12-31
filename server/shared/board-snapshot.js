@@ -30,6 +30,9 @@ const pile = (list) => {
   return { count: cards.length, top: cards.length ? brief(cards[cards.length - 1]) : null };
 };
 
+// A hand, card by card: only for the player whose hand it is.
+export const snapshotCards = (list) => (Array.isArray(list) ? list : []).filter((c) => c && c.name).map(brief);
+
 export function snapshotBoard(board = {}) {
   return {
     lifePoints: typeof board.lifePoints === 'number' ? board.lifePoints : null,
