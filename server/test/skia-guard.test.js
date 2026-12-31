@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,15 +10,17 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const files = (dir) => readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
     .filter((f) => f.isFile() && /\.(js|jsx|ts|tsx)$/.test(f.name))
     .map((f) => relative(root, join(f.parentPath, f.name)));
-const all = ['App.js', 'index.js', ...files('src'), ...files('backend')];
+// The game server's own copy has no app beside it.
+const skip = !existsSync(join(root, 'App.js')) && 'the app is not here';
+const all = skip ? [] : ['App.js', 'index.js', ...files('src'), ...files('backend')];
 const inSkia = (f) => f.startsWith(join('src', 'ui', 'skia'));
 
-test('Skia is only imported by the files in src/ui/skia', () => {
+test('Skia is only imported by the files in src/ui/skia', { skip }, () => {
     const wrong = all.filter((f) => !inSkia(f) && readFileSync(join(root, f), 'utf8').includes('@shopify/react-native-skia'));
     assert.deepEqual(wrong, []);
 });
 
-test('the files that use Skia are only loaded after checking the phone has it', () => {
+test('the files that use Skia are only loaded after checking the phone has it', { skip }, () => {
     const wrong = [];
     let guarded = 0;
     for (const f of all.filter((name) => !inSkia(name))) {
@@ -32,6 +34,6 @@ test('the files that use Skia are only loaded after checking the phone has it', 
     assert.ok(guarded >= 2);
 });
 
-test('the check itself does not load Skia', () => {
+test('the check itself does not load Skia', { skip }, () => {
     assert.doesNotMatch(readFileSync(join(root, 'src/ui/skia/available.ts'), 'utf8'), /^import .*react-native-skia/m);
 });
