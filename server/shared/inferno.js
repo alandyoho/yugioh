@@ -16,12 +16,17 @@
 // it claims the moment (claimed: its id), which then lasts until that card leaves the field, so a
 // response to it doesn't stop it resolving (its condition is checked when it's activated).
 //
+// "The same name" is the monster's name on the field: for Ronintoadin that's "Des Frog", so it calls
+// Des Frogs, not other Ronintoadins (namesNow, card-actions.js). moment.as keeps those names, when they
+// aren't just the printed one, in case the monster has left by the time this resolves.
+//
 // The rest is done by the server (src/special-effects.js): the duel screen sends the opponent's
 // pick (request.theirs: { index, id }), which they make on their screen (duel.pendingChoice, kind
 // 'infernoPick'), or the bot does.
 
 import { sameCopy, switchedSides } from './copies.js';
 import { currentStats } from './stats.js';
+import { namesNow, shareName } from './card-actions.js';
 
 export const INFERNO = 'Inferno Reckless Summon';
 export const isInferno = (c) => !!(c && c.name === INFERNO);
@@ -60,7 +65,8 @@ export function applySummonMoment(previous, next) {
     const here = arrived(previous, next, board);
     if (here.length === 1 && here[0].card.specialSummoned) {
       const { index, card } = here[0];
-      moment = { board, index, id: card.id, name: card.name, turn: duel.turn, print: fingerprint(next) };
+      const names = namesNow(card);
+      moment = { board, index, id: card.id, name: card.name, ...(names.length === 1 && names[0] === card.name ? {} : { as: names }), turn: duel.turn, print: fingerprint(next) };
     } else if (here.length > 1) moment = null;
   }
   if (moment === was && was && !was.claimed) {
@@ -110,6 +116,13 @@ export function claimedMoment(room, board, sourceId) {
   return null;
 }
 
-// Every card with this name in a hand, Deck or graveyard that can be Special Summoned this way.
-export const summonableCopy = (c, name) => !!(c && c.name === name && /Monster/.test(c.type || '') && !/Fusion|Synchro|XYZ|Xyz|Link|Token/.test(c.type || '')
+// The names the moment's monster has: now if it's still face-up there, or else when it was Summoned.
+export function momentNames(room, board) {
+  const there = momentMonster(room, board), m = room.duel.summonMoment;
+  return there && !there.card.set ? namesNow(there.card) : m.as || [m.name];
+}
+
+// Every card with one of these names in a hand, Deck or graveyard (inGrave) that can be Special
+// Summoned this way.
+export const summonableCopy = (c, names, inGrave = false) => !!(c && shareName(namesNow({ ...c, exists: false, inGrave }), names) && /Monster/.test(c.type || '') && !/Fusion|Synchro|XYZ|Xyz|Link|Token/.test(c.type || '')
   && !/Cannot be Special Summoned|Must (?:first )?be (?:Special Summoned|Ritual Summoned)|Cannot be Normal Summoned\/Set\. Must/i.test(c.desc || ''));

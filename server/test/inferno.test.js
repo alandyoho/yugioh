@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyRoomRules } from '../src/rules.js';
 import { applySpecial } from '../src/special-effects.js';
 import { infernoProblem } from '../shared/inferno.js';
-import { parseActions } from '../shared/card-actions.js';
+import { namesNow, parseActions } from '../shared/card-actions.js';
 
 const blank = () => ({ card: { defenseMode: false, exists: false } });
 const board = () => ({ m1: [0, 1, 2, 3, 4, 5].map(blank), st: [0, 1, 2, 3, 4, 5, 6].map(blank), hand: [], graveyard: [], banishedZone: [], lifePoints: 8000, deckCount: 30 });
@@ -109,4 +109,41 @@ test('activated too late, it is refused', () => {
   passed.hostBoard.graveyard = [{ id: 46239604, name: 'Dupe Frog', type: 'Effect Monster' }];
   const late = activate(rules(room, passed));
   assert.throws(() => applySpecial({ room: late, mine: { mainDeck: [], extraDeck: [] }, theirs: { mainDeck: [], extraDeck: [] }, username: 'yugi', request: { name: INF.name, id: INF.id } }), /right after exactly 1 monster/);
+});
+
+// "The same name" is the name on the field (namesNow).
+const RON = { id: 1357146, name: 'Ronintoadin', type: 'Effect Monster', atk: 100, def: 2000, desc: 'Cannot be used as a Synchro Material. This card\'s name becomes "Des Frog" while it is on the field. If this card is in your Graveyard: You can banish 1 "Frog" monster from your Graveyard; Special Summon this card.' };
+const DES = { id: 84451804, name: 'Des Frog', type: 'Effect Monster', atk: 1900, def: 0, desc: 'When this card is Tribute Summoned, you can Special Summon "Des Frog"(s) from your hand or Deck.' };
+const PROTO = { id: 26439287, name: 'Proto-Cyber Dragon', type: 'Effect Monster', atk: 1100, def: 600, desc: 'This card\'s name becomes "Cyber Dragon" while on the field.' };
+const CYBER = { id: 70095154, name: 'Cyber Dragon', type: 'Effect Monster', atk: 2100, def: 1600, desc: '' };
+test('Ronintoadin calls Des Frogs, and their Proto-Cyber Dragon calls Cyber Dragons', () => {
+  const before = duel();
+  before.guestBoard.m1[2] = up(PROTO, 'bot');
+  const after = structuredClone(before);
+  after.hostBoard.hand = [{ ...INF, user: 'yugi' }];
+  after.hostBoard.m1[1] = up(RON, 'yugi', { specialSummoned: true, summonedTurn: 20 });
+  const opened = rules(before, after);
+  assert.deepEqual(opened.duel.summonMoment.as, ['Des Frog']);
+  const room = activate(opened);
+  room.hostBoard.graveyard = [{ ...RON, user: 'yugi' }, { ...DES, user: 'yugi' }];
+  const mine = { mainDeck: [{ ...RON }, { ...DES }], extraDeck: [] }, theirs = { mainDeck: [{ ...PROTO }, { ...CYBER }], extraDeck: [] };
+  const { result } = applySpecial({ room, mine, theirs, username: 'yugi', request: { name: INF.name, id: INF.id, theirs: { index: 2, id: PROTO.id } }, random: () => 0 });
+  const names = (b) => b.m1.map((s) => s.card || s).filter((c) => c.exists).map((c) => c.name).sort();
+  assert.deepEqual(names(room.hostBoard), ['Des Frog', 'Des Frog', 'Ronintoadin']);
+  assert.deepEqual(names(room.guestBoard), ['Cyber Dragon', HORUS.name, 'Proto-Cyber Dragon'].sort());
+  assert.deepEqual(mine.mainDeck.map((c) => c.name), ['Ronintoadin']);
+  assert.match(result.text, /yugi Special Summoned 2 more Des Frog; bot chose Proto-Cyber Dragon: bot Special Summoned 1 more Cyber Dragon/);
+});
+
+test('names by place: Deck, field and graveyard', () => {
+  const at = (name, desc, more = {}) => namesNow({ name, desc, type: 'Effect Monster', ...more });
+  const up1 = { exists: true };
+  assert.deepEqual(at('Ronintoadin', RON.desc), ['Ronintoadin']);
+  assert.deepEqual(at('Ronintoadin', RON.desc, up1), ['Des Frog']);
+  assert.deepEqual(at('Harpie Lady 1', '(This card\'s name is always treated as "Harpie Lady".)'), ['Harpie Lady']);
+  assert.deepEqual(at('Summoned Skull', '(This card is always treated as an "Archfiend" card.)', up1), ['Summoned Skull']);
+  const wight = 'This card\'s name becomes "Skull Servant" while in the GY.';
+  assert.deepEqual([at('Wightmare', wight), at('Wightmare', wight, { inGrave: true })], [['Wightmare'], ['Skull Servant']]);
+  assert.deepEqual(at('Elemental HERO Prisma', '', { ...up1, nameAs: 'Blue-Eyes White Dragon' }), ['Blue-Eyes White Dragon']);
+  assert.deepEqual(at('Neo-Spacian Marine Dolphin', 'This card\'s name is also treated as "Neo-Spacian Aqua Dolphin".'), ['Neo-Spacian Marine Dolphin', 'Neo-Spacian Aqua Dolphin']);
 });

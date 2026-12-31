@@ -350,6 +350,21 @@ export function treatedAs(card) {
   }
   return out;
 }
+// What a card is called where it is now, for "the same name as": Ronintoadin on the field is "Des Frog"
+// and nothing else, and the ones in the Deck are "Ronintoadin". Mark a card in a graveyard inGrave.
+// "This card is always treated as an "Archfiend" card" isn't about its name.
+export function namesNow(card) {
+  if (!card) return [];
+  if (card.nameAs && card.exists) return [card.nameAs];
+  const desc = String(card.desc || '').replace(/This card is (?:also )?always treated as an? "[^"]+" card/gi, '')
+    .replace(/name is treated as ("[^"]+") while it is face-up on the field/i, 'name becomes $1 while on the field');
+  const others = treatedAs({ ...card, desc });
+  const also = OTHER_SPELLINGS[card.name];
+  const instead = others.filter((n) => n !== also);
+  return instead.length ? instead : [card.name, ...(also ? [also] : [])];
+}
+const lower = (names) => names.map((n) => String(n).toLowerCase());
+export const shareName = (a, b) => { const names = lower(b); return lower(a).some((n) => names.includes(n)); };
 // A list (hand, graveyard) without this one card. Copies of a card share its id, so only one copy
 // goes: the one at index when that's it, or else the first (Swap Frog discarding another Swap Frog).
 export function withoutOne(list, card, index) {
