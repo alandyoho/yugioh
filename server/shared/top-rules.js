@@ -1396,6 +1396,13 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     const { starredBy, ...rest } = x.c;
     out = setSlot(out, x.board, 'm1', x.index, { ...rest, starredWas: starredBy });
   }
+  // Don Thousand's Throne, wherever its player has it: how many times they took battle damage this turn.
+  if (battle) for (const b of ['hostBoard', 'guestBoard']) {
+    if (!((Number(out[b].lifePoints) || 0) < (Number(previous[b].lifePoints) || 0))) continue;
+    const hit = (c) => ({ ...c, hits: { turn, n: (c.hits && c.hits.turn === turn ? c.hits.n : 0) + 1 } }), throne = (c) => c && c.name === "Don Thousand's Throne";
+    (out[b].st || []).forEach((slot, i) => { if (throne(on(slot))) out = setSlot(out, b, 'st', i, hit(on(slot))); });
+    if ((out[b].hand || []).some(throne)) out = { ...out, [b]: { ...out[b], hand: out[b].hand.map((c) => (throne(c) ? hit(c) : c)) } };
+  }
   // Great Dezard: how many monsters it destroyed by battle.
   if (battle && battle.targetId != null) for (const x of upNamed(out, 'Great Dezard')) {
     if (x.row !== 'm1') continue;

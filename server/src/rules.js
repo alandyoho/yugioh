@@ -173,7 +173,7 @@ export function applyBondRule(previous, next) {
     before.forEach((slot, i) => {
       const card = cardIn(slot);
       const to = card && card.exists && card.equippedTo;
-      const leaves = to && !to.bond && !card.set && !card.negated ? EQUIP_LEAVES.exec(card.name === 'Safe Zone' ? 'When this card leaves the field, destroy the equipped monster' : String(card.desc || '')) : null;
+      const leaves = to && !to.bond && !card.set && !card.negated ? EQUIP_LEAVES.exec(['Safe Zone', 'Battle-Scarred'].includes(card.name) ? 'When this card leaves the field, destroy the equipped monster' : String(card.desc || '')) : null;
       if (!to || (!to.bond && !leaves) || to.board == null) return;
       const now = cardIn(result[boardName]?.st?.[i]);
       if (now && now.exists && sameCopy(now, card)) return; // still there

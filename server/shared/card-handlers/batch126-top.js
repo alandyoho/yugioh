@@ -7,7 +7,7 @@ export default {
   'Magical Arm Shield': some(['When your opponent declares an attack while you control a monster'], [
     spell('When your opponent declares an attack while you control a monster: Target 1 face-up monster your opponent controls, except the attacking monster; take control of it until the end of the Battle Phase, and it is attacked instead.', [
       { do: 'tradeAttack', how: 'take', control: true, pick: target('theirs'), say: 'Take control of 1 other face-up monster until the end of the Battle Phase; it is attacked instead' }],
-    { whenText: "when an opponent's monster declares an attack", boardNeeds: [{ side: 'mine', row: 'm1', min: 1 }, { side: 'theirs', row: 'm1', min: 2, filter: UP }] })]),
+    { whenText: "when an opponent's monster declares an attack", boardNeeds: [{ side: 'mine', row: 'm1', min: 1, filter: M }, { side: 'theirs', row: 'm1', min: 2, filter: UP }] })]),
   'Mirror Gate': some(["When an opponent's monster declares an attack targeting a face-up", 'Control of both monsters switches back'], [
     spell("When an opponent's monster declares an attack targeting a face-up \"Elemental HERO\" monster you control: Switch control of the two battling monsters until the End Phase, then calculate damage.", [
       { do: 'tradeAttack', how: 'swap', say: 'Switch control of the two battling monsters until the End Phase' }],

@@ -257,6 +257,9 @@ export function findTriggers(before, after, { me, board }) {
         && (!(e.onlySummonedBy || e.notSummonedBy) || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && (e.onlySummonedBy ? c.summonedBy && c.summonedBy.name === e.onlySummonedBy : !(c.summonedBy && c.summonedBy.name === e.notSummonedBy)))))
         // Vampire Vamp: it had a monster equipped by its effect.
         && (!e.hadEquips || (was.st || []).some((s) => { const c = on(s); return c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card); }))
+        // Esper Girl: with a card it banished; House Duston: face-up when it was destroyed.
+        && (!e.tuckedCard || (now.banishedZone || []).some((c) => c && isIt(card, c.tuckedBy)))
+        && (!e.wasUp || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && !on(s).set))
         && (!e.fromSet || (was.st || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set))
         // Dragunity Javelin: from a Monster Zone, face-up.
         && (!e.fromMonsters || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && !on(s).set))
@@ -597,6 +600,8 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.killed || hasIt(killed, card)) && (!e.battledThisTurn || hasIt(battledIds, card)) && (!e.selfDefense || (!!card.defensePosition && !card.set)) && !byServer(card, e)
       && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
       && (!e.selfSpecial || card.specialSummoned)
+      // Don Thousand's Throne: only after battle damage this turn.
+      && (!e.wasHit || (!!card.hits && card.hits.turn === after.duel.turn))
       // Ectoplasmer, Unification, Sargasso: only when the turn player controls such a monster.
       && (!e.turnPlayerHas || (after[after.duel.turnPlayer === me ? board : other].m1 || []).map(on).some((c) => c && c.exists && !(e.turnPlayerHas.faceUp && c.set) && matchesFilter(c, e.turnPlayerHas)))
       // Manticore of Darkness: sent to the graveyard this turn; Fear Monger: destroyed by battle since your last Standby Phase.

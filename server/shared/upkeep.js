@@ -18,7 +18,7 @@ const exists = (c) => !!(c && c.exists);
 const emptySlot = () => ({ card: { defenseMode: false, exists: false } });
 const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition: false, highlighted: false, counters: 0 });
 
-import { sameCopy, uidOf } from './copies.js';
+import { sameCopy, uidOf, isIt } from './copies.js';
 import { parseWhich, matchesFilter } from './card-actions.js';
 
 const UPKEEP = /(?:Once per turn, )?during (?:each of )?(?:your|the) (Standby|End) Phases?, (you must )?pay (\d+) (?:LP|Life Points)( \(this is not optional\))?,? or (?:destroy this (?:card|Token)|this card is destroyed)/i;
@@ -129,11 +129,23 @@ export function resolveUpkeep(board, entry, pay, by) {
   }
   if (pay === true && entry.pay && lp > entry.pay) {
     b.lifePoints = lp - entry.pay;
-    return { board: b, event: { by, kind: 'upkeepPaid', name: entry.name, pay: entry.pay } };
+    return { board: b, event: { by, kind: 'upkeepPaid', name: entry.name, pay: entry.pay, card: entry.uid ?? entry.id } };
   }
   b[entry.row][entry.index] = emptySlot();
   if (!c.isToken) b.graveyard.push(leaving(c));
   return { board: b, event: { by, kind: 'upkeepDestroyed', name: entry.name } };
+}
+
+// Battle-Scarred, tied to the monster just paid for: the other player pays the same Life Points.
+function battleScarred(room, events) {
+  let out = room;
+  for (const e of events) {
+    if (!e || e.kind !== 'upkeepPaid' || e.card == null || room.duel.phase !== 'standby') continue;
+    const [mine, theirs] = room.host === e.by ? ['hostBoard', 'guestBoard'] : ['guestBoard', 'hostBoard'];
+    const scars = ((out[mine] || {}).st || []).map(cardIn).filter((c) => exists(c) && !c.set && !c.negated && c.name === 'Battle-Scarred' && c.equippedTo && isIt(c.equippedTo, e.card));
+    if (scars.length) out = { ...out, [theirs]: { ...out[theirs], lifePoints: Math.max(0, (Number(out[theirs].lifePoints) || 0) - e.pay * scars.length) } };
+  }
+  return out;
 }
 
 // The server rule: when a Standby Phase starts, the payments that must be made are made, and the
@@ -143,7 +155,7 @@ export function applyUpkeepRule(previous, next) {
   const duel = next.duel;
   const was = previous && previous.duel;
   if (duel.phase !== 'standby' && duel.phase !== 'end') return duel.upkeep ? { ...next, duel: { ...duel, upkeep: null } } : next;
-  if (was && was.phase === duel.phase && was.turn === duel.turn) return next;
+  if (was && was.phase === duel.phase && was.turn === duel.turn) return duel.event ? battleScarred(next, [].concat(duel.event)) : next;
   const due = upkeepDue(next);
   if (!due.length) return next;
   const board = due[0].board;
@@ -158,5 +170,5 @@ export function applyUpkeepRule(previous, next) {
   const ev = duel.event;
   const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
   const waiting = due.filter((e) => !e.mandatory).map(({ mandatory: _, ...e }) => e);
-  return { ...next, [board]: b, duel: { ...duel, upkeep: waiting.length ? waiting : null, ...(events.length ? { event: [...before, ...events] } : {}) } };
+  return battleScarred({ ...next, [board]: b, duel: { ...duel, upkeep: waiting.length ? waiting : null, ...(events.length ? { event: [...before, ...events] } : {}) } }, events);
 }
