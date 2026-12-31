@@ -15,7 +15,7 @@ import { countersOf, withCounters } from './counters.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, sameAttack } from './copies.js';
 import { simpleTwice } from './simple-rules.js';
 import { vacant } from './blocked-zones.js';
-import { WOLVES, vassalHit } from './restrictions.js';
+import { WOLVES, vassalHit, effectProof } from './restrictions.js';
 import { newDraw } from './drew.js';
 import { clearWorldOn } from './clear-world.js';
 import { spellToll } from './lockdown.js';
@@ -113,8 +113,8 @@ const COVERS = {
   'Fushioh Richie': [/^This card can only be Special Summoned from your hand or your Deck by Tributing/i],
   // card-actions.js applyStep (shieldFor).
   'Darkbishop Archfiend': [/^When an Archfiend Monster Card on your side of the field is targeted/i, /^If the result is 1, 3, or 6, negate the effect/i],
-  // Its parts are read by stat-rules.js, lockdown.js, restrictions.js and batch138-top.js.
-  'Double Tool C&D': [/^Equip only to a "Power Tool Dragon"/i, /If it attacks, any effects of the attack target/i, /^An opponent's monster that battles the equipped monster is destroyed/i],
+  // Its parts are read by stat-rules.js, lockdown.js, restrictions.js and a rule below.
+  'Double Tool C&D': [/^Equip only to a "Power Tool Dragon"/i, /If it attacks, any effects of the attack target/i, /^(?:● )?During your opponent's turn: Your opponent cannot select a monster/i, /^An opponent's monster that battles the equipped monster is destroyed/i],
   // Its Special Summon is part of Time Wizard's effect (batch137-top.js).
   'Dark Sage': [/^Must first be Special Summoned \(from your hand or Deck\) by Tributing 1 "Dark Magician"/i],
   // The duel screen's Tribute Summon.
@@ -1588,6 +1588,18 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   }
   // All-Out Attacks: a monster just Special Summoned goes to Attack Position and must attack.
   if (standing('All-Out Attacks').length) for (const x of fresh) if (x.c.specialSummoned) { out = setSlot(out, x.board, 'm1', x.index, { ...on(out[x.board].m1[x.index]), defensePosition: false, mustAttackTurn: turn, mustAttackBy: 'All-Out Attacks' }); }
+  // Double Tool C&D, in the turn of its player's opponent: the monster that battled the equipped one, after the damage.
+  if (battle && battle.targetId != null) for (const x of upNamed(previous, 'Double Tool C&D')) {
+    const foeBoard = other(x.board), old = (previous.duel.log || []);
+    if (x.c.negated || !x.c.equippedTo || boardOf(out, battle.by) !== foeBoard || duel.turnPlayer !== battle.by) continue;
+    if (!isIt({ id: battle.targetId, uid: battle.targetUid }, x.c.equippedTo.uid ?? x.c.equippedTo.id)) continue;
+    // Not when the attack was stopped, called off or left to be done by hand.
+    if ((duel.log || []).slice(-6).some((l) => l && /stopped the attack|negated the attack|called off the attack|resolve the attack by hand|The attack ended/i.test(l.text || '') && !old.some((o) => o && o.at === l.at && o.text === l.text))) continue;
+    const foe = fieldOf(out, foeBoard).find((y) => y.row === 'm1' && isIt(y.c, battle.attackerUid ?? battle.attackerId));
+    if (!foe || effectProof(foe.c, { boards: [out[foeBoard], out[x.board]], opponent: true, spellTrap: true })) continue;
+    out = toGrave(out, foe, { destroyed: true });
+    say(`Double Tool C&D destroyed ${foe.c.name}.`);
+  }
   // Savage Colosseum: 300 LP for an attack; those that didn't attack are destroyed in the End Phase.
   if (battle && upNamed(out, 'Savage Colosseum').length) { const b = boardOf(out, battle.by); if (b) { out = heal(out, b, 300); say(`Savage Colosseum: ${battle.by} gains 300 LP.`); } }
   if ((duel.turn === was.turn ? duel.phase === 'end' && was.phase !== 'end' : was.phase !== 'end') && upNamed(out, 'Savage Colosseum').length) {

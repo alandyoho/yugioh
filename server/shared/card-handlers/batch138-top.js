@@ -1,5 +1,5 @@
 // Cards the reader can't work out from their text (round 86).
-import { battled, destroy, once, pick, some, spell, summon } from './kit.js';
+import { once, pick, some, spell, summon } from './kit.js';
 
 const M = { kind: 'monster' };
 const crystals = (min) => ({ boardNeeds: [{ side: 'mine', row: 'st', min, filter: { kind: 'monster', named: 'Crystal Beast', faceUp: true } }] });
@@ -13,10 +13,6 @@ export default {
     spell('With 4 or more "Crystal Beast" cards in your Spell & Trap Zone: Once per turn, during your Main Phase: You can draw 1 card.', [{ do: 'draw', n: 1 }], { ...once(1), ...MAIN, ...crystals(4) }),
     spell('With 5 "Crystal Beast" cards in your Spell & Trap Zone: Once per turn, during your Main Phase: You can target 1 "Crystal Beast" card in your Spell & Trap Zone; Special Summon that target.', [
       summon(pick('spelltraps', 'mine', { ...M, named: 'Crystal Beast', faceUp: true }, { target: true }))], { ...once(2), ...MAIN, ...crystals(5) })]),
-  // Its ATK is in stat-rules.js, what it negates in lockdown.js, the attack limit in restrictions.js.
-  'Double Tool C&D': some(["During your opponent's turn: Your opponent cannot select a monster"], [
-    spell("During your opponent's turn, at the end of the Damage Step, if the equipped monster battled an opponent's monster: Destroy that opponent's monster.", [destroy(battled(M))],
-      { trigger: 'damageStep', dsWorn: true, dsWhen: 'end', dsRole: 'target', dsFoe: {}, dsSelf: {} })]),
   // The duel screen's dice (step 'die') ask the player who has this mark.
   'Dice Re-Roll': some('One time, during the rest of this turn', [
     spell('One time, during the rest of this turn, if either player rolls a die (or dice), you can have them re-roll.', [{ do: 'lockSelf', kind: 'reRoll', say: 'Once this turn, you can have a die (or dice) rolled again' }], once(0, { hard: true }))]),
