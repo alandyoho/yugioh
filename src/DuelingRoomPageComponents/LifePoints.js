@@ -5,6 +5,7 @@ import { duelText } from "../utils/playerNames"
 import Modal from "../components/AppModal"
 import { createAudioPlayer } from "expo-audio"
 import { colors } from '../ui/duelTheme';
+import Avatar from '../components/Avatar';
 import Badge from '../components/Badge';
 import { badgeOf } from '../../server/shared/badges';
 import { DuelButton, DuelWindow, TerminalPanel, palette, terminalText } from '../ui/terminal';
@@ -14,6 +15,8 @@ import { DuelButton, DuelWindow, TerminalPanel, palette, terminalText } from '..
 
 export const LOW_LIFE_POINTS = 1000
 const COUNT_MS = 900
+// The player's picture, in the empty tile beside their panel (below yours, above your opponent's).
+const PICTURE = 44, PICTURE_GAP = 11 // leaves room for a rank's ring, on the shortest screens too
 
 // Falling ticks for damage or paying, rising ticks and a chime for gaining.
 const SOUNDS = { damage: require("../../assets/lp-damage.wav"), gain: require("../../assets/lp-gain.wav") }
@@ -79,6 +82,7 @@ export class LifePointsCounter extends Component {
                         <Text style={terminalText.telemetry} numberOfLines={1}>{`HAND ${hand}`}</Text>
                     </View>
                 </TerminalPanel>
+                <Avatar imageURL={this.props.imageURL} rank={this.props.rank} size={PICTURE} edge style={[styles.picture, this.props.pictureAbove ? styles.above : styles.below]} />
             </TouchableOpacity>
         )
     }
@@ -165,6 +169,9 @@ export class LifePointsCalculator extends Component {
 const styles = StyleSheet.create({
     counter: { alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 9 },
     hand: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+    picture: { position: "absolute", alignSelf: "center" },
+    above: { bottom: "100%", marginBottom: PICTURE_GAP },
+    below: { top: "100%", marginTop: PICTURE_GAP },
     low: { color: palette.amber },
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
     box: { width: "88%", maxWidth: 380, padding: 14 },
