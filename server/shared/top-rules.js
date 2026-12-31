@@ -1381,6 +1381,29 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
     out = home === x.board ? setSlot(out, x.board, 'm1', x.index, rest) : setSlot(setSlot(out, x.board, 'm1', x.index, empty()), home, 'm1', free, rest);
     if (home !== x.board) say(`${x.c.name} went back to ${userOf(out, home)}.`);
   }
+  // Prevention Star: which monsters were turned to Defense Position this turn (while someone has the
+  // card at hand), and the monster it holds is free once it's gone.
+  for (const b of ['hostBoard', 'guestBoard']) {
+    if (![...(out[b].hand || []), ...(out[b].st || []).map(on)].some((c) => c && c.name === 'Prevention Star')) continue;
+    for (const x of all(out)) {
+      if (x.board !== b || x.row !== 'm1' || x.c.set || !x.c.defensePosition || x.c.toDefenseTurn === turn) continue;
+      const old = all(previous).find((y) => y.board === b && y.row === 'm1' && sameCopy(y.c, x.c));
+      if (old && !old.c.set && !old.c.defensePosition) out = setSlot(out, b, 'm1', x.index, { ...x.c, toDefenseTurn: turn });
+    }
+  }
+  for (const x of all(out)) {
+    if (x.row !== 'm1' || x.c.starredBy == null || all(out).some((y) => y.row === 'st' && !y.c.set && isIt(y.c, x.c.starredBy))) continue;
+    const { starredBy, ...rest } = x.c;
+    out = setSlot(out, x.board, 'm1', x.index, { ...rest, starredWas: starredBy });
+  }
+  // Great Dezard: how many monsters it destroyed by battle.
+  if (battle && battle.targetId != null) for (const x of upNamed(out, 'Great Dezard')) {
+    if (x.row !== 'm1') continue;
+    const foe = isIt(x.c, battle.attackerUid || battle.attackerId) ? battle.targetUid || battle.targetId : isIt(x.c, battle.targetUid || battle.targetId) ? battle.attackerUid || battle.attackerId : null;
+    if (foe == null || !all(previous).some((y) => y.row === 'm1' && isIt(y.c, foe)) || all(out).some((y) => y.row === 'm1' && isIt(y.c, foe))) continue;
+    if (!['hostBoard', 'guestBoard'].some((b) => ['graveyard', 'banishedZone'].some((p) => (out[b][p] || []).some((c) => isIt(c, foe))))) continue;
+    out = setSlot(out, x.board, 'm1', x.index, { ...x.c, dezardKills: (Number(x.c.dezardKills) || 0) + 1 });
+  }
   // Mask of Dispel: 500 damage in its controller's Standby Phase, and gone with the card it chose.
   for (const m of upNamed(out, 'Mask of Dispel')) {
     const chosen = all(out).find((x) => isIt(m.c, x.c.dispelledBy) && !x.c.set);

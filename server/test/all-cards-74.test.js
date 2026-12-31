@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseActions, applyStep, candidates as listed, withCount } from '../shared/card-actions.js';
+import { parseActions, applyStep, candidates as listed, withCount, targetShieldOf, ownNeedsProblem } from '../shared/card-actions.js';
 import { lendForAttack } from '../shared/attack-responses.js';
 import { findTriggers } from '../shared/triggers.js';
 import { applyRoomRules } from '../src/rules.js';
@@ -87,4 +87,36 @@ test('Orea: a Plant from the hand or field, then as many cards back as Plants ex
   const names = candidates({ mine, theirs, step: look.steps[0], self }).map((o) => o.card.name); assert.ok(names.includes('Seed') && names.includes('Weed') && !names.includes('Rock'));
   const back = dig.steps[2]; assert.deepEqual([back.pick.upTo, back.ifDone], [true, true]);
   assert.deepEqual(candidates({ mine, theirs, step: back, self }).map((o) => o.card.name).sort(), ['Foe', 'Rock', 'Weed']);
+});
+
+test('Great Dezard: counts its kills; the first shields it from Spells and Traps, the second lets it bring Fushioh Richie', () => {
+  const dez = real('Great Dezard'), foe = K('Foe', { atk: 100 }), eff = parseActions({ name: dez.name, type: 'x', desc: 'x' }).effects[0];
+  const fight = (d) => {
+    const before = room(board({ m: [d] }), board({ m: [foe] }), { phase: 'battle', pendingAttack: { by: 'yugi', attackerIndex: 1, attackerId: d.id, attackerUid: d.uid, targetIndex: 1, targetId: foe.id, targetUid: foe.uid, status: 'declared' } });
+    const after = structuredClone(before); after.duel.pendingAttack = null; after.guestBoard = board({ graveyard: [{ ...foe, exists: false }] });
+    return M(applyRoomRules(before, after, { by: 'yugi', writer: 'yugi' }).hostBoard)[0];
+  };
+  assert.equal(targetShieldOf(dez), null);
+  const one = fight(dez); assert.equal(one.dezardKills, 1); assert.deepEqual([targetShieldOf(one).spell, targetShieldOf(one).trap, targetShieldOf(one).destroy], [true, true, true]);
+  const need = (c) => ownNeedsProblem(eff, board({ m: [c] }), c, { turn: 3 }, board());
+  assert.match(need(one), /2 monsters/); assert.equal(need(fight(one)), null);
+});
+
+test('Prevention Star: only on a monster turned to Defense this turn; the held monster is stuck, then banished', () => {
+  const star = real('Prevention Star'), wall = card('Wall'), still = card('Still', { defensePosition: true }), foe = K('Foe');
+  const before = room(board({ m: [wall, still], hand: [star] }), board({ m: [foe] })), after = structuredClone(before); after.hostBoard.m1[1].defensePosition = true;
+  const now = applyRoomRules(before, after, { by: 'yugi', writer: 'yugi' }), [on, fall] = parseActions({ name: star.name, type: 'x', desc: 'x' }).effects;
+  const self = { side: 'mine', zone: 'spelltraps', index: 1, card: star, id: star.id, uid: star.uid };
+  assert.deepEqual(candidates({ mine: now.hostBoard, theirs: now.guestBoard, step: on.steps[0], self }).map((o) => o.card.name), ['Wall']);
+  const picks = candidates({ mine: now.hostBoard, theirs: now.guestBoard, step: on.steps[1], self });
+  const r = applyStep({ mine: now.hostBoard, theirs: now.guestBoard, step: on.steps[1], picks, self, ...ctx }), held = M(r.theirs)[0];
+  assert.equal(held.starredBy, star.uid);
+  const host = M(r.mine)[0], worn = { ...star, equippedTo: { board: 'hostBoard', index: 1, id: host.id, uid: host.uid } };
+  const up = room(board({ m: [host], s: [worn] }), r.theirs, { turnPlayer: 'kaiba' });
+  assert.equal(M(applyRoomRules(up, structuredClone(up), { by: 'kaiba', writer: 'kaiba' }).guestBoard)[0].starredBy, star.uid);
+  const lost = structuredClone(up); lost.hostBoard.m1[1] = gone; lost.hostBoard.graveyard = [{ ...host, exists: false, destroyedTurn: 3 }];
+  const end = applyRoomRules(up, lost, { by: 'kaiba', writer: 'kaiba' }), free = M(end.guestBoard)[0];
+  assert.deepEqual([free.starredBy, free.starredWas, end.hostBoard.graveyard.map((c) => c.name).sort()], [undefined, star.uid, ['Prevention Star', 'Wall']]);
+  const [t] = findTriggers(up, end, { me: 'yugi', board: 'hostBoard' }).filter((x) => x.card.name === star.name); assert.ok(t);
+  assert.deepEqual(candidates({ mine: end.hostBoard, theirs: end.guestBoard, step: fall.steps[0], self: t.self }).map((o) => o.card.name), ['Foe']);
 });
