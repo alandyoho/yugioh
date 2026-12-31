@@ -881,7 +881,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
       limiter.invitePushPerPair.hit(pair);
       const tokens = db.pushTokensFor(to);
-      const results = await push.send(tokens, { ...duelInviteNotification(playerName(from)), data: duelInviteNotification(from).data });
+      const results = await push.send(tokens, { ...duelInviteNotification(playerName(from), Boolean(room.match)), data: duelInviteNotification(from).data });
       for (const r of results) {
         if (r.gone) db.deletePushToken(r.token);
         else if (!r.ok) log.error(`A duel-invite push failed (${r.status} ${r.reason})`);

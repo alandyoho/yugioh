@@ -60,6 +60,10 @@ test('duel invites are pushed to the invited friend\'s phones, only for a real i
     assert.deepEqual(pushes.map((p) => p.token).sort(), [PHONE_A, PHONE_B]);
     assert.deepEqual(pushes[0].message, duelInviteNotification('host'));
     assert.match(pushes[0].message.body, /host invited you to a duel/);
+    const match = duelInviteNotification('host', true);
+    assert.equal(match.title, 'Match invite');
+    assert.match(match.body, /host invited you to a Match \(best of 3\)/);
+    assert.deepEqual(match.data, pushes[0].message.data);
 
     // A phone Apple says is gone is forgotten.
     answer = (token) => (token === PHONE_B ? { ok: false, status: 410, reason: 'Unregistered', gone: true } : { ok: true });

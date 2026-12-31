@@ -221,6 +221,7 @@ test('Blade Knight alone negates a Flip monster it destroys', () => {
 test("Abyss Dweller locks the opponent's graveyard for the turn", () => {
   const [lock] = effectsOf('Abyss Dweller', { type: 'XYZ Monster', frameType: 'xyz', desc: 'Once per turn (Quick Effect): You can detach 1 material from this card; your opponent cannot activate any card effects in their GY this turn.' });
   assert.equal(lock.steps[1].kind, 'noGraveyardActivations');
+  assert.equal(sayStep(lock, lock.steps[1]), "Your opponent can't activate card effects in their graveyard this turn");
   const gy = mon('Ghost', 0, 0, { user: 'kaiba', exists: false });
   const r = room(board(), board({ graveyard: [gy] }), { locks: [{ by: 'kaiba', turn: 3, kind: 'noGraveyardActivations', source: 'Abyss Dweller' }] });
   assert.match(lockProblems(r, 'kaiba', { kind: 'activate', card: gy, zone: 'graveyard' }).join(' '), /graveyard/);

@@ -41,3 +41,15 @@ export function driftCards({ width, height, count = CARD_COUNT }) {
     }
     return cards; // far to near, which is also the drawing order
 }
+
+// Which copy of the card's picture to draw: 0 = full size, 1 = half, 2 = a quarter... with the part
+// after the point saying how far to blend into the next one. Drawing a big picture into a thin sliver
+// skips most of it, and thin lines break into dots; a smaller copy has the skipped parts averaged in.
+// Drawn at up to half its size nothing is skipped, so the copies start after that.
+// pixels: the picture's width; across: the card's width on the screen, in pixels; turns in radians.
+export function pictureLevel({ pixels, across, turnX, turnY, last }) {
+    'worklet';
+    const facing = Math.abs(Math.cos(turnX) * Math.cos(turnY)); // 1 = flat to the screen, 0 = edge-on
+    const shrunk = pixels / Math.max(1, across * facing);
+    return Math.min(last, Math.max(0, Math.log2(shrunk) - 1));
+}
