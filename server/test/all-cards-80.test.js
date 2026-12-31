@@ -48,6 +48,11 @@ test('Clear World: DARK stops attacks with 2 monsters, WIND charges for Spells, 
   const pot = real('Pot of Greed'), before = room(board({ m: [card('Wind', { attribute: 'WIND' })], hand: [pot] }), theirs);
   const after = go(before, (r) => { r.hostBoard.hand = []; r.hostBoard.st[1] = pot; });
   assert.equal(after.hostBoard.lifePoints, 7500);
+  // From being Set: announced, then turned face-up: paid for once.
+  const set = room(board({ m: [card('Wind', { attribute: 'WIND' })], s: [{ ...pot, set: true, setTurn: 1 }] }), theirs);
+  const announced = go(set, (r) => { r.duel.pendingActivation = { by: 'yugi', board: 'hostBoard', kind: 'spell', zone: 'spelltraps', index: 1, id: pot.id, uid: pot.uid, name: pot.name, at: 5 }; });
+  const shown = go(announced, (r) => { r.hostBoard.st[1].set = false; });
+  assert.deepEqual([announced.hostBoard.lifePoints, shown.hostBoard.lifePoints], [7500, 7500]);
   const poor = structuredClone(before); poor.hostBoard.lifePoints = 400;
   assert.match(lockedOut(poor, pot), /Clear World/);
   assert.equal(lockedOut(before, pot), null);
