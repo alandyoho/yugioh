@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Animated, Image, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { palette, terminalText } from '../ui/terminal';
 import { windowSize } from '../utils/screenSize';
 
@@ -13,9 +13,9 @@ const LETTER = 18; // ms
 
 /**
  * Who's talking, and what they say, typed out. The first tap finishes the line; the next one calls
- * onNext, when there is one.
+ * onNext, when there is one. ref.press() does the same as a tap, for TapAnywhere.
  */
-export default function Speech({ line, onNext, reduce, compact }) {
+export default function Speech({ line, onNext, reduce, compact, ref }) {
   const [count, setCount] = useState(0);
   const pop = useRef(new Animated.Value(1)).current;
   const { who, mood, say } = line;
@@ -33,6 +33,9 @@ export default function Speech({ line, onNext, reduce, compact }) {
     return () => clearInterval(timer);
   }, [line, reduce, pop, say]);
 
+  const press = () => { if (typing) setCount(say.length); else if (onNext) onNext(); };
+  useImperativeHandle(ref, () => ({ press }));
+
   const size = compact ? 96 : 116;
   const vex = who === 'vex';
   // A short phone has less room between the two sides of the board.
@@ -41,7 +44,7 @@ export default function Speech({ line, onNext, reduce, compact }) {
     <TouchableOpacity
       activeOpacity={0.9}
       disabled={!typing && !onNext}
-      onPress={() => (typing ? setCount(say.length) : onNext())}
+      onPress={press}
       style={[styles.row, vex && styles.right]}
       accessibilityRole={onNext ? 'button' : 'text'}
       accessibilityLabel={`${NAMES[who]}: ${say}`}
@@ -62,7 +65,16 @@ export default function Speech({ line, onNext, reduce, compact }) {
   );
 }
 
+/**
+ * Covers the screen, under the header (which has a higher zIndex), while a line waits for a tap, so a tap anywhere moves it on.
+ * Screen readers skip it: they have the line itself.
+ */
+export function TapAnywhere({ speech }) {
+  return <Pressable onPress={() => speech.current?.press()} style={styles.anywhere} accessible={false} importantForAccessibility="no" />;
+}
+
 const styles = StyleSheet.create({
+  anywhere: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -40, zIndex: 20 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
   right: { flexDirection: 'row-reverse' },
   portrait: { borderWidth: 2, borderRadius: 8 },

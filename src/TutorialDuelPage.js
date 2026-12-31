@@ -13,7 +13,7 @@ import { atkOf, CARDS, HAND_LIMIT, isSpell, nextPhase, reasonFor, refuse, target
 import { afterLesson, finishText } from './tutorial/lessons';
 import { DeckPile, holds, LessonCard, lessonTile, measure, PHASE_NAME, PhaseBar, pictureOf, Zone } from './tutorial/Pieces';
 import { readDone, saveDone } from './tutorial/progress';
-import Speech, { PORTRAITS } from './tutorial/Speech';
+import Speech, { TapAnywhere, PORTRAITS } from './tutorial/Speech';
 import { cacheImage } from './utils/cardImages';
 import { CARD_ASPECT } from './utils/cardSize';
 import { shown as nameOf } from './utils/playerNames';
@@ -241,6 +241,7 @@ function TutorialDuelPage({ navigation, user }) {
   const ends = duel.phase === 'end' || (following === 'end' && duel.hand.length <= HAND_LIMIT);
   const press = () => (ends && !refuse(duel, duel.phase === 'end' ? { type: 'end' } : { type: 'next' }) ? endTurn() : tryMove({ type: duel.phase === 'end' ? 'end' : 'next' }));
 
+  const speech = useRef(null);
   const onNext = intro === null ? null : () => {
     if (intro + 1 < START.length) { setLine(START[intro + 1]); setIntro(intro + 1); return; }
     setIntro(null);
@@ -367,6 +368,7 @@ function TutorialDuelPage({ navigation, user }) {
           </TouchableOpacity>
         </View>
 
+        {onNext ? <TapAnywhere speech={speech} /> : null}
         <LifePoints name="Vex" points={duel.vex} foe extra={`Hand ${duel.foeHand.length}, Deck ${duel.foeDeck.length}`} />
         <View ref={side} collapsable={false} style={[styles.side, styles.sideSmall, sideOpen && styles.sideOpen, { zIndex: fighting && fighting.startsWith('foe') ? 5 : 1 }]}
           onStartShouldSetResponder={() => free && !!picked && picked.mine !== undefined} onResponderRelease={() => attackWith(picked.mine)}>
@@ -392,7 +394,7 @@ function TutorialDuelPage({ navigation, user }) {
           </View>
         </View>
 
-        <View style={styles.talk}><Speech line={line} onNext={onNext} reduce={reduce} compact /></View>
+        <View style={styles.talk}><Speech ref={speech} line={line} onNext={onNext} reduce={reduce} compact /></View>
 
         <View style={[styles.row, { zIndex: lifted === 'mine' || (fighting && fighting.startsWith('mine')) ? 5 : 1 }]}>
           {duel.mine.map((m, z) => (

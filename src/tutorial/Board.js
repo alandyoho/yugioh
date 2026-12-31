@@ -28,17 +28,18 @@ export function Reading({ k, onClose }) {
   const card = CARDS[k];
   const width = Math.min(230, windowSize().height * 0.27);
   return (
-    <TouchableOpacity activeOpacity={1} style={styles.cover} onPress={onClose} accessibilityViewIsModal accessibilityLabel={card.sort ? `${card.name}. ${card.kind}. ${card.desc}` : `${card.name}. Level ${card.level}. ${card.atk} attack. ${card.def} defense. ${card.desc}`} accessibilityHint="Closes the card">
+    <TouchableOpacity activeOpacity={1} style={styles.cover} onPress={onClose} accessibilityViewIsModal accessibilityLabel={card.sort ? `${card.name}. ${card.kind}. ${card.desc}` : `${card.name}. ${card.rank ? 'Rank' : 'Level'} ${card.rank || card.level}. ${card.atk} attack. ${card.def} defense. ${card.desc}`} accessibilityHint="Closes the card">
       <DuelWindow style={styles.window}>
         <FadeScaleImage source={pictureOf(k, '')} resizeMode="contain" style={{ width, height: width / CARD_ASPECT }} />
         <Text style={styles.cardName}>{card.name}</Text>
-        <Text style={styles.faint}>{card.sort ? card.kind : `Level ${card.level} · ${card.kind}`}</Text>
+        <Text style={styles.faint}>{card.sort ? card.kind : `${card.rank ? 'Rank' : 'Level'} ${card.rank || card.level} · ${card.kind}${card.tuner ? ' · Tuner' : card.from ? ` · ${{ xyz: 'Xyz', synchro: 'Synchro', fusion: 'Fusion' }[card.from]} Monster` : ''}`}</Text>
         {card.sort ? <Text style={styles.finishText}>{card.desc}</Text> : (
           <View style={styles.stats}>
             <View style={styles.stat}><Text style={styles.statValue}>{card.atk}</Text><Text style={styles.faint}>ATK, for attacking</Text></View>
             <View style={styles.stat}><Text style={styles.statValue}>{card.def}</Text><Text style={styles.faint}>DEF, for defending</Text></View>
           </View>
         )}
+        {card.from ? <Text style={styles.finishText}>{card.desc}</Text> : null}
         <Text style={[styles.faint, { marginTop: 10 }]}>Tap to close</Text>
       </DuelWindow>
     </TouchableOpacity>
@@ -91,7 +92,7 @@ export function useFight({ reduce, live, zones, foes }) {
 
 export const boardStyles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.gridDeep },
-  header: { flexDirection: 'row', alignItems: 'center', height: 50 },
+  header: { zIndex: 21, flexDirection: 'row', alignItems: 'center', height: 50 },
   close: { width: 50, height: 50, alignItems: 'center', justifyContent: 'center' },
   life: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 38, marginHorizontal: 12, paddingHorizontal: 12, backgroundColor: palette.base, borderWidth: 1, borderColor: palette.tileSide, borderRadius: 4 },
   lifeName: { fontFamily: terminalText.phase.fontFamily, fontSize: 16, fontWeight: '800', color: palette.text },

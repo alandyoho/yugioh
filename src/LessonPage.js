@@ -7,14 +7,16 @@ import AppButton from './ui/AppButton';
 import { showMenu } from './components/duelAlert';
 import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette } from './ui/terminal';
-import { answersTo, atkOf, CARDS, during, isSpell, judge, refuse, targetsFor, tributesFor, tributeZones, vexEvent, nextPhase, vexPlay } from './tutorial/engine';
+import { answerCard, answersTo, atkOf, CARDS, during, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, vexEvent, nextPhase, vexPlay, zoneOf } from './tutorial/engine';
 import { addLink, askedNow, openChain, repliesOf, resolveChain, speedOf, vexReply } from './tutorial/chain';
 import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
+import { fusionsFor, isExtra, materialsWrong } from './tutorial/extra';
+import MaterialPicker from './tutorial/MaterialPicker';
 import { afterLesson, finishText, lessonOf } from './tutorial/lessons';
 import { badgeOf, boardStyles, HitNumber, LifePoints, Reading, UsedCard, useFight } from './tutorial/Board';
 import { Arrow, Finger, holds, LessonCard, lessonTile, measure, pictureOf, TapFinger, Zone, DeckPile, PHASE_NAME, PhaseBar } from './tutorial/Pieces';
 import { readDone, saveDone } from './tutorial/progress';
-import Speech, { PORTRAITS } from './tutorial/Speech';
+import Speech, { TapAnywhere, PORTRAITS } from './tutorial/Speech';
 import { cacheImage } from './utils/cardImages';
 import { CARD_ASPECT } from './utils/cardSize';
 import { shown as nameOf } from './utils/playerNames';
@@ -87,7 +89,7 @@ function LessonPage({ navigation, user }) {
   const [line, setLine] = useState(lesson.steps[0]);
   const [answered, setAnswered] = useState(false);
   const [picked, setPicked] = useState(null); // { hand: k } or { mine: zone }
-  const [lifted, setLifted] = useState(null); // 'hand' or 'mine', while a card is dragged
+  const [lifted, setLifted] = useState(null); // 'hand', 'mine' or 'extra', while a card is dragged
   const [liftedHand, setLiftedHand] = useState(null); // which card, when it's from the hand
   const [reading, setReading] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -97,11 +99,13 @@ function LessonPage({ navigation, user }) {
   const [shown, setShown] = useState(null); // the Spell or Trap being used
   const [prompt, setPrompt] = useState(null); // you can answer a card: ReplyPrompt's props
   const [resolving, setResolving] = useState(null); // a Chain being carried out: ChainResolving's props
+  const [showExtra, setShowExtra] = useState(false); // the Extra Deck's cards, in place of the hand
+  const [choosing, setChoosing] = useState(null); // { card, zone, zones, note }: materials being picked
   const [finished, setFinished] = useState(null);
   const said = useMemo(() => ({ ...line, say: line.say.replace('{name}', nameOf(user.username)) }), [line, user.username]);
-  const losses = useRef(0), walls = useRef(0);
+  const losses = useRef(0), walls = useRef(0), ending = useRef(false), speech = useRef(null);
   const lastTap = useRef({ zone: null, time: 0 });
-  const endButton = useRef(null), deck = useRef(null);
+  const endButton = useRef(null), deck = useRef(null), extraPile = useRef(null);
   const live = useRef(true);
   const root = useRef(null), side = useRef(null);
   const zones = useRef([]), foes = useRef([]), backs = useRef([]), cards = useRef({});
@@ -112,14 +116,16 @@ function LessonPage({ navigation, user }) {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   // Spells and Traps are shown large the moment they're used, so their pictures are fetched first.
   useEffect(() => {
-    const used = lesson.steps.flatMap(({ board: b, card }) => (b ? [card, ...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
-    for (const k of new Set(used)) if (k && isSpell(k)) cacheImage(pictureOf(k, '').uri);
+    const used = lesson.steps.flatMap(({ board: b, card }) => (b ? [card, ...(b.extra || []), ...b.mine.map((m) => m?.k), ...b.hand, ...b.deck, ...b.back.map((m) => m?.k), ...b.foeBack.map((m) => m?.k)] : []));
+    for (const k of new Set(used)) if (k && (isSpell(k) || isExtra(k))) cacheImage(pictureOf(k, '').uri);
   }, [lesson]);
 
   const go = useCallback((to) => {
     const next = lesson.steps[to];
     setPicked(null);
     setAiming(null);
+    setShowExtra(false);
+    setChoosing(null);
     setAnswered(false);
     if (next.board) setBoard(next.board);
     setLine(next);
@@ -127,6 +133,8 @@ function LessonPage({ navigation, user }) {
   }, [lesson]);
 
   const finish = useCallback(async () => {
+    if (ending.current) return;
+    ending.current = true;
     setBusy(true);
     const firstTry = losses.current === 0;
     const before = await readDone(user.username);
@@ -143,6 +151,17 @@ function LessonPage({ navigation, user }) {
 
   // The finger and arrow, once the board has been drawn.
   const showGuide = useCallback(async () => {
+    // Open the Extra Deck, drag the monster out, then tap the rest of its materials.
+    if (step.with) {
+      const to = step.with.length ? zoneOf(board.mine, step.with[0]) : board.mine.findIndex((m) => !m);
+      const left = choosing && step.with.map((k) => zoneOf(board.mine, k)).find((z) => !choosing.zones.includes(z));
+      if (choosing && left === undefined) return;
+      const drag = showExtra && !choosing;
+      const [r, a, b] = await Promise.all([measure(root.current), measure(drag ? cards.current[`extra-${step.card}`] : choosing ? zones.current[left] : extraPile.current), measure(zones.current[to])]);
+      if (!live.current || !r || !a || !a.width || !b) return;
+      setGuide(drag ? { k: step.card, from: middle(a, r), to: middle(b, r) } : { at: middle(a, r) });
+      return;
+    }
     if (['turn', 'end', 'phase', 'draw'].includes(step.act)) {
       const spot = step.act === 'turn' ? cards.current[`mine-${step.card}`] : step.act === 'draw' ? deck.current : endButton.current;
       const [r, box] = await Promise.all([measure(root.current), measure(spot)]);
@@ -161,7 +180,7 @@ function LessonPage({ navigation, user }) {
     const to = step.act === 'attack' ? (foe < 0 ? side.current : foes.current[foe]) : isSpell(step.card) ? backs.current[board.back[2] ? board.back.findIndex((m) => !m) : 2] : zones.current[tributesFor(step.card) ? board.mine.findIndex(Boolean) : empty];
     const [r, a, b] = await Promise.all([measure(root.current), measure(from), measure(to)]);
     if (live.current && r && a && b && a.width) setGuide({ k: step.card, from: middle(a, r), to: middle(b, r) });
-  }, [step, board, aiming]);
+  }, [step, board, aiming, showExtra, choosing]);
   useEffect(() => {
     setGuide(null);
     if (!step.guide || busy || lifted || reading) return undefined;
@@ -189,7 +208,7 @@ function LessonPage({ navigation, user }) {
     let now = board, event = vexEvent(now);
     setLine({ who: 'vex', mood: 'smug', say: step.turn || (event && event.flipped ? 'My turn. Let’s see what you’re hiding.' : 'My turn.') });
     await wait(step.turn ? 2200 : 1100);
-    while (event && live.current) {
+    while (event && now.you && now.vex && live.current) {
       const answer = await vexMove(now, event);
       if (!live.current) break;
       answers.push(answer);
@@ -211,21 +230,21 @@ function LessonPage({ navigation, user }) {
     while (answers.length && live.current) {
       const what = event.type === 'summon' ? `Vex Summoned ${CARDS[event.card].name}`
         : `Vex attacks ${event.to === null ? 'you' : CARDS[board.mine[event.to].k].name} with ${CARDS[board.foe[event.from].k].name}`;
-      const names = answers.map((z) => `Activate ${CARDS[board.back[z].k].name}`);
+      const names = answers.map((z) => (z > 4 ? `Detach from ${CARDS[answerCard(board, z)].name}` : `Activate ${CARDS[answerCard(board, z)].name}`));
       const choice = await new Promise((resolve) => showMenu({ title: `${what}. Respond?`, options: [...names, 'Don’t respond'], cancelButtonIndex: names.length }, resolve));
-      if (choice < names.length) { answer = answers[choice]; break; }
-      if (!step.answer) break;
+      if (choice < names.length && !step.letIn) { answer = answers[choice]; break; }
+      if (choice >= names.length && !step.answer) break;
       setLine({ who: 'juno', mood: 'hint', say: step.wrong });
       await wait(2200);
     }
     if (!live.current) return null;
     if (answer !== null) {
-      await show(board.back[answer].k);
+      await show(answerCard(board, answer));
       if (!live.current) return null;
       const after = during(board, event, answer);
       setBoard(after);
       await wait(600);
-      if (event.type === 'summon' || !after.foe[event.from]) return answer;
+      if (event.type === 'summon' || answer > 4 || !after.foe[event.from]) return answer; // over, or negated
     }
     if (event.type === 'attack' && live.current) await fight('foe', event.from, zones.current[event.to === null ? 2 : event.to]);
     return answer;
@@ -361,7 +380,11 @@ function LessonPage({ navigation, user }) {
       refusedAt(move.type === 'activate' ? `back-${move.zone}` : move.zone ?? null);
       await wait(700);
     } else {
-      if (verdict.trapped !== undefined) await show(board.foeBack[verdict.trapped].k);
+      if (verdict.trapped !== undefined) {
+        // His Trap Hole: the monster arrives first.
+        if (move.type === 'summon') { setBoard(play({ ...board, foeBack: board.foeBack.map(() => null) }, move).board); await wait(700); }
+        if (live.current) await show(board.foeBack[verdict.trapped].k);
+      }
       else if (move.type === 'attack') {
         // What he hid is turned over before the fight.
         if (move.to !== null && board.foe[move.to].pos === 'set') {
@@ -371,13 +394,16 @@ function LessonPage({ navigation, user }) {
         }
         await fight('mine', move.from, move.to === null ? side.current : foes.current[move.to]);
       }
-      if (move.type === 'cast') await show(move.card);
+      if (move.type === 'cast' || move.type === 'special') await show(move.card);
       if (move.type === 'activate') await show(board.back[move.zone].k);
+      // Then what Polymerization made.
+      const made = verdict.board.mine.find((m) => m && isExtra(m.k) && board.extra?.includes(m.k));
+      if (live.current && made && move.type !== 'special') await show(made.k);
       if (!live.current) return;
       if (['turn', 'place', 'draw', 'next', 'discard'].includes(move.type)) haptic('light');
       setBoard(verdict.board);
       showHit(verdict);
-      if (move.type === 'attack' || (move.type !== 'end' && verdict.hurt)) await wait(verdict.ok === null ? 500 : 1000);
+      if (move.type === 'attack' || move.type === 'special' || (move.type !== 'end' && verdict.hurt)) await wait(verdict.ok === null ? 500 : 1000);
       if (move.type === 'end') await wait(1000);
     }
     if (live.current) settle(verdict, move);
@@ -394,6 +420,8 @@ function LessonPage({ navigation, user }) {
   const retry = () => {
     walls.current = 0;
     setAiming(null);
+    setChoosing(null);
+    setShowExtra(false);
     setBoard(begun.current);
     setPicked(null);
     setBusy(false);
@@ -414,9 +442,35 @@ function LessonPage({ navigation, user }) {
       if (i < 2 && live.current) tryMove({ type: 'summon', card: k, zone, how: i ? 'set' : 'atk' });
     });
   };
+  // An Extra Deck monster dropped on one of your zones. An Xyz Monster goes on top of its first material.
+  const specialAt = (k, zone) => {
+    const here = board.mine[zone];
+    if (!['special', 'solve', 'refused'].includes(step.act) || (step.card && k !== step.card)) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (CARDS[k].from === 'fusion' || (CARDS[k].from === 'xyz' && !here)) return tryMove({ type: 'special', card: k, zones: [], zone });
+    return setChoosing({ card: k, zone, zones: here ? [zone] : [] });
+  };
+  const toggleMaterial = (z) => {
+    haptic('light');
+    setChoosing({ ...choosing, note: null, zones: choosing.zones.includes(z) ? choosing.zones.filter((at_) => at_ !== z) : [...choosing.zones, z] });
+  };
+  const summonChosen = () => {
+    const { card, zone, zones: used } = choosing;
+    const wrong = materialsWrong(board, card, used);
+    // A step can ask for a Summon that doesn't work; otherwise the window says what's missing.
+    if (wrong && !(step.act === 'refused' && used.length === step.with.length)) { haptic('warning'); setChoosing({ ...choosing, note: wrong }); return; }
+    setChoosing(null);
+    setShowExtra(false);
+    tryMove({ type: 'special', card, zones: used, zone: board.mine[zone] && !used.includes(zone) ? used[0] : zone });
+  };
   // Uses a Spell. When it could go on more than one card, that's asked first.
   const useSpell = (k, move) => {
     if (step.act === 'cast' && k !== step.card) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (k === 'poly' && !refuse(board, move)) {
+      const made = fusionsFor(board);
+      return showMenu({ title: 'Fusion Summon which monster?', options: [...made.map((m) => CARDS[m].name), 'Cancel'], cancelButtonIndex: made.length }, (i) => {
+        if (i < made.length && live.current) tryMove({ ...move, target: null, fuse: made[i] });
+      });
+    }
     const targets = targetsFor(board, k);
     if (refuse(board, move) || !targets || targets.length < 2) return tryMove({ ...move, target: targets ? targets[0] : null });
     setPicked(null);
@@ -452,6 +506,7 @@ function LessonPage({ navigation, user }) {
 
   // Two quick taps turn a monster; one picks it to attack with.
   const tapMine = (z) => {
+    if (choosing) return toggleMaterial(z);
     if (aiming) return aimAt('mine', z);
     if (picked && picked.hand && !isSpell(picked.hand) && tributesFor(picked.hand)) return summonAt(picked.hand, z);
     const now = Date.now(), again = board.positions && lastTap.current.zone === z && now - lastTap.current.time < 450;
@@ -473,7 +528,14 @@ function LessonPage({ navigation, user }) {
     if (zone >= 0) summonAt(k, zone);
     else setLine({ who: 'juno', mood: 'hint', say: 'Drop it on one of your Monster Zones.' });
   };
+  const dropExtra = async (k, x, y) => {
+    const boxes = await Promise.all(zones.current.map(measure));
+    const zone = boxes.findIndex((box) => holds(box, x, y));
+    if (zone >= 0) specialAt(k, zone);
+    else setLine({ who: 'juno', mood: 'hint', say: 'Drop it on one of your Monster Zones.' });
+  };
   const dropMine = async (from, x, y) => {
+    if (choosing) return;
     if (holds(await measure(side.current), x, y, 24)) attackFrom(from);
     else setLine({ who: 'juno', mood: 'hint', say: 'Drag it up to Vex’s side to attack.' });
   };
@@ -514,6 +576,10 @@ function LessonPage({ navigation, user }) {
   const spell = !!playing && isSpell(playing);
   const tributing = !!playing && !spell && tributesFor(playing) > 0 && tributesFor(playing) <= board.mine.filter(Boolean).length;
   const handRow = !!step.act && !busy && (lifted === 'hand' || (picked && picked.hand) || (step.guide && !aiming && ['summon', 'refused', 'cast', 'place'].includes(step.act)));
+  // Where the Extra Deck card being dragged can go: an Xyz Monster only on top of a monster.
+  const extraTo = (m) => lifted === 'extra' && (CARDS[liftedHand]?.from !== 'xyz' || !!m);
+  const pile = board.extra || [];
+  const extraWidth = Math.min((handHeight - 14) * CARD_ASPECT, (windowSize().width - 48) / Math.max(1, pile.length) - 10);
   const sideOpen = !!step.act && !busy && (lifted === 'mine' || (picked && board.mine[picked.mine]?.pos === 'atk') || (step.guide && step.act === 'attack'));
   const dim = (part) => (step.lit && step.lit !== part ? { opacity: 0.35 } : null);
   const progress = finished ? 1 : at / lesson.steps.length;
@@ -537,10 +603,11 @@ function LessonPage({ navigation, user }) {
           ) : <View style={{ width: 16 }} />}
         </View>
 
+        {onNext && !finished ? <TapAnywhere speech={speech} /> : null}
         {question ? (
           <>
             <Text style={styles.lessonTitle}>{lesson.title}</Text>
-            <View style={styles.talkTop}><Speech line={said} onNext={onNext} reduce={reduce} /></View>
+            <View style={styles.talkTop}><Speech ref={speech} line={said} onNext={onNext} reduce={reduce} /></View>
             <Question key={at} step={step} onRight={answer} onWrong={() => setLine({ who: 'juno', mood: 'hint', say: step.order ? 'Not that one yet. What has to come first?' : 'Not quite. Have another look.' })} />
           </>
         ) : (
@@ -569,16 +636,16 @@ function LessonPage({ navigation, user }) {
             </View>
             {/* Under the words. */}
             {guide && guide.to ? <Arrow {...guide} /> : null}
-            <View style={styles.talk}><Speech line={said} onNext={onNext} reduce={reduce} compact={small || height < 740} /></View>
+            <View style={styles.talk}><Speech ref={speech} line={said} onNext={onNext} reduce={reduce} compact={small || height < 740} /></View>
             <View style={[styles.row, { zIndex: lifted === 'mine' || (fighting && fighting.startsWith('mine')) ? 5 : 1 }, dim('mine')]}>
               {board.mine.map((m, z) => (
                 <View key={z} style={{ zIndex: lifted === 'mine' || fighting === `mine-${z}` ? 5 : 1 }}>
-                  <Zone small={small} ref={(r) => { zones.current[z] = r; }} open={isTarget('mine', z) || (!!handRow && !spell && (tributing ? !!m : !m))} bad={bad === z} label={`Monster Zone ${z + 1}`}
+                  <Zone small={small} ref={(r) => { zones.current[z] = r; }} open={isTarget('mine', z) || extraTo(m) || (!!choosing && !!m) || (!!handRow && !spell && (tributing ? !!m : !m))} bad={bad === z} label={`Monster Zone ${z + 1}`}
                     onPress={!m && free && picked && picked.hand && !isSpell(picked.hand) ? () => summonAt(picked.hand, z) : undefined}>
                     {m ? (
                       <View style={styles.onZone}>
-                        <LessonCard ref={(r) => { cards.current[`mine-${m.k}`] = r; }} k={m.k} {...onField} faceDown={m.pos === 'set'} atk={m.pos === 'set' ? undefined : atkOf(m)} turned={m.pos !== 'atk'} badge={badgeOf(m, board.positions)}
-                          move={fighting === `mine-${z}` ? lunge : null} picked={!!picked && picked.mine === z} disabled={!free}
+                        <LessonCard ref={(r) => { cards.current[`mine-${m.k}`] = r; }} k={m.k} {...onField} faceDown={m.pos === 'set'} atk={m.pos === 'set' ? undefined : atkOf(m)} turned={m.pos !== 'atk'} badge={choosing && choosing.zones.includes(z) ? 'Chosen' : badgeOf(m, board.positions)}
+                          move={fighting === `mine-${z}` ? lunge : null} picked={choosing ? choosing.zones.includes(z) : !!picked && picked.mine === z} under={m.under?.length} disabled={!free}
                           onLift={(up) => setLifted(up ? 'mine' : null)} onDrop={(x, y) => dropMine(z, x, y)} onHold={() => setReading(m.k)}
                           onTurn={board.positions ? () => tryMove({ type: 'turn', zone: z }) : undefined} onTap={() => tapMine(z)} />
                       </View>
@@ -599,6 +666,11 @@ function LessonPage({ navigation, user }) {
                     ) : null}
                   </Zone>
                 ))}
+                {board.extra && board.extra.length ? (
+                  <View style={[styles.deck, { right: undefined, left: 8, top: tile.inset }]}>
+                    <DeckPile ref={extraPile} name="Extra Deck" count={board.extra.length} open={showExtra} width={tile.width - 4} height={tile.height - 4} disabled={!free || !!choosing} onPress={() => { haptic('light'); setPicked(null); setShowExtra(!showExtra); }} />
+                  </View>
+                ) : null}
                 {board.phase ? (
                   <View style={[styles.deck, { top: tile.inset }]}>
                     {board.deck.length ? <DeckPile ref={deck} count={board.deck.length} width={tile.width - 4} height={tile.height - 4} disabled={!free} onPress={() => tryMove({ type: 'draw' })} /> : null}
@@ -615,8 +687,16 @@ function LessonPage({ navigation, user }) {
               ) : null}
             </View>
             {board.phase ? <View style={dim('you')}><PhaseBar phase={board.phase} first={board.first && board.turn === 1} off={busy && board.phase === 'end'} /></View> : null}
-            <View style={[styles.hand, { height: handHeight + 16, gap: handGap, zIndex: lifted === 'hand' ? 6 : 1 }, dim('hand')]}>
-              {board.hand.map((k) => (
+            <View style={[styles.hand, { height: handHeight + 16, gap: handGap, zIndex: lifted === 'hand' || lifted === 'extra' ? 6 : 1 }, dim('hand')]}>
+              {showExtra ? (
+                <View style={styles.extraRow}>
+                  <Text style={styles.extraTitle}>Extra Deck</Text>
+                  {pile.map((k) => (
+                    <LessonCard key={k} ref={(r) => { cards.current[`extra-${k}`] = r; }} k={k} width={extraWidth} height={extraWidth / CARD_ASPECT} disabled={!free || !!choosing}
+                      onLift={(up) => { setLifted(up ? 'extra' : null); setLiftedHand(up ? k : null); }} onDrop={(x, y) => dropExtra(k, x, y)} onTap={() => setReading(k)} onHold={() => setReading(k)} />
+                  ))}
+                </View>
+              ) : board.hand.map((k) => (
                 <LessonCard key={k} ref={(r) => { cards.current[`hand-${k}`] = r; }} k={k} {...inHand} picked={!!picked && picked.hand === k} disabled={!free}
                   onLift={(up) => { setLifted(up ? 'hand' : null); setLiftedHand(up ? k : null); }} onDrop={(x, y) => dropHand(k, x, y)} onTap={() => tapHand(k)} onHold={() => setReading(k)} />
               ))}
@@ -626,6 +706,7 @@ function LessonPage({ navigation, user }) {
       </SafeAreaView>
       {guide && !question ? (guide.to ? <Finger {...guide} reduce={reduce} /> : <TapFinger {...guide} reduce={reduce} />) : null}
       <HitNumber hit={hit} />
+      {choosing ? <MaterialPicker card={choosing.card} chosen={choosing.zones.map((z) => board.mine[z].k)} note={choosing.note} onSummon={summonChosen} onCancel={() => setChoosing(null)} /> : null}
       {resolving ? <ChainResolving {...resolving} /> : null}
       {prompt ? <ReplyPrompt {...prompt} /> : null}
       <UsedCard k={shown} />
@@ -661,5 +742,7 @@ const styles = { ...boardStyles, ...StyleSheet.create({
   optionRight: { backgroundColor: colors.accent, borderColor: colors.accent },
   optionOut: { borderColor: colors.danger, opacity: 0.7 },
   optionText: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.text },
+  extraRow: { flexDirection: 'row', gap: 10, alignItems: 'center', paddingHorizontal: 12, paddingTop: 20, paddingBottom: 6, borderWidth: 1.5, borderColor: palette.cyan, borderRadius: 8, backgroundColor: 'rgba(4, 8, 20, 0.6)' },
+  extraTitle: { position: 'absolute', left: 0, right: 0, top: 2, textAlign: 'center', fontSize: 13, fontWeight: '800', color: palette.text },
   place: { fontSize: 19, fontWeight: '900', color: colors.onAccent },
 }) };

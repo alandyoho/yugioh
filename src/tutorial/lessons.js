@@ -5,7 +5,8 @@
 //   { act: 'summon' | 'attack', card, say, wrong, guide }   one move. guide: finger, arrow and glow
 //   { act: 'turn', card, say, wrong, guide }                double-tap: change position, or flip
 //   { act: 'end', say, wrong, guide, answer }               end the turn; Vex attacks or Summons. answer: the
-//                                                           Set card to use when he does; wrong is said until it is
+//                                                           Set card to use when he does; wrong is said until it is.
+//                                                           letIn: he has to be let through
 //   { act: 'cast', card, target, say, wrong, wrongHow, wrongTarget }  use a Spell; target: the monster it goes on
 //   { act: 'place', card, say, wrong }                      Set a Spell or Trap
 //   { act: 'refused', why, card, say, wrong }               a move the rules don't allow, tried on purpose
@@ -15,6 +16,7 @@
 //   { act: 'answer', card, respond, wrongReply }            Vex uses that card, and you can answer it (chain.js)
 //     respond: on any move, the answers it asks for, in order (null: don't respond). tryFirst: a card that's too
 //     slow, to be tried before the right one
+//   { act: 'special', card, with, say, wrong }              Summon it from the Extra Deck, using those monsters
 //   { act: 'survive', safe, turn, say, hint, lose }         get through Vex's turn. safe: without losing anything
 //   { act: 'solve', say, hint, lose }                       a board to win any way you like
 //   { ask: { options, answer, why, match, shows }, say }    a question. match: two monsters to show with it; shows: a card
@@ -520,12 +522,110 @@ const chainReaction = {
   ],
 };
 
+// Unit 6: the Extra Deck. with: the materials a step asks for. They have Spell & Trap Zones so that the
+// Extra Deck has a place next to them.
+const stacked = (more) => makeBoard({ spells: true, extra: [], ...more });
+
+const otherDeck = {
+  id: 'the-other-deck', title: 'The Other Deck', icon: 'copy', about: 'The Extra Deck and Xyz Summons',
+  steps: [
+    vex('smug', 'You brought TWO Decks? That’s got to be illegal.', { board: stacked({ vex: 100, mine: { 2: 'raider' }, foe: { 2: 'skull' }, hand: ['gemini'], extra: ['pearl'] }) }),
+    juno('calm', 'It’s your Extra Deck: up to 15 monsters, kept apart. You never draw them. You build them from monsters you already have.'),
+    juno('hint', 'Tap the Extra Deck, the pile on the left. Then try dropping Gem-Knight Pearl on an empty zone.', { act: 'refused', why: 'materials', card: 'pearl', with: [], guide: true, wrong: 'Tap the pile on the left, then drag Gem-Knight Pearl onto an empty zone.' }),
+    juno('calm', 'Not for free. Pearl is an Xyz Monster: it’s made by stacking two Level 4 monsters. You only have one.'),
+    juno('hint', 'Normal Summon Gemini Elf. It’s Level 4 too.', { act: 'summon', card: 'gemini', guide: true, wrong: 'Gemini Elf first.', wrongHow: 'Face-down monsters can’t be used. Choose Normal Summon.' }),
+    juno('hint', 'Now drag Pearl onto Vorse Raider, tap Gemini Elf as well, and Summon.', { act: 'special', card: 'pearl', with: ['raider', 'gemini'], guide: true, wrong: 'Open the Extra Deck and drag Gem-Knight Pearl onto Vorse Raider.' }),
+    juno('joy', 'That was a Special Summon. It doesn’t use up your Normal Summon, and you can do as many as you like.'),
+    juno('hint', 'It can attack right away. 2600 against 2500, and he has 100 left.', { act: 'attack', card: 'pearl', guide: true, wrong: 'Drag Gem-Knight Pearl up to his side.' }),
+    vex('shock', 'That wasn’t in your hand! I WATCHED your hand!'),
+    juno('calm', 'When do you draw the monsters in your Extra Deck?', { ask: { options: ['In your Draw Phase', 'Never. You Summon them once you have the materials'], answer: 1, why: 'Right. They’re always there, waiting for you.' } }),
+    vex('smug', 'It says Rank 4. So it’s a Level 4 monster.', { ask: { shows: 'pearl', options: ['He’s right', 'He’s wrong: Xyz Monsters have a Rank and no Level'], answer: 1, why: 'Then why does it have a NUMBER on it?' } }),
+    juno('joy', 'Two monsters of the same Level? Look at your Extra Deck.'),
+  ],
+};
+
+const twoAttacks = stacked({ you: 500, mine: { 2: { k: 'utopia', under: ['raider', 'gemini'] } }, foe: { 1: 'dragon', 3: 'skull' }, turns: 1, swarm: true });
+const underneath = {
+  id: 'whats-underneath', title: 'What’s Underneath', icon: 'layers', about: 'Using Xyz Materials',
+  steps: [
+    vex('smug', 'Blue-Eyes AND Summoned Skull. Two attacks. One of you.', { board: twoAttacks }),
+    juno('calm', 'Number 39: Utopia is an Xyz Monster, and its two materials are still underneath it. Take one off, and it stops an attack.'),
+    juno('hint', 'End your turn. When Blue-Eyes attacks, don’t respond. Just this once.', { act: 'end', letIn: true, guide: true, turn: 'Finally! Blue-Eyes, go!', wrong: 'Not this time. Choose “Don’t respond”, and see what happens.' }),
+    juno('calm', '500 damage, and 500 was all you had. The answer was right underneath.'),
+    juno('hint', 'Same turn again. Detach a material for each attack.', { board: twoAttacks, act: 'end', answer: 'utopia', guide: true, turn: 'Again! Both of you!', wrong: 'You can’t take that hit. Use Number 39: Utopia!' }),
+    vex('shock', 'You stopped them BOTH? With ONE monster?'),
+    juno('calm', 'That used up both materials. Next turn, he attacks Utopia again. What happens?', { ask: { shows: 'utopia', options: ['It fights with its 2500 ATK', 'It’s destroyed before the fight', 'The attack is negated anyway'], answer: 1, why: 'Right. It’s in the last line of the card. With no materials, being attacked destroys it.' } }),
+    juno('joy', 'An Xyz Monster runs on what’s underneath it. Count it before you spend it.'),
+  ],
+};
+
+const doTheMath = {
+  id: 'do-the-math', title: 'Do the Math', icon: 'plus-circle', about: 'Synchro Summons',
+  steps: [
+    vex('smug', 'White cards now? Did the printer run out of ink?', { board: stacked({ vex: 200, mine: { 2: 'ox' }, foe: { 2: 'skull' }, hand: ['tune'], extra: ['gaia', 'archfiend'] }) }),
+    juno('calm', 'Those are Synchro Monsters. You need one Tuner, plus other monsters, and their Levels have to add up exactly.'),
+    juno('hint', 'Tune Warrior is a Tuner, Level 3. Normal Summon it.', { act: 'summon', card: 'tune', guide: true, wrong: 'Tune Warrior first.', wrongHow: 'Face-down monsters can’t be used. Choose Normal Summon.' }),
+    juno('hint', 'Battle Ox is Level 4. Try Gaia Knight, which is Level 6. Use both monsters.', { act: 'refused', why: 'materials', card: 'gaia', with: ['ox', 'tune'], guide: true, wrong: 'Try Gaia Knight, with both Battle Ox and Tune Warrior.' }),
+    juno('calm', '3 + 4 is 7, and Gaia Knight is 6. Too much is as bad as too little.'),
+    juno('hint', 'Scrap Archfiend is Level 7. Same two monsters.', { act: 'special', card: 'archfiend', with: ['ox', 'tune'], guide: true, wrong: 'Scrap Archfiend, with Battle Ox and Tune Warrior.' }),
+    juno('hint', '2700 against 2500, and he has 200 left. Attack!', { act: 'attack', card: 'archfiend', guide: true, wrong: 'Drag Scrap Archfiend up to his side.' }),
+    vex('shock', 'You did MATH at me!'),
+    juno('calm', 'You have a Level 3 Tuner and want a Level 8 Synchro Monster. What else do you need?', { ask: { options: ['A Level 4 monster', 'A Level 5 monster', 'A Level 8 monster'], answer: 1, why: 'Right. 3 + 5 = 8.' } }),
+    vex('smug', 'Two Level 4 monsters make a Level 8 Synchro. Obviously.', { ask: { options: ['He’s right', 'He’s wrong: neither of them is a Tuner'], answer: 1, why: 'So THAT’S what the T-word means.' } }),
+    juno('joy', 'One Tuner, and the numbers match. That’s every Synchro Summon.'),
+  ],
+};
+
+const together = {
+  id: 'better-together', title: 'Better Together', icon: 'git-merge', about: 'Fusion Summons',
+  steps: [
+    vex('smug', 'Blue-Eyes. 3000. And your field is empty. Take your time.', { board: stacked({ vex: 200, foe: { 2: 'dragon' }, hand: ['skull', 'poly', 'redeyes'], extra: ['blackskull'] }) }),
+    juno('hint', 'You have two big monsters. Try to Normal Summon Summoned Skull.', { act: 'refused', why: 'tributes', card: 'skull', wrong: 'Try Summoned Skull. Drag it onto one of your Monster Zones.' }),
+    juno('calm', 'Nothing to Tribute. But Polymerization can fuse monsters straight from your hand, whatever their Level.'),
+    juno('calm', 'A Fusion Monster names what it needs. Black Skull Dragon wants Summoned Skull and Red-Eyes Black Dragon.', { lit: 'hand' }),
+    juno('hint', 'Activate Polymerization.', { act: 'cast', card: 'poly', guide: true, wrong: 'Use Polymerization. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
+    juno('hint', '3200 ATK. Attack Blue-Eyes!', { act: 'attack', card: 'blackskull', guide: true, wrong: 'Drag Black Skull Dragon up to his side.' }),
+    vex('shock', 'My DRAGON! With a dragon! A dragon with a SKULL!'),
+    juno('calm', 'What did that Summon cost you?', { ask: { options: ['1 card', '2 cards', '3 cards'], answer: 2, why: 'Right. Two monsters and Polymerization became one card, so make it count.' } }),
+    vex('smug', 'I’ll just fuse Summoned Skull with Kuriboh. Same thing.', { ask: { shows: 'blackskull', options: ['He’s right', 'He’s wrong: the card names both monsters'], answer: 1, why: 'Black Skull... Fluffball? No? Fine.' } }),
+    juno('joy', 'Three cards became one. When it’s the right one, that’s a bargain.'),
+  ],
+};
+
+const aroundTrap = stacked({ vex: 200, mine: { 2: 'tune' }, foe: { 2: 'skull' }, foeBack: { 2: { k: 'hole', seen: true } }, hand: ['ox', 'elf'], extra: ['archfiend'] });
+const around = {
+  id: 'around-the-trap', title: 'Around the Trap', icon: 'corner-up-right', about: 'Special Summons',
+  steps: [
+    vex('smug', 'That’s Trap Hole. You can read it. It won’t help.', { board: aroundTrap }),
+    juno('calm', 'It destroys a monster with 1000 ATK or more that you Normal Summon. You need a Level 4 for Scrap Archfiend.'),
+    juno('hint', 'Try the obvious one. Normal Summon Battle Ox.', { act: 'summon', card: 'ox', guide: true, wrong: 'Battle Ox this time. It’s only practice.', wrongHow: 'Choose Normal Summon, and see what happens.' }),
+    vex('smug', 'And down he goes! I LOVE that card.'),
+    juno('hint', 'Start over. Find the monster his Trap can’t catch, and win this turn.', { board: aroundTrap, act: 'solve', hint: 'Trap Hole only catches 1000 ATK or more. Which of your monsters is smaller than that?', lose: ['juno', 'hint', 'His Trap got it, and that was your only Normal Summon. Check the ATK of both monsters.'], short: ['juno', 'hint', 'He’s still standing. You need Scrap Archfiend: Levels that add up to 7.'] }),
+    vex('shock', 'You’re supposed to go IN the hole!'),
+    juno('joy', 'Mystical Elf was too small to catch, and Scrap Archfiend was Special Summoned. Trap Hole ignores those.'),
+    juno('calm', 'Which of these does Trap Hole destroy?', { ask: { shows: 'hole', options: ['Gem-Knight Pearl, Xyz Summoned', 'Black Skull Dragon, Fusion Summoned', 'Gemini Elf, Normal Summoned'], answer: 2, why: 'Right. Every Extra Deck Summon is a Special Summon.' } }),
+    juno('joy', 'Some Traps do catch Special Summons. Read them, and they’ll tell you.'),
+  ],
+};
+
+const full = stacked({ vex: 2300, mine: { 1: 'tune', 3: 'gemini' }, foe: { 1: 'dragon', 3: 'skull' }, foeBack: { 2: { k: 'hole', seen: true } }, hand: ['poly', 'skull', 'redeyes', 'ox', 'elf'], extra: ['blackskull', 'archfiend', 'gaia', 'pearl'] });
+const fullPower = {
+  id: 'full-power', title: 'Full Power', icon: 'award', about: 'Final challenge: one turn, no hints', final: true,
+  steps: [
+    vex('smug', 'Blue-Eyes, Summoned Skull AND Trap Hole. I’m basically undefeated today.', { board: full }),
+    juno('calm', 'He has 2300 Life Points. Win this turn. Tap any card to read it, even his.', { act: 'solve', board: full, lose: ['vex', 'smug', 'Mind the hole! Too late. Want to climb out and try again?'], short: ['vex', 'smug', 'All those monsters, and I’m STILL here. Waste of a good Deck.'] }),
+    vex('shock', 'A Fusion and a Synchro? In ONE turn?'),
+    vex('respect', 'Okay, {name}. Who taught you that? ...Don’t say Juno.'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
   { id: 'spells-and-traps', title: 'Spells and Traps', about: 'Break the rules', lessons: [magic, power, trap, when, quick, trapSprung] },
   { id: 'the-turn', title: 'The Turn', about: 'Play a whole turn', lessons: [stops, after, first, fuel, plan, firstDuel] },
-  { id: 'chains', title: 'Chains', about: 'Answer cards with cards', lessons: [back, lifo, negate, speeds, bait, chainReaction], next: 'The Extra Deck' },
+  { id: 'chains', title: 'Chains', about: 'Answer cards with cards', lessons: [back, lifo, negate, speeds, bait, chainReaction] },
+  { id: 'the-extra-deck', title: 'The Extra Deck', about: 'Xyz, Synchro and Fusion', lessons: [otherDeck, underneath, doTheMath, together, around, fullPower], next: 'Card Text' },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);
