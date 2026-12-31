@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // The app's files aren't next to the server's on the Pi: these tests are skipped there.
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
-const { driftCards, CARD_COUNT } = await import('../../src/utils/driftCards.js').catch(missing);
+const { driftCards, CARD_COUNT, pictureLevel } = await import('../../src/utils/driftCards.js').catch(missing);
 const test = (name, body) => run(name, { skip: !driftCards }, body);
 
 const SCREENS = [{ width: 375, height: 667 }, { width: 402, height: 874 }, { width: 1024, height: 1366 }];
@@ -33,4 +33,16 @@ test('cards fill the screen from side to side, with the nearest drawn last', () 
     }
     for (let i = 1; i < cards.length; i += 1) assert.ok(cards[i].width >= cards[i - 1].width);
   }
+});
+
+test('a turned card is drawn from a smaller copy of its picture, never past the smallest', () => {
+  const at = (turnY, turnX = 0) => pictureLevel({ pixels: 400, across: 400, turnX, turnY, last: 3 });
+  assert.equal(at(0), 0);
+  assert.ok(at(Math.PI / 3) < 1e-9); // half as wide: still the full picture
+  assert.ok(Math.abs(at(Math.acos(0.25)) - 1) < 1e-9); // a quarter as wide: the half-size copy
+  assert.ok(at(1.45) > at(1.35) && at(1.35) > at(1.2));
+  assert.equal(at(Math.PI / 2), 3); // edge-on
+  assert.equal(at(Math.PI), 0); // seen from behind, but flat
+  assert.ok(at(1.2, 0.8) > at(1.2));
+  assert.equal(pictureLevel({ pixels: 200, across: 400, turnX: 0, turnY: 0, last: 3 }), 0); // drawn larger than it is
 });

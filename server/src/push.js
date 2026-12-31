@@ -123,10 +123,10 @@ export function createApnsSender(configFile, { log = console, connect = http2.co
   };
 }
 
-export function duelInviteNotification(from) {
+export function duelInviteNotification(from, match = false) {
   return {
-    title: 'Duel invite',
-    body: `${from} invited you to a duel. Tap to join.`,
+    title: match ? 'Match invite' : 'Duel invite',
+    body: `${from} invited you to a ${match ? 'Match (best of 3)' : 'duel'}. Tap to join.`,
     data: { type: 'duelInvite', from },
   };
 }

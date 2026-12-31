@@ -3910,6 +3910,7 @@ function describeStepOnly(step) {
   }
   if (step.do === 'lockSelf') return step.kind === 'battleSafe' ? 'Your monsters cannot be destroyed by battle this turn' : 'You take no battle damage this turn';
   if (step.do === 'lockOpponent' && step.kind === 'noAttack') return `Your opponent cannot declare an attack ${step.when === 'theirNext' ? 'during their next turn' : 'this turn'}`;
+  if (step.do === 'lockOpponent' && step.kind === 'noGraveyardActivations') return "Your opponent can't activate card effects in their graveyard this turn";
   if (step.do === 'lockOpponent') return step.kind === 'lockedNoExtraSpecial' ? 'Your opponent cannot Special Summon from the Extra Deck this turn' : `Your opponent cannot Normal or Special Summon Level ${step.level} or higher monsters during their next turn`;
   if (step.do === 'comeBack') return `This card comes back to the field in ${step.position === 'defense' ? 'Defense' : 'Attack'} Position in your next Standby Phase`;
   if (step.do === 'coin') return `Toss a coin${step.times > 1 ? ` ${step.times} times` : ''} (${step.times === 1 ? 'heads' : `${step.atLeast} or more heads`} goes on)${step.result ? `: ${step.result}` : ''}`;
@@ -3972,7 +3973,6 @@ function describePlain(step) {
     return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${verb}${step.perMoved ? (step.rolled ? ' x the roll' : ' for each card the step before moved') : ''}${step.perOwn === 'synchroMaterials' ? ' for each material used to Summon it' : step.perOwn === 'materials' ? ' for each material attached to it' : step.perOwn === 'level' ? ' for each of its Levels' : ''}${step.levelOfLast ? " for each of that monster's Levels" : ''}${step.per ? ` for each ${step.per.text}` : ''}${step.perLast ? `${step.perLast.any ? ' if any of those cards is' : ' for each of those cards that is'} ${step.perLast.filter.mainDeck ? 'a Main Deck card' : describeWhich({ filter: step.perLast.filter, n: 1 })}` : ''}${step.selfGainsLost ? ', and this card gains the same amount of ATK' : ''}${untilWords(step.until)}`;
   }
   if (step.do === 'noAttackTurn') return `${describeWhich(step.pick).replace(/^./, (x) => x.toUpperCase())} ${describeFrom(step.pick)} can't attack this turn`;
-  if (step.do === 'lockOpponent' && step.kind === 'noGraveyardActivations') return "Your opponent can't activate card effects in their graveyard this turn";
   if (step.do === 'theirStep') return `Your opponent does the same: ${describeStep(step.step)}`;
   if (step.do === 'gain') return `This card gains ${step.stat.toUpperCase()} equal to the total ${step.totalOf.toUpperCase()} of ${describeWhich(step.pick)} ${describeFrom(step.pick)}`;
   if (step.do === 'level' && step.by) return `${step.by > 0 ? 'Increase' : 'Reduce'} the Level of ${step.pick && step.pick.self ? 'this card' : `${describeWhich(step.pick)} ${describeFrom(step.pick)}`} by ${Math.abs(step.by)}`;
