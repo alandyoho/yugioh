@@ -68,6 +68,7 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Gravity Collapse': [/^Activate by sending 1 face-up Synchro Monster/i, /^Your opponent cannot Summon a monster until the End Phase/i],
   "Gravekeeper's Vassal": [/^Any battle damage this card inflicts to your opponent is treated as effect damage/i],
   Doppelganger: [/^When you take damage from the effect of a monster your opponent controls/i],
   'Light of Destruction': [/^When an opponent's card effect sends (?:a )?cards?(?:\(s\))? from their Deck/i],

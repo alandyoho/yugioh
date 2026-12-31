@@ -23,6 +23,7 @@
 // turn is the absolute turn it happens in (laterTurn); an entry for a turn that has gone is dropped.
 import { copyKey, isIt, sameCopy, sameStay } from './copies.js';
 import { vacant } from './blocked-zones.js';
+import { matchesFilter } from './card-actions.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 
 const BOARDS = ['hostBoard', 'guestBoard'];
@@ -41,6 +42,15 @@ export function laterTurn(duel, me, { whose = 'mine', nth = 1, counted = false }
   const first = (whose === 'mine') === myTurn ? turn + 2 : turn + 1;
   const thisOne = counted && duel && duel.phase !== 'end' && (whose === 'mine') === myTurn;
   return (thisOne ? turn : first) + 2 * (Math.max(1, nth) - 1);
+}
+
+// Bujincident: "Until your 2nd End Phase after activation, neither player can Summon monsters nor take damage":
+// a lock of each kind (step.kinds), on each player, for every turn up to that one.
+export function locksThroughEnd(duel, step, { me, them, source }) {
+  const last = laterTurn(duel, me, { whose: 'mine', nth: step.throughEnd, counted: true });
+  const out = [];
+  for (let turn = Number(duel.turn) || 0; turn <= last; turn++) for (const by of [me, them]) for (const kind of step.kinds) out.push({ by, turn, kind, source, foe: true });
+  return out;
 }
 
 // The duel.later entry for a 'later' step, with the cards it affects.
@@ -229,6 +239,18 @@ export function applyLaterRule(previous, next) {
         m1[free] = { ...off(at.card), exists: true, specialSummoned: true, summonedTurn: turn, ...(x.doubleAtk ? { gained: { atk: Number(at.card.atk) || 0, def: 0 } } : x.reviveGain ? { gained: { atk: x.reviveGain.atk || 0, def: x.reviveGain.def || 0 } } : {}) };
         out = { ...out, [owner]: { ...out[owner], m1 } };
         lines.push(`${x.source}: ${at.card.name} was Special Summoned from the graveyard${x.doubleAtk ? ' with double its ATK' : ''}.`);
+      } else if (x.kind === 'bujinBack') {
+        // Bujincident: "Target 1 "Bujin" monster in your Graveyard; Special Summon the monster banished by this
+        // effect, and if you do, attach that target to it": the newest one there; with none, nothing is targeted.
+        const home = x.user === out.host ? 'hostBoard' : 'guestBoard', free = SLOTS.find((i) => vacant((out[home].m1 || [])[i]));
+        const grave = out[home].graveyard || [], under = grave.map((c, i) => (c && /Monster/.test(c.type || '') && matchesFilter(c, { named: 'Bujin' }) ? i : -1)).filter((i) => i >= 0).pop();
+        if (at.pile !== 'banishedZone' || free == null || under == null) continue;
+        const material = grave[under];
+        take(at);
+        const m1 = [...out[home].m1];
+        m1[free] = { ...off(at.card), exists: true, specialSummoned: true, summonedTurn: turn, xyzMaterials: [off(material)] };
+        out = { ...out, [home]: { ...out[home], m1, graveyard: out[home].graveyard.filter((_, i) => i !== under) } };
+        lines.push(`${x.source}: ${at.card.name} was Special Summoned with ${material.name} as its material.`);
       } else if (x.kind === 'toField' && at.pile === 'banishedZone') {
         // Memory of an Adversary: to the side of the player who used it.
         const to = x.toMine ? (x.user === out.host ? 'hostBoard' : 'guestBoard') : owner;

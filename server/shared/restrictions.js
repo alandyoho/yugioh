@@ -1036,8 +1036,10 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
   // Tualatin: the Attribute chosen as it was Summoned (card.barsKind), for the other player.
   const barred = how !== 'set' && card.attribute && faceUpCardsOf(boards[1] || {}).find((c) => c.name === 'Tualatin' && !c.negated && c.barsKind === card.attribute);
   if (barred) problems.push(`${barred.name} stops you Summoning ${barred.barsKind} monsters.`);
-  const noSummon = how !== 'set' && activeLocks(duel, username).find((l) => others(l) && l.kind === 'noSummon');
-  if (noSummon) problems.push(`You activated ${noSummon.source} this turn, so you can't Summon other monsters (you can still Set).`);
+  const noSummon = how !== 'set' && activeLocks(duel, username).find((l) => others(l) && l.kind === 'noSummon'
+    // Genomix Fighter: "you cannot Normal or Special Summon monsters ..., except monsters with the declared Monster Type".
+    && !(l.race && (how === 'flip' || !card.race || card.race === l.race)));
+  if (noSummon) problems.push(noSummon.race ? `You activated ${noSummon.source} this turn, so you can only Summon ${noSummon.race} monsters.` : noSummon.foe ? `${noSummon.source} stops you Summoning monsters now (you can still Set).` : `You activated ${noSummon.source} this turn, so you can't Summon other monsters (you can still Set).`);
   if (how === 'special') {
     if (r.cannotSpecialSummon) problems.push(`${card.name} can't be Special Summoned.`);
     // "Must be Fusion Summoned ...": never from the graveyard or banished (it was never "properly"

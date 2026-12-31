@@ -53,7 +53,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, copyableEffects, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, copyableEffects, fusionProblem, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -65,7 +65,7 @@ import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
-import { laterIds, laterEntry } from "../server/shared/later"
+import { laterIds, laterEntry, locksThroughEnd } from "../server/shared/later"
 import { materialBlock, handMaterials, attackProblems, attacksDirectly, phaseProblem, summonProblems, locksFromUsing, activeLocks, describeRestrictions, tributeBlock, attacksAllowed, monsterEffectsBlocked, opponentLock, selfLock, lockModifiers } from "../server/shared/restrictions"
 import RestrictionTag from "./DuelingRoomPageComponents/RestrictionTag"
 import SideMenu from "./ComplexComponents/SideMenuWithButton"
@@ -92,10 +92,10 @@ const ANY_WATER = /You can Tribute any number of WATER monsters for the Tribute 
 const MAY_USE_THREE = /You can Tribute 3 monsters to Tribute Summon/i
 const trapActivatesFromHand = (card, board) => /activate this card from your hand/i.test((card && card.desc) || "") && handTrapCondition(card, board)
 import { isXyzMonster, xyzRequirement, xyzRequirementFor, countText, materialProblem, asMaterials } from './utils/xyz';
-import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex, handTrapCondition } from './utils/tribute';
+import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef, noTributeLevel, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex, handTrapCondition } from './utils/tribute';
 import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, ritualPay, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
-import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, levelTotal, requirementText, synchroSets } from './utils/synchro';
+import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, asDeclaredType, levelTotal, requirementText, synchroSets } from './utils/synchro';
 import { colors } from './ui/duelTheme';
 // Room the phone's status bar and camera cutout take at the top. The card popups (graveyard,
 // banished zone, deck, extra deck) start below it so their drop bands aren't hidden.
@@ -973,6 +973,12 @@ class DraggableDuelingRoomPage extends Component {
                 // Cold Wave: neither player can play or Set Spells or Traps, this turn and the next.
                 if (step.do === "lockBoth") {
                     const duelNow = this.state.duel
+                    // Bujincident: "Until your 2nd End Phase after activation", for each player.
+                    if (duelNow && step.throughEnd) {
+                        await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...locksThroughEnd(duelNow, step, { me, them, source: card.name })] })
+                        done.push(describeStep(step))
+                        continue
+                    }
                     if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...step.turns.map(n => ({ by: me, both: true, turn: duelNow.turn + n, kind: step.kind, source: card.name, ...(step.extra || {}), ...(step.extra && step.extra.level === "ofLast" ? { level: levelOf((lastPicks[0] || {}).card || {}), from: duelNow.turn } : {}) }))] })
                     done.push(describeStep(step))
                     continue
@@ -1228,7 +1234,7 @@ class DraggableDuelingRoomPage extends Component {
                 // your opponent's Dragons can't use effects; Final Countdown: you win 20 turns from now.
                 if (step.do === "turnLock") {
                     const duelNow = this.state.duel
-                    const about = step.about === "self" ? { id: card.id } : step.about === "lastCards" ? { uids: lastPicks.map(p => p.card && copyKey(p.card)).filter(Boolean) } : step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : step.about === "declared" && declared ? { names: [].concat(declared) } : step.about === "lastName" && lastPicks[0] ? { names: [lastPicks[0].card.name] } : {}
+                    const about = step.about === "self" ? { id: card.id } : step.about === "lastCards" ? { uids: lastPicks.map(p => p.card && copyKey(p.card)).filter(Boolean) } : step.about === "last" && lastPicks[0] ? { id: lastPicks[0].card.id } : step.about === "declaredType" ? { race: declared } : step.about === "declared" && declared ? { names: [].concat(declared) } : step.about === "lastName" && lastPicks[0] ? { names: [lastPicks[0].card.name] } : {}
                     if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...(step.turns || [0]).map(n => ({ by: step.theirs ? them : me, turn: n === "myNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 2 : 1) : n === "theirNext" ? duelNow.turn + (duelNow.turnPlayer === me ? 1 : 2) : duelNow.turn + n, kind: step.kind, source: card.name, ...(step.level ? { level: step.level } : {}), ...(step.race ? { race: step.race } : {}), ...(step.name ? { name: step.name } : {}), ...(step.extra || {}), ...about }))] })
                     done.push(describeStep(step))
                     continue
@@ -1598,6 +1604,8 @@ class DraggableDuelingRoomPage extends Component {
                     if (!materialKeys || !materialKeys.length) throw stop(null)
                     const used = materials.filter(o => materialKeys.includes(o.key)).map(o => ({ ...o }))
                     if (withSelf.length && !used.some(o => o.key === withSelf[0].key)) throw stop(`${card.name} must be one of the materials.`)
+                    const unfit = fusionProblem(fusion.card, used.map(o => o.card))
+                    if (unfit) throw stop(unfit)
                     const taken = await this.deckOp("take", { pile: "extraDeck", id: fusion.card.id, uid: fusion.card.uid })
                     if (!taken.card) throw stop(`${fusion.card.name} isn't in your Extra Deck any more.`)
                     mine = { ...mine, hand: taken.hand, graveyard: taken.graveyard }
@@ -1952,7 +1960,7 @@ class DraggableDuelingRoomPage extends Component {
                     const need = needsProblem(copied[which], this.state[this.state.thisBoard]) || boardNeedsProblem(copied[which], mine, theirs, card)
                     if (need) throw stop(need)
                     // Trap of Darkness: what that Trap costs isn't paid, and the Trap is banished after it.
-                    steps.splice(stepIndex + 1, 0, ...(step.thenBanish ? [...copied[which].steps.filter(st => !st.cost), { do: "move", to: "banished", pick: { from: ["graveyard"], side: "mine", filter: { ids: [copyKey(from)] }, n: 1, all: true }, say: `Banish ${from.name}` }] : copied[which].steps))
+                    steps.splice(stepIndex + 1, 0, ...(step.thenBanish ? [...copied[which].steps.filter(st => !st.cost), { do: "move", to: "banished", pick: { from: ["graveyard"], side: "mine", filter: { ids: [copyKey(from)] }, n: 1, all: true }, say: `Banish ${from.name}` }] : step.noCost ? copied[which].steps.filter(st => !st.cost) : copied[which].steps))
                     done.push(`Its effect becomes ${from.name}'s`)
                     continue
                 }
@@ -5167,6 +5175,7 @@ class DraggableDuelingRoomPage extends Component {
         const lowered = !tributed.length && !taken && tributesNeeded(card) > 0 && shade < 0 && !(how && how.pay) ? noTributeAtk(card) : null
         if (lowered != null) m1[target].originalAtk = lowered
         if (lowered != null && noTributeDef(card) != null) m1[target].originalDef = noTributeDef(card)
+        if (lowered != null && noTributeLevel(card) != null) m1[target].levelNow = noTributeLevel(card)
         // Archfiend Emperor: "If Summoned this way, this card is destroyed during the End Phase."
         if (lowered != null && this.state.duel && /If Summoned this way, this card is destroyed during the End Phase/i.test(card.desc || "")) m1[target].endPhaseGo = { kind: "destroy", turn: this.state.duel.turn }
         const hand = [...board.hand]
@@ -5438,7 +5447,7 @@ class DraggableDuelingRoomPage extends Component {
         const { synchroSummon, thisBoard } = this.state
         const m1 = this.state[thisBoard].m1
         const hand = this.state[thisBoard].hand || []
-        return [...synchroSummon.chosen.filter(i => m1[i] && m1[i].exists).map(i => m1[i]), ...(synchroSummon.fromHand || []).filter(i => hand[i]).map(i => ({ ...hand[i], fromHand: true }))]
+        return asDeclaredType([...synchroSummon.chosen.filter(i => m1[i] && m1[i].exists).map(i => m1[i]), ...(synchroSummon.fromHand || []).filter(i => hand[i]).map(i => ({ ...hand[i], fromHand: true }))], this.state.duel && this.state.duel.turn)
     }
     // Mara of the Nordic Alfar, T.G. Cyber Magician...: the other materials from the hand.
     synchroHandOptions = () => {

@@ -933,6 +933,8 @@ export function applyChainRule(previous, next) {
       boards[summonBoard] = r.summoner;
       if (entry.returnsEnd && r.destroyed.length) comeBack.push({ user: base.by, turn: next.duel.turn, at: 'end', kind: 'toHand', ids: base.summon.summons.map(copyKey), source: base.response });
       events.push({ by: base.by, kind: 'summonResponse', name: base.response, destroyed: r.destroyed, banish: !!entry.banish, ...(entry.toHand ? { toHand: true } : {}) });
+      // Gravity Collapse: "Your opponent cannot Summon a monster until the End Phase of this turn."
+      if (entry.locksSummons) locks.push({ by: base.summon.by, turn: next.duel.turn, kind: 'noSummon', source: base.response, foe: true });
       if (entry.oncePerTurn && base.zone === 'monsters') used.push(responseUse(base, next.duel.turn));
     }
   }
