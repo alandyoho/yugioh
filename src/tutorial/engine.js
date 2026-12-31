@@ -7,7 +7,8 @@
 //   back, foeBack: five Spell & Trap Zones, each null or { k, fresh, on }. on: the zone of the monster
 //     it's equipped to; without it the card is face-down
 //   plays: the monsters Vex Summons on his next turns. A plain key is Summoned instead of attacking;
-//     { k, tribute, attacks } can Tribute his monster for it, and attack in the same turn
+//     { k, tribute, attacks } can Tribute his monster for it, and attack in the same turn; or: what he Summons
+//     when he has no monster left to Tribute. { cast } is a Spell he uses first, before the next one in the list
 //   phase: null, or where you are in your turn (PHASES). deck: what you draw next. drawn: whether you
 //     drew this turn. first: you go first, so there's no draw and no Battle Phase on turn 1
 //   foeStep: how far Vex is in his turn: undefined, 'attack' (Summoned, attacks next) or 'done'
@@ -479,15 +480,16 @@ function aim(board, from) {
   return target ? target.z : -1;
 }
 
-// What Vex does next on his turn: { type: 'summon', card, zone, tribute }, { type: 'attack', from, to, flipped },
+// What Vex does next on his turn: { type: 'cast', card }, { type: 'summon', card, zone, tribute }, { type: 'attack', from, to, flipped },
 // or null when he's finished. tribute: the monster he Tributes, whose zone it takes.
 export function vexEvent(board) {
   if (board.foeStep === 'done') return null;
   const plan = !board.foeStep && board.plays[0];
+  if (plan && plan.cast) return { type: 'cast', card: plan.cast };
   if (plan) {
     const old = plan.tribute ? board.foe.findIndex(Boolean) : -1;
     const zone = old >= 0 ? old : board.foe[2] ? board.foe.findIndex((m) => !m) : 2;
-    return { type: 'summon', card: plan.k || plan, zone, ...(old >= 0 && { tribute: board.foe[old].k }) };
+    return { type: 'summon', card: old < 0 && plan.or ? plan.or : plan.k || plan, zone, ...(old >= 0 && { tribute: board.foe[old].k }) };
   }
   const from = board.foe.findIndex((m) => m && m.pos === 'atk' && !m.hit);
   const to = from < 0 ? -1 : aim(board, from);
@@ -529,7 +531,13 @@ export function during(board, event, answer = null) {
 export function vexPlay(board, event, answer = null) {
   const next = during(board, event, answer);
   let result = { ...NOTHING, attack: null };
-  next.foeStep = event.type === 'summon' && board.plays[0].attacks ? 'attack' : 'done';
+  if (event.type === 'cast') {
+    // Dark Hole is the only one he uses. The rest of his turn is still to come.
+    next.plays = board.plays.slice(1);
+    return { board: next, ...result, ...cast(next, event.card) };
+  }
+  // The monster he settles for, with nothing to Tribute, doesn't attack.
+  next.foeStep = event.type === 'summon' && board.plays[0].attacks && event.card !== board.plays[0].or ? 'attack' : 'done';
   if (event.type === 'summon') {
     next.plays = board.plays.slice(1);
     result.beat = !next.foe[event.zone];

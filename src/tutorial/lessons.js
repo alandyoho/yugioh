@@ -807,6 +807,90 @@ const blow = {
   ],
 };
 
+// Unit 9: Strategy. The rules are known by now; these are about which legal move is the good one.
+const planBoard = (more) => makeBoard({ spells: true, ...more });
+const count = {
+  id: 'count-the-cards', title: 'Count the Cards', icon: 'layers', about: 'Card advantage',
+  steps: [
+    vex('smug', 'Three monsters. You have none. Shall I just wait here?', { board: planBoard({ foe: { 1: 'gemini', 2: 'skull', 3: 'ox' }, hand: ['fissure', 'soldier', 'darkhole'] }) }),
+    juno('calm', 'Don’t panic, count. Every card you spend should cost him at least one of his.'),
+    juno('hint', 'One card in your hand costs him three. Activate it.', { act: 'cast', card: 'darkhole', wrong: 'That one deals with one monster at most. Which card deals with all three?', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
+    vex('shock', 'Three! For ONE! That’s not a trade, that’s a robbery!'),
+    juno('joy', 'That’s card advantage. You have more cards left than he does, so you have more left to do.', { lit: 'hand' }),
+    juno('calm', 'You discard a card for Lightning Vortex, and it destroys three monsters. How did you do?', { ask: { shows: 'vortex', options: ['Ahead: two cards for three', 'Even: one for one', 'Behind: it cost you two cards'], answer: 0, why: 'Right. Count the discard too, and you still come out ahead.' } }),
+    juno('calm', 'He Tributes Battle Ox for Summoned Skull. You destroy Summoned Skull with Fissure. How many cards did he lose?', { ask: { shows: 'skull', options: ['One', 'Two'], answer: 1, why: 'Right. The Tribute was a card as well. Two of his for one of yours.' } }),
+    vex('smug', 'I have more Life Points than you. So I’m winning.', { ask: { options: ['He’s right', 'He’s wrong: with no cards left, Life Points only buy time'], answer: 1, why: 'I LIKE buying time. It’s all I can afford.' } }),
+    juno('joy', 'Before you play a card, ask what it costs him.'),
+  ],
+};
+
+const save = {
+  id: 'save-it', title: 'Save It', icon: 'archive', about: 'When to destroy, and when to fight',
+  steps: [
+    vex('smug', 'Look, a wolf. Scary, isn’t it? You’d better destroy it.', { board: planBoard({ vex: 2200, mine: { 2: 'ox' }, foe: { 2: 'fang' }, hand: ['fissure'], turns: 2, plays: ['raider'] }) }),
+    juno('calm', 'You have one card that destroys a monster. Ask first: can I beat this one in a fight?', { lit: 'hand' }),
+    juno('hint', 'He has 2200 Life Points. You have two turns, and he’ll Summon something in between.', { act: 'solve', hint: 'Battle Ox can beat Silver Fang by itself. Keep Fissure for the monster it can’t beat.', lose: ['juno', 'hint', 'Fissure was gone when you needed it. Fight what you can beat, and destroy what you can’t.'] }),
+    vex('shock', 'You let the wolf LIVE long enough to punch it? Who does that?'),
+    juno('joy', 'Battle Ox handled Silver Fang for free. Fissure was for Vorse Raider.'),
+    juno('calm', 'He has Celtic Guardian, 1400 ATK. You have Gemini Elf, 1900 ATK, and Soul Taker. What do you do?', { ask: { shows: 'taker', options: ['Use Soul Taker, to be safe', 'Attack, and keep Soul Taker'], answer: 1, why: 'Right. The attack costs you nothing.' } }),
+    juno('calm', 'He has Blue-Eyes White Dragon, and your best monster has 1900 ATK. What do you do?', { ask: { shows: 'dragon', options: ['Use Soul Taker now', 'Wait for something bigger'], answer: 0, why: 'Right. This is what you were saving it for.' } }),
+    vex('smug', 'Use your best cards right away. What else are they for?', { ask: { options: ['He’s right', 'He’s wrong: use them on what you can’t beat another way'], answer: 1, why: 'I always wondered where mine WENT.' } }),
+  ],
+};
+
+const water = {
+  id: 'test-the-water', title: 'Test the Water', icon: 'droplet', about: 'Attacking into a Set card',
+  steps: [
+    vex('smug', 'No monsters. Just one little face-down card. It’s probably nothing.', { board: planBoard({ vex: 1900, mine: { 1: 'raider', 3: 'celtic' }, foeBack: { 2: 'armor' } }) }),
+    juno('calm', 'It’s probably something. If it stops one attack, which of your monsters do you want it to stop?', { lit: 'foe' }),
+    juno('hint', 'He has 1900 Life Points. Win this turn.', { act: 'solve', hint: 'Send the one you can afford to lose first. Vorse Raider has to hit.', lose: ['juno', 'hint', 'His Trap took Vorse Raider, and 1400 isn’t enough. Let it take the other one.'] }),
+    vex('shock', 'Sakuretsu Armor. On a GUARDIAN. I waited all turn for that!'),
+    juno('joy', 'He had to use it or lose. Then the way was open.'),
+    juno('calm', 'He has 1400 Life Points, no monsters and one Set card. You have the same two monsters. Which attacks first?', { ask: { options: ['Celtic Guardian: 1400 is enough too', 'Vorse Raider: the stronger one', 'Neither'], answer: 0, why: 'Right. If it hits, you win. If it’s stopped, Vorse Raider wins.' } }),
+    juno('calm', 'You could win this turn, but he has a Set card. If you wait, he draws more cards. What do you do?', { ask: { options: ['Always wait', 'Attack, weakest first'], answer: 1, why: 'Right. Being careful isn’t the same as doing nothing.' } }),
+    vex('smug', 'My face-down card could be ANYTHING. You should be too scared to attack.', { ask: { options: ['He’s right', 'He’s wrong: attack in the order that loses the least'], answer: 1, why: 'You were supposed to be SCARED.' } }),
+  ],
+};
+
+const keepBack = {
+  id: 'keep-one-back', title: 'Keep One Back', icon: 'briefcase', about: 'Not playing everything',
+  steps: [
+    vex('smug', 'One monster, all alone. Go on, put everything on the field. Bury me.', { board: planBoard({ vex: 1900, mine: { 1: 'ox', 3: 'gemini' }, foe: { 2: { k: 'soldier', pos: 'def' } }, hand: ['raider'], turns: 2, plays: [{ cast: 'darkhole' }] }) }),
+    juno('calm', 'Nothing you have gets past 2000 DEF. Would one more monster change that?', { lit: 'foe' }),
+    juno('hint', 'He has 1900 Life Points, and you have two turns. Win.', { act: 'solve', hint: 'Vorse Raider can’t do anything this turn. What if you kept it?', lose: ['juno', 'hint', 'Dark Hole took everything, and your hand was empty. A monster that does nothing today is safer in your hand.'] }),
+    vex('shock', 'You had ANOTHER one? I thought that was all of them!'),
+    juno('joy', 'He spent Dark Hole, and you still had Vorse Raider. Two on the field was enough.'),
+    juno('calm', 'You have two monsters on the field and one in your hand. When should you Summon the third?', { ask: { options: ['Always, as soon as you can', 'When it wins now, or does something the others can’t', 'Never'], answer: 1, why: 'Right. If it wins you the duel, play it.' } }),
+    juno('calm', 'He has four monsters and you have one. Dark Hole is in your hand. Good moment?', { ask: { shows: 'darkhole', options: ['Yes: two cards for four', 'No: you’d lose your monster'], answer: 0, why: 'Right. This is exactly why you don’t want to be the one with four.' } }),
+    vex('smug', 'More monsters is always better. It’s just maths.', { ask: { options: ['He’s right', 'He’s wrong: one card can take them all'], answer: 1, why: 'It’s maths when I do it. It’s RUDE when you do.' } }),
+  ],
+};
+
+const pressure = {
+  id: 'keep-the-pressure', title: 'Keep the Pressure', icon: 'trending-up', about: 'Making him answer you',
+  steps: [
+    vex('smug', 'Take your time. Build a nice wall. Next turn I Tribute this for something special.', { board: planBoard({ vex: 4500, mine: { 2: 'gemini' }, foe: { 2: 'ox' }, hand: ['raider', 'soldier'], positions: true, turns: 2, plays: [{ k: 'skull', tribute: true, attacks: true, or: 'fang' }] }) }),
+    juno('calm', 'He told you his plan. He needs Battle Ox for it. What if Battle Ox isn’t there?', { lit: 'foe' }),
+    juno('hint', 'He has 4500 Life Points. Win within two turns.', { act: 'solve', hint: 'Summon a monster that can attack, and destroy Battle Ox before his turn comes.', lose: ['juno', 'hint', 'Too slow. Use both monsters to attack on both turns, and leave him nothing to Tribute.'] }),
+    vex('shock', 'I had a PLAN! It needed ONE monster!'),
+    juno('joy', 'He spent his turn on Silver Fang instead of Summoned Skull. That’s tempo: he answers you, not the other way round.'),
+    juno('calm', 'You’re ahead: two monsters against none. What do you do with your turn?', { ask: { options: ['Turn both to Defense and wait', 'Attack: every turn he gets, he can draw an answer'], answer: 1, why: 'Right. Time helps whoever is behind.' } }),
+    juno('calm', 'You’re behind: he has two strong monsters, and you have one weak one. What do you want?', { ask: { options: ['Time: Set it, and draw', 'To attack anyway'], answer: 0, why: 'Right. Slow it down until you find your answer.' } }),
+    vex('smug', 'Attacking is risky. Winners wait.', { ask: { options: ['He’s right', 'He’s wrong: when you’re ahead, waiting helps the other player'], answer: 1, why: 'I was waiting. It did NOT help.' } }),
+  ],
+};
+
+const longBoard = planBoard({ vex: 2100, mine: { 1: 'celtic', 3: 'gemini' }, foe: { 1: { k: 'soldier', pos: 'def' }, 2: 'ox', 3: { k: 'elf', pos: 'def' } }, foeBack: { 2: 'armor' }, hand: ['fissure', 'raider', 'fang'], turns: 2, plays: [{ cast: 'darkhole' }, 'doll'] });
+const longGame = {
+  id: 'the-long-game', title: 'The Long Game', icon: 'award', about: 'Final challenge: two turns, no hints', final: true,
+  steps: [
+    vex('smug', 'No tricks today. Two walls, one ox, one Set card, and a whole turn in between. Think you can plan that far?', { board: longBoard }),
+    juno('calm', 'He has 2100 Life Points, and you have two turns. Hold any card to read it.', { act: 'solve', board: longBoard, lose: ['vex', 'smug', 'You planned for this turn. I planned for the next one.'] }),
+    vex('shock', 'I took EVERYTHING off the field. And you’d already thought of it.'),
+    vex('respect', 'You don’t play cards any more, {name}. You play me. ...I’m not sure I like it. Again?'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
@@ -815,7 +899,8 @@ export const UNITS = [
   { id: 'chains', title: 'Chains', about: 'Answer cards with cards', lessons: [back, lifo, negate, speeds, bait, chainReaction] },
   { id: 'the-extra-deck', title: 'The Extra Deck', about: 'Xyz, Synchro and Fusion', lessons: [otherDeck, underneath, doTheMath, together, around, fullPower] },
   { id: 'card-text', title: 'Card Text', about: 'Read any card', lessons: [semicolon, target, leave, once, whenIf, finePrint] },
-  { id: 'battle', title: 'Battle', about: 'Win every fight', lessons: [through, notYet, damageStep, replay, whoHits, blow], next: 'Strategy' },
+  { id: 'battle', title: 'Battle', about: 'Win every fight', lessons: [through, notYet, damageStep, replay, whoHits, blow] },
+  { id: 'strategy', title: 'Strategy', about: 'Think one turn ahead', lessons: [count, save, water, keepBack, pressure, longGame], next: 'Deck Building' },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);

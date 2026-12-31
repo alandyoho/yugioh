@@ -220,6 +220,11 @@ function LessonPage({ navigation, user }) {
   };
   // He Summons, or turns over what he attacks and attacks it.
   const vexMove = async (board, event) => {
+    if (event.type === 'cast') {
+      setLine({ who: 'vex', mood: 'smug', say: `I activate ${CARDS[event.card].name}!` });
+      await show(event.card);
+      return null; // the board after it is set in vexMoves
+    }
     if (event.type === 'summon' || event.flipped) {
       setBoard(during(board, event));
       if (event.type === 'summon') { haptic('light'); setLine({ who: 'vex', mood: 'smug', say: event.tribute ? `I Tribute ${CARDS[event.tribute].name} for ${CARDS[event.card].name}!` : `I Normal Summon ${CARDS[event.card].name}!` }); }
