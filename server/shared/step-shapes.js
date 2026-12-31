@@ -255,7 +255,7 @@ function pickProblems(pick, path) {
 }
 
 // What an effect may wait for: the moments triggers.js finds. A name that isn't one would never happen.
-export const TRIGGERS = ['anyBattleDamage', 'attackDeclared', 'attackTargeted', 'attackedFaceDown', 'attacks', 'banished', 'battleDamage', 'battleKill', 'battled', 'counterTrap',
+export const TRIGGERS = ['beforeDraw', 'anyBattleDamage', 'attackDeclared', 'attackTargeted', 'attackedFaceDown', 'attacks', 'banished', 'battleDamage', 'battleKill', 'battled', 'counterTrap',
   'damageCalc', 'damageStep', 'equippedBattled', 'equippedKill', 'flip', 'graveyard', 'otherDestroyed', 'limitDiscard', 'otherSummoned', 'phase', 'summoned', 'tookDamage', 'tributed'];
 // Its trigger, and the material it needs (Number C9): an unknown filter there would match any card.
 export const triggerProblems = (effect) => [
