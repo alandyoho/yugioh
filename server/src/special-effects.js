@@ -8,7 +8,8 @@
 //   Returns { result } (Big Eye without an order returns { result: { top } } and changes nothing).
 import { sameCopy, copyKey } from '../shared/copies.js';
 import { noteDrew } from '../shared/drew.js';
-import { SPECIAL_FLIPS, SPECIAL_CARDS, canConscript, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
+import { useEntry } from '../shared/card-actions.js';
+import { SPECIAL_FLIPS, SPECIAL_CARDS, specialCardEffect, canConscript, normalSummonable, namedMaterials, virusTributes, virusHits } from '../shared/special-flips.js';
 import { FIELD_ONLY, parseCount, countOf } from '../shared/card-actions.js';
 import { shuffle, DeckError } from './duelDecks.js';
 import { INFERNO, infernoProblem, claimedMoment, faceUpMonsters, summonableCopy } from '../shared/inferno.js';
@@ -715,6 +716,23 @@ function applySpecialCard({ name, room, mine, sides, meBoard, username, them, re
     b.hand = [...(b.hand || []), fromDeck(got)];
     mine.mainDeck = shuffle([...deck, ...top], random);
     return { text: `${username} excavated ${names([got, ...top])}, added ${got.name} to their hand and shuffled the rest into their Deck` };
+  }
+  if (name === 'Exchange of the Spirit') {
+    if ((room.duel.exchanged || []).includes(username)) throw new DeckError(409, 'You can only activate 1 "Exchange of the Spirit" per Duel.');
+    for (const side of sides) if ((room[side.board].graveyard || []).length < 15) throw new DeckError(409, 'Both players need 15 or more cards in their graveyards.');
+    const lp = Number(b.lifePoints);
+    if (!(lp >= 1000)) throw new DeckError(409, 'You need 1000 Life Points.');
+    b.lifePoints = lp - 1000;
+    for (const side of sides) {
+      const sb = room[side.board], old = side.deck.mainDeck, back = (sb.graveyard || []).map(offField);
+      const extra = (c) => /Fusion|Synchro|Xyz/i.test(c.type || '');
+      side.deck.mainDeck = shuffle(back.filter((c) => !extra(c)), random);
+      side.deck.extraDeck = [...side.deck.extraDeck, ...back.filter(extra)];
+      sb.graveyard = old.map(fromDeck);
+    }
+    // graveSwap: these cards weren't sent to the graveyard, so nothing that waits for that happens.
+    room.duel = { ...room.duel, exchanged: [...(room.duel.exchanged || []), username], graveSwap: (Number(room.duel.graveSwap) || 0) + 1, used: [...(room.duel.used || []), useEntry(room.duel, username, source, specialCardEffect(source), null)] };
+    return { text: `${username} paid 1000 LP: each player swapped the cards in their graveyard with the cards in their Deck` };
   }
   if (name === 'Card Destruction') {
     const said = [];

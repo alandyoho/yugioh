@@ -18,6 +18,7 @@ import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
 import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange } from '../shared/card-actions.js';
+import { xyzLevelLock } from '../shared/turn-locks.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement, xyzLevelFits } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock, tributeRule } from '../shared/restrictions.js';
@@ -80,7 +81,7 @@ export function chooseSummon({ me, them }) {
 // { card, kind: 'synchro' | 'xyz', materials: [zone indexes] }. Only when the new monster is
 // stronger than every material it uses, and either the board is better for the bot afterwards
 // or the new monster is at least 500 ATK stronger than the strongest material.
-export function chooseExtraSummon({ me, them, extra = [] }) {
+export function chooseExtraSummon({ me, them, extra = [], duel = null, username = null }) {
   const faceUp = monsters(me).filter((i) => { const c = cardIn(me.m1[i]); return !c.set && !isXyzMonster(c) && /Monster/.test(c.type || ''); });
   const faceUpTheirs = monsters(them).map((i) => cardIn(them.m1[i])).filter((c) => !c.set);
   const options = [];
@@ -88,7 +89,9 @@ export function chooseExtraSummon({ me, them, extra = [] }) {
   for (const card of extra) {
     if (seen.has(card.name)) continue;
     seen.add(card.name);
-    for (const materials of materialSets(card, faceUp, me)) {
+    // Mystical Fairy Elfuria: only monsters with one Level can be Xyz Materials.
+    const usable = isXyzMonster(card) ? faceUp.filter((i) => !xyzLevelLock(duel, username, cardIn(me.m1[i]))) : faceUp;
+    for (const materials of materialSets(card, usable, me)) {
       const strongest = Math.max(...materials.map((i) => atk(cardIn(me.m1[i]))));
       if (atk(card) <= strongest) continue;
       if (summonProblems(card, { how: 'special', from: 'extraDeck', boards: [me, them] }).length) continue;
@@ -304,7 +307,7 @@ function pickFor(step, options) {
 // step can search for: { mainDeck, extraDeck }) up to date. Returns the boards after it,
 // the steps done (for the log) and how many cards it drew, or null when it can't be carried out.
 // answer: how the other player answered its activation ({ reflect, retarget }: activation-responses.js).
-const PHONE_STEPS = ['theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'soulExchange', 'copyCard'];
+const PHONE_STEPS = ['theyChoose', 'iChoose', 'swapLp', 'theyPickAttribute', 'copyChosen', 'orderTop', 'lookTop', 'theirTop', 'xyzNow', 'peekHand', 'myGuess', 'theirChoiceOf', 'zoneDie', 'shuffleDeck', 'blockZones', 'shiftZone', 'distribute', 'swapAttacker', 'declareAny', 'payMultiple', 'lockBoth', 'synchroNow', 'theirGuess', 'magicHats', 'turnLock', 'excavateTop', 'heroEmerges', 'reequip', 'gatherEquips', 'soulExchange', 'copyCard'];
 export async function runEffect({ card, effect, mine, theirs, self, me, opponent, io, decks = {}, turn, answer = null }) {
   const reflect = Number(answer && answer.reflect) || 0;
   const absorb = !!answer && answer.reflect === 'absorb'; // Energy-Absorbing Monolith

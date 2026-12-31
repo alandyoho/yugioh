@@ -144,6 +144,7 @@ export function damageTaken(before, after, { me, board }) {
 export function findTriggers(before, after, { me, board }) {
   [before, after] = byCopy(before, after);
   if (!before || !after || !before.duel || !after.duel || after.duel.result) return [];
+  if ((before.duel.graveSwap || 0) !== (after.duel.graveSwap || 0)) return []; // Exchange of the Spirit
   const was = before[board], now = after[board];
   if (!was || !now) return [];
   const other = board === 'hostBoard' ? 'guestBoard' : 'hostBoard';

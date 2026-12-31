@@ -31,7 +31,7 @@ import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lasti
 import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
-import { lockProblems, effectActions, damageTurned, NAME_LOCK } from "../server/shared/turn-locks"
+import { lockProblems, xyzLevelLock, effectActions, damageTurned, NAME_LOCK } from "../server/shared/turn-locks"
 import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
@@ -845,6 +845,8 @@ class DraggableDuelingRoomPage extends Component {
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn: this.state.duel && this.state.duel.turn, myTurn: !this.state.duel || !this.state.duel.turnPlayer || this.state.duel.turnPlayer === me })
                 stepsDone = stepIndex
+                // Sylvan Blessing: "on either the top or bottom of the Deck".
+                if (step.askEnd && step.do === "move" && !movedNone(step)) step = { ...step, ...((await this.askChoice(card.name, "Place it on the top or the bottom of your Deck?", ["Top", "Bottom"])) === 0 ? { top: true } : { bottom: true }) }
                 // "that many" when nothing was moved before (Brionac with no discards): nothing to do.
                 if (movedNone(step)) { lastMoved = 0; continue }
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
@@ -960,7 +962,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Cold Wave: neither player can play or Set Spells or Traps, this turn and the next.
                 if (step.do === "lockBoth") {
                     const duelNow = this.state.duel
-                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...step.turns.map(n => ({ by: me, both: true, turn: duelNow.turn + n, kind: step.kind, source: card.name, ...(step.extra || {}) }))] })
+                    if (duelNow) await this.updateDuel({ "duel.locks": [...(duelNow.locks || []).filter(l => l && l.turn >= duelNow.turn), ...step.turns.map(n => ({ by: me, both: true, turn: duelNow.turn + n, kind: step.kind, source: card.name, ...(step.extra || {}), ...(step.extra && step.extra.level === "ofLast" ? { level: levelOf((lastPicks[0] || {}).card || {}), from: duelNow.turn } : {}) }))] })
                     done.push(describeStep(step))
                     continue
                 }
@@ -1271,7 +1273,7 @@ class DraggableDuelingRoomPage extends Component {
                     const materialsFor = (c) => {
                         const need = xyzRequirement(c)
                         // A material line the app can't read: their Level must match its Rank.
-                        const fit = pool.filter(o => !materialProblem(o.card, need) && (need.level || levelOf(o.card) === Number(c.rank || c.level)))
+                        const fit = pool.filter(o => !materialProblem(o.card, need) && !xyzLevelLock(this.state.duel, me, o.card) && (need.level || levelOf(o.card) === Number(c.rank || c.level)))
                         return step.using ? (fit.length >= need.min ? fit : null) : fit.length === pool.length && pool.length >= need.min && (!need.max || pool.length <= need.max) ? fit : null
                     }
                     const options = (this.state.extraDeck || []).map((c, index) => ({ key: `mine:extraDeck:${c.id}:${index}`, card: c, side: "mine", zone: "extraDeck", index })).filter(o => isXyzMonster(o.card) && matchesFilter(o.card, step.filter || {}) && materialsFor(o.card))
@@ -4745,7 +4747,7 @@ class DraggableDuelingRoomPage extends Component {
     // Light checking: a monster that doesn't fit what the card asks for can still be used, after
     // saying why, since card effects can change Levels or allow other materials.
     confirmXyzMaterial = (card, requirement) => this.prompt(() => new Promise(resolve => {
-        const problem = materialProblem(card, requirement)
+        const problem = materialProblem(card, requirement) || xyzLevelLock(this.state.duel, this.props.user.username, card)
         if (!problem) return resolve(true)
         Alert.alert("Use as Xyz Material?", `${card.name} ${problem}. Use it anyway?`, [
             { text: "Cancel", style: "cancel", onPress: () => resolve(false) },

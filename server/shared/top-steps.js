@@ -12,12 +12,13 @@
 //   magicHats    2 Spells/Traps from your Deck and 1 monster of yours, face-down and shuffled
 import { sameCopy, copyKey, isIt, uidOf } from './copies.js';
 import { vacant } from './blocked-zones.js';
+import { isEquipCard, wrongEquipTarget } from './equip-targets.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
 const ROW = { monsters: 'm1', spelltraps: 'st' };
 const SLOTS = [1, 2, 3, 4, 5];
 const empty = () => ({ card: { defenseMode: false, exists: false } });
-export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats', 'mixSets', 'swapControl', 'swapAtk'];
+export const TOP_STEPS = ['attachThis', 'shiftZone', 'equipHere', 'hold', 'copyCard', 'gatherEquips', 'reequip', 'mark', 'soulExchange', 'clearCounters', 'stripMaterials', 'fieldSpell', 'placeSpell', 'takeCard', 'magicHats', 'mixSets', 'swapControl', 'swapAtk'];
 
 // Takes a picked card out of where it is; 'taken' ones (from the Deck) are already out.
 function takeOut(boards, p) {
@@ -122,6 +123,21 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
     if (!exists(here) || !to) return done();
     boards[equip.side].st[equip.index] = { ...here, equippedTo: { ...(boardNames ? { board: boardNames[to.side] } : { board: here.equippedTo && here.equippedTo.board }), index: to.index, id: to.card.id, ...uidOf(to.card) } };
     result.moved = 1;
+    return done();
+  }
+  // Collected Power: every Equip Card on the field to this monster; those it isn't a correct target for are destroyed.
+  if (step.do === 'gatherEquips') {
+    const p = picks[0], host = p && cardIn(boards[p.side].m1[p.index]);
+    if (!exists(host) || host.set || !sameCopy(host, p.card)) return done();
+    const alone = SLOTS.filter((i) => exists(cardIn(boards[p.side].m1[i]))).length === 1;
+    for (const side of ['mine', 'theirs']) boards[side].st.forEach((slot, i) => {
+      const e = cardIn(slot);
+      if (!isEquipCard(e)) return;
+      result.moved++;
+      if (sameCopy(e.equippedTo, host)) return;
+      if (wrongEquipTarget(e, host, { sameSide: side === p.side, alone })) { boards[side].st[i] = empty(); graveOf(e, side).push(leaving(e)); return; }
+      boards[side].st[i] = { ...e, equippedTo: { ...(boardNames ? { board: boardNames[p.side] } : { board: e.equippedTo.board }), index: p.index, id: host.id, ...uidOf(host) } };
+    });
     return done();
   }
   // Senet Switch, Alien Infiltrator: a monster of yours to the zone beside it (step.zone), its Equip Cards with it.
