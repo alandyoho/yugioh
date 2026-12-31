@@ -174,6 +174,13 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
           b.graveyard = [...(b.graveyard || []), { ...sent, ...(treasure ? { treasureTurn: (room.duel || {}).turn } : {}) }];
           room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: lured ? 'Grave Lure' : c.name, text: `${username} drew ${c.name}, which was face-up in the Deck, so it went to the graveyard` } };
         }
+        // Parasite Paracide goes to the field instead of the hand.
+        const parasites = drawn.filter((c) => lurking(c, username) && !destroyed.includes(c));
+        if (parasites.length) {
+          destroyed.push(...parasites);
+          Object.assign(b, seatParasites(b, parasites, room, username));
+          room.duel = { ...(room.duel || {}), event: { by: username, kind: 'special', name: 'Parasite Paracide', text: `${username} drew Parasite Paracide, which was face-up in the Deck: they take ${1000 * parasites.length} damage` } };
+        }
         b.hand = [...(b.hand || []), ...drawn.filter((c) => !destroyed.includes(c))];
         room.duel = noteDrew(room.duel, username, drawn.filter((c) => !destroyed.includes(c)), !['effect', 'extra'].includes(reason) && isNormalDraw(room.duel, username) ? 'normal' : 'effect');
         // The turn's normal draw made from the Deck itself: reopening the duel mustn't draw another.
@@ -242,6 +249,20 @@ export function applyDeckRequest({ room, stored, username, request, loadDeck, ra
 
 export { deckId, boardOf };
 
+// Parasite Paracide, drawn from the Deck an opponent's effect put it in: Special Summoned to this field in Defense
+// Position (to the graveyard with no free zone), and 1000 damage. Returns the board after it.
+const lurking = (c, username) => !!c && !!c.parasite && c.user !== username;
+export function seatParasites(b, cards, room, username, toGrave = null) {
+  const m1 = [...(b.m1 || [])];
+  let graveyard = b.graveyard || [];
+  for (const { parasite, ...card } of cards) {
+    const i = [1, 2, 3, 4, 5].find((k) => { const s = m1[k], c = s && s.card ? s.card : s; return !(c && c.exists); });
+    if (!i) { if (toGrave) toGrave([{ ...card, exists: false }]); else graveyard = [...graveyard, { ...card, exists: false }]; continue; }
+    m1[i] = { ...card, exists: true, set: false, defensePosition: true, specialSummoned: true, summonedTurn: (room.duel || {}).turn, summonedFrom: 'deck', controlTaken: true, parasiteOn: true };
+  }
+  return { ...b, m1, graveyard, lifePoints: Math.max(0, (Number(b.lifePoints) || 0) - 1000 * cards.length) };
+}
+
 // Cards a room rule sent back to a Deck (board.returning: [{ pile, card }], e.g. the Neos Fusions
 // shuffled into the Extra Deck in the End Phase): moved into that player's stored Deck; and draws
 // or mills ([{ draw: n }], [{ mill: n }]) from it. The queue is then cleared. getStored(username) / putStored(username, stored) read and write the stored Deck.
@@ -263,7 +284,11 @@ export function settleReturns(room, getStored, putStored) {
           const n = Math.min(Math.max(0, item.draw || item.mill), next.mainDeck.length, 10);
           const top = next.mainDeck.slice(0, n);
           next.mainDeck = next.mainDeck.slice(n);
-          if (item.draw) hand = [...hand, ...top];
+          if (item.draw) {
+            hand = [...hand, ...top.filter((c) => !lurking(c, username))];
+            const parasites = top.filter((c) => lurking(c, username));
+            if (parasites.length) Object.assign(rest, seatParasites({ ...rest, graveyard: [] }, parasites, room, username, (gone) => { graveyard = [...graveyard, ...gone]; }), { graveyard: rest.graveyard });
+          }
           else graveyard = [...graveyard, ...top];
           continue;
         }

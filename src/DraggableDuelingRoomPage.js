@@ -29,6 +29,7 @@ import { mustAttack } from "../server/shared/forced-attacks.js"
 import { chainMin, chainProblem, atLink } from "../server/shared/chain-links.js"
 import { HAND_SHOWN } from "../server/shared/top-rules.js"
 import { replayNeeded, replayWrite, chosenAgain } from "../server/shared/attack-replay"
+import { baited } from "../server/shared/bait-doll"
 import { lockedOut } from "../server/shared/lockdown"
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal, fewerTributes, setsFaceUp } from "../server/shared/lasting-rules"
 import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
@@ -749,6 +750,9 @@ class DraggableDuelingRoomPage extends Component {
             return result
         } finally {
             this.runningEffect = false
+            const bait = this.baitNext
+            this.baitNext = null
+            if (bait) setTimeout(() => this.carryBait(bait.index, bait.key).catch(e => Alert.alert("Bait Doll", e.message)), 400)
             if (this.resolvingAt === at) {
                 this.resolvingAt = null
                 this.updateDuel({ "duel.resolving": null }).catch(() => { })
@@ -1415,7 +1419,7 @@ class DraggableDuelingRoomPage extends Component {
                         let keys = null
                         while (!keys) keys = await this.pickCards({ title: card.name, question: `Send ${n} card${n === 1 ? "" : "s"} from ${them}'s Extra Deck to the graveyard.`, options, n, upTo: false })
                         extra = { put: options.filter(o => keys.includes(o.key)).map(o => copyKey(o.card)) }
-                    } else if (["fusions", "purge", "lure", "bury"].includes(step.mode)) {
+                    } else if (["fusions", "purge", "lure", "bury", "parasite"].includes(step.mode)) {
                         extra = {}
                     } else {
                         const { top = [] } = (await ask({})) || {}
@@ -2491,6 +2495,18 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     retarget = null
                 }
+                // Bait Doll: your own Set card once this effect is over; theirs on their screen, now.
+                if (step.do === "bait") {
+                    lastPicks = picks
+                    for (const p of picks) {
+                        if (p.side === "mine") { this.baitNext = { index: p.index, key: copyKey(p.card) }; continue }
+                        await this.askOpponentChoice({ kind: "bait", n: 1, name: card.name, options: [{ index: p.index, uid: copyKey(p.card) }], text: "reveal it" })
+                        mine = this.roomNow()[this.state.thisBoard]
+                        theirs = this.roomNow()[this.state.thatBoard]
+                    }
+                    done.push(describeStep(step))
+                    continue
+                }
                 // Spirit Elimination: monsters its player controls are banished instead of the ones in their graveyard.
                 for (const [side, user] of [["mine", me], ["theirs", them]]) {
                     const swap = markOf(this.state.duel, user, "spiritElimination") && spiritSwap(step, picks, side === "mine" ? mine : theirs, side)
@@ -3199,6 +3215,13 @@ class DraggableDuelingRoomPage extends Component {
             for (let i = 0; i < 60 && this.runningEffect; i++) await new Promise(r => setTimeout(r, 500))
             const look = { mine: room[thisBoard], theirs: room[this.state.thatBoard], mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: step && withCount(step, room[thisBoard], [], 0, null, { theirs: room[this.state.thatBoard] }) }
             if (step && candidates(look).length) await this.runEffectSteps({ id: `choice-${p.at}`, name: p.name, type: "Spell Card" }, { text: p.text, steps: p.options, note: null, from: [], noResponse: true }, null)
+            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, done: true } }).catch(() => { })
+            return
+        }
+        if (p.kind === "bait") {
+            for (let i = 0; i < 60 && this.runningEffect; i++) await new Promise(r => setTimeout(r, 500))
+            const at = (p.options || [])[0]
+            if (at) await this.carryBait(at.index, at.uid).catch(() => { })
             await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, done: true } }).catch(() => { })
             return
         }
@@ -3956,7 +3979,7 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username
         const d = (s.duel && !s.duel.result && s.duel) || {}
         return !!((d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingSummon && d.pendingSummon.by !== me)
-            || (!exceptAttack && d.pendingAttack && ((d.pendingAttack.by !== me && d.pendingAttack.status !== "replay") || d.pendingAttack.status === "damageStep"))
+            || (!exceptAttack && d.pendingAttack && ((d.pendingAttack.by !== me && !["replay", "own"].includes(d.pendingAttack.status)) || d.pendingAttack.status === "damageStep"))
             || s.reveal || s.searched || s.actionPick || s.namePick || s.equipPick || s.boostPick || s.examinePopupVisible || s.mainDeckPopupVisible || s.graveyardPopupVisible
             || s.banishedZonePopupVisible || s.extraDeckPopupVisible)
     }
@@ -3989,7 +4012,7 @@ class DraggableDuelingRoomPage extends Component {
         const d = this.state.duel
         const me = this.props.user.username
         if (!d || d.result) return false
-        return !!((d.pendingSummon && d.pendingSummon.by !== me) || (d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingAttack && d.pendingAttack.by !== me && d.pendingAttack.status !== "replay"))
+        return !!((d.pendingSummon && d.pendingSummon.by !== me) || (d.pendingActivation && d.pendingActivation.by !== me) || (d.pendingAttack && d.pendingAttack.by !== me && !["replay", "own"].includes(d.pendingAttack.status)))
     }
     // "Show the response window" (the turn box): opens it again, in case iOS lost it.
     reopenResponse = () => {
@@ -4160,19 +4183,66 @@ class DraggableDuelingRoomPage extends Component {
             if (total.mill) await this.deckOp("mill", { count: total.mill }).catch(() => { })
             if (total.lp) paid[`${thisBoard}.lifePoints`] = Math.max(0, (Number(this.state[thisBoard].lifePoints) || 0) - total.lp)
         }
+        // Number 39: Utopia and Utopia Roots: "any player's monster", so your own attack too. They answer the attack only if it goes on.
+        const roots = this.ownAttackStopper(battle.attackerIndex)
+        const stops = roots && (await this.askChoice(roots.card.name, `Detach 1 material to negate ${attacker.name}'s attack${roots.card.name === "Number 39: Utopia Roots" && /XYZ/i.test(attacker.type || "") ? ` and gain ${500 * (Number(attacker.level) || 0)} ATK` : ""}?`, ["Attack", "Negate My Attack"])) === 1
         try {
             await this.updateDuel({
                 ...paid,
                 "duel.pendingAttack": {
-                    by: me, status: "declared",
+                    by: me, status: stops ? "own" : "declared",
                     attackerIndex: battle.attackerIndex, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk,
                     targetIndex: targetIndex == null ? null : targetIndex, targetId: target ? target.id : null, targetName,
                 },
                 "duel.battle": { by: me, attacker: attacker.name, target: targetName },
                 "duel.attacks": [...((duel && duel.attacks) || []), battle.attackerIndex],
             })
+            if (stops) {
+                await this.waitForRoom(s => !!(s.duel && s.duel.pendingAttack), 3000)
+                await this.runEffect(roots.card, roots.effect, roots.self)
+                const still = (this.roomNow().duel || {}).pendingAttack
+                if (still && still.by === me && still.status === "own") await this.updateDuel({ "duel.pendingAttack.status": "declared" })
+            }
         } catch (error) {
             Alert.alert("Couldn't declare the attack", error.message)
+        }
+    }
+    // Your face-up monster that can negate any player's attack (Number 39: Utopia, Utopia Roots), with the effect that does it.
+    ownAttackStopper = (attackerIndex) => {
+        const mine = this.state[this.state.thisBoard], from = ((mine && mine.m1) || [])[attackerIndex], attacking = from && from.card ? from.card : from
+        if (!attacking) return null
+        for (let index = 1; index <= 5; index++) {
+            const slot = ((mine && mine.m1) || [])[index], card = slot && slot.card ? slot.card : slot
+            if (!card || !card.exists || card.set || card.negated || !["Number 39: Utopia", "Number 39: Utopia Roots"].includes(card.name) || !(card.xyzMaterials || []).length) continue
+            const found = parseActions(card).effects.find(e => e.steps.some(s => s.do === "negateAttack")), self = { side: "mine", zone: "monsters", index, id: card.id, card, battled: { side: "mine", zone: "monsters", index: attackerIndex, id: attacking.id, ...uidOf(attacking) } }
+            if (!found) continue
+            const effect = { ...found, whenText: null, steps: found.steps.map(s => (s.pick && s.pick.battled ? { do: "choose", pick: { ...s.pick, side: "mine" } } : s)) }
+            if (!this.limitProblem(card, effect, self)) return { card, effect, self }
+        }
+        return null
+    }
+    // Bait Doll chose this Set card of yours: it's revealed, then a Trap is activated, or destroyed at the wrong time.
+    carryBait = async (index, key) => {
+        const board = this.state.thisBoard, me = this.props.user.username
+        const slot = ((this.roomNow()[board] || {}).st || [])[index], card = slot && slot.card ? slot.card : slot
+        if (!card || !card.exists || !card.set || copyKey(card) !== key) return
+        const now = this.roomNow(), up = { ...card, set: false }, self = { side: "mine", zone: "spelltraps", index, id: card.id, card: up }
+        const flipped = [...now[board].st]
+        flipped[index] = up
+        const trap = /Trap/.test(card.type || "")
+        const judged = trap ? baited(up, { mine: { ...now[board], st: flipped }, theirs: now[this.state.thatBoard], duel: now.duel, user: me, self, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck }) : null
+        const what = !trap ? "it isn't a Trap Card, so it stays face-down" : !judged ? "its timing is wrong, so it's destroyed" : "it's activated"
+        const said = { "duel.event": { by: me, kind: "effect", name: "Bait Doll", steps: [`Reveal ${card.name}: ${what}`] } }
+        if (!trap) return this.updateDuel(said)
+        await this.updateDuel({ [`${board}.st`]: flipped, ...said })
+        await this.waitForRoom(s => { const c = s[board].st[index]; const k = c && c.card ? c.card : c; return !!(k && k.exists && !k.set) }, 3000)
+        if (judged && judged.effect) await this.runEffect(up, { ...judged.effect, noResponse: true }, self)
+        // At the wrong time, or its player closed its question: it doesn't stay face-up.
+        const after = this.roomNow(), left = after[board].st[index], here = left && left.card ? left.card : left
+        if (here && here.exists && sameCopy(here, card) && (!judged || leavesAfterUse(here))) {
+            const mine = after[board], theirs = after[this.state.thatBoard]
+            const r = applyStep({ mine, theirs, step: { do: "move", to: "graveyard", ...(judged ? {} : { destroy: true }), pick: { from: ["spelltraps"], side: "mine", filter: {}, n: 1 } }, picks: [{ ...self, key: `mine:spelltraps:${index}`, card: here }], me, opponent: me === this.state.host ? this.state.opponent : this.state.host, turn: after.duel && after.duel.turn })
+            await this.writeBoards(r.mine, r.theirs, { mine, theirs })
         }
     }
     // The pending attack's monsters as they are now (the attacker may have left the field).

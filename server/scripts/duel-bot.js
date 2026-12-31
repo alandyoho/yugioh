@@ -13,11 +13,12 @@
 // does. It stops when the duel is over or the host leaves (room deleted).
 import { ritualPay } from '../shared/rituals.js';
 import { sameCopy, uidOf, copyKey, isIt } from '../shared/copies.js';
+import { baited } from '../shared/bait-doll.js';
 import { vacant } from '../shared/blocked-zones.js';
 import { faceUpMonsters, summonableCopy } from '../shared/inferno.js';
 import { findResponses, applyResponse, applyModifiers, aimsAtAttacker, aimOf, battleModWrite, fieldChoices } from '../shared/attack-responses.js';
 import { matchesFilter, namesNow, upOnField, needsProblem, withoutOne } from '../shared/card-actions.js';
-import { describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
+import { applyStep, describeStep, leavesAfterUse, usedAlready, useEntry, triggeredEffects, usedWhileUp, markWhileUp, triggerOf, parseActions } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { boardNeedsProblem, timingProblem, attackStepProblem, turnNeedsProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem } from '../shared/card-actions.js';
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from '../shared/summon-responses.js';
@@ -533,6 +534,31 @@ async function answerChoice() {
     await refreshDeck();
     const step = (p.options || [])[0];
     if (step) await carryOut({ id: `choice-${p.at}`, name: p.name, type: 'Spell Card' }, { text: p.text, steps: p.options, note: null, from: [], noResponse: true }, { side: 'mine', zone: 'none', index: -1, id: null }, structuredClone(latest.guestBoard));
+    await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, done: true } });
+    return;
+  }
+  // Your Bait Doll on the bot's Set card.
+  if (p.kind === 'bait') {
+    if (answeredChoice === p.at) return;
+    answeredChoice = p.at;
+    await refreshDeck();
+    const at = (p.options || [])[0], b = structuredClone(latest.guestBoard), slot = at && b.st[at.index], card = slot && slot.card ? slot.card : slot;
+    if (card && card.exists && card.set && copyKey(card) === at.uid) {
+      const up = { ...card, set: false }, self = { side: 'mine', zone: 'spelltraps', index: at.index, id: card.id, card: up }, trap = /Trap/.test(card.type || '');
+      b.st[at.index] = up;
+      const judged = trap ? baited(up, { mine: b, theirs: latest.hostBoard, duel: latest.duel, user: BOT, self, mainDeck: botDeck, extraDeck: botExtra }) : null;
+      const event = { by: BOT, kind: 'effect', name: 'Bait Doll', steps: [`Reveal ${card.name}: ${!trap ? "it isn't a Trap Card, so it stays face-down" : !judged ? "its timing is wrong, so it's destroyed" : "it's activated"}`] };
+      if (!trap) await patch({ 'duel.event': event });
+      else {
+        await patch({ 'guestBoard.st': b.st, 'duel.event': event });
+        if (judged && judged.effect) await carryOut(up, { ...judged.effect, noResponse: true }, self, b);
+        const now = structuredClone(latest.guestBoard), left = now.st[at.index], here = left && left.card ? left.card : left;
+        if (here && here.exists && copyKey(here) === at.uid && (!judged || leavesAfterUse(here))) {
+          const r = applyStep({ mine: now, theirs: structuredClone(latest.hostBoard), step: { do: 'move', to: 'graveyard', ...(judged ? {} : { destroy: true }), pick: { from: ['spelltraps'], side: 'mine', filter: {}, n: 1 } }, picks: [{ ...self, card: here }], me: BOT, opponent: HOST, turn: latest.duel && latest.duel.turn });
+          await patch({ 'guestBoard.st': r.mine.st, 'guestBoard.graveyard': r.mine.graveyard });
+        }
+      }
+    }
     await patch({ 'duel.choiceAnswer': { at: p.at, by: BOT, done: true } });
     return;
   }

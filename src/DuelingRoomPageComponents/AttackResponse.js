@@ -115,6 +115,8 @@ export default class AttackResponse extends Component {
                     { label: "Call off the attack", kind: "cancel" },
                 ])
         }
+        // Number 39: Utopia Roots, about to negate its own player's attack.
+        if (pending.status === "own") return role === "defender" ? this.renderBanner(`${pending.by} is using a card on their own attack…`, []) : null
         if (role === "defender") {
             if (!responding || this.state.listOpen) return this.renderDefender()
             const effects = pending.modifiers && Object.keys(pending.modifiers).length
