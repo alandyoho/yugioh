@@ -473,6 +473,20 @@ export function applyTopEvents(previous, next, writer) {
     const c = on(((out[x.board] || {}).st || [])[x.index]);
     if (c && up(c) && sameCopy(c, x.c)) out = setSlot(out, x.board, 'st', x.index, withCounters(c, countersOf(c, 'Rising Sun') + 1, 'Rising Sun'));
   }
+  // Clear World, WIND: 500 LP for each Spell Card activated, put face-up or announced from being Set
+  // (duel.tolls { turn, cards }: the ones already paid for).
+  const payer = boardOf(next, writer);
+  if (payer && spellToll(previous, payer)) {
+    const paid = duel.tolls && duel.tolls.turn === duel.turn ? duel.tolls.cards : [];
+    const wasUp = (c) => fieldOf(previous, payer).some((x) => !x.c.set && sameCopy(x.c, c)), p = duel.pendingActivation;
+    const announced = p && p.by === writer && p.kind === 'spell' && p.at !== (previous.duel.pendingActivation || {}).at;
+    const played = fieldOf(next, payer).filter(({ c, row }) => row === 'st' && /Spell/.test(c.type || '') && !wasUp(c) && !paid.includes(copyKey(c)) && (!c.set || (announced && sameCopy(c, p)))).map((x) => x.c);
+    if (played.length) {
+      out = damage(out, payer, 500 * played.length);
+      const text = `Clear World: ${writer} pays ${500 * played.length} LP to activate ${played.map((c) => c.name).join(', ')} (WIND).`;
+      out = { ...out, duel: { ...out.duel, tolls: { turn: duel.turn, cards: [...paid, ...played.map(copyKey)] }, log: [...(out.duel.log || []), { at: Date.now(), text }].slice(-200) } };
+    }
+  }
   // Muko: the effect it answered is over (applyTopRules discards what it drew).
   if ((duel.locks || []).some((l) => l && l.kind === 'muko' && events.some((e) => e.kind === 'effect' && e.by === l.user && e.name === l.name))) {
     out = { ...out, duel: { ...out.duel, locks: out.duel.locks.map((l) => (l && l.kind === 'muko' && events.some((e) => e.kind === 'effect' && e.by === l.user && e.name === l.name) ? { ...l, over: true } : l)) } };
@@ -1533,10 +1547,6 @@ function applyWatched(previous, room, { starts, say, battle, writerBoard }) {
   if (duel.phase === 'standby' && (was.phase !== 'standby' || was.turn !== turn) && boardOf(out, duel.turnPlayer)) {
     const board = boardOf(out, duel.turnPlayer), earth = worldAt(board, 'EARTH');
     if (earth && fieldOf(out, board).some((x) => x.row === 'm1' && !x.c.set && x.c.defensePosition)) owes(board, earth, 'EARTH');
-  }
-  if (writerBoard && spellToll(previous, writerBoard)) {
-    const played = fieldOf(out, writerBoard).filter((x) => x.row === 'st' && !x.c.set && /Spell/.test(x.c.type || '') && !BOARDS.some((b) => fieldOf(previous, b).some((y) => !y.c.set && sameCopy(y.c, x.c))));
-    if (played.length) { out = damage(out, writerBoard, 500 * played.length); say(`Clear World: ${userOf(out, writerBoard)} pays ${500 * played.length} LP to activate ${played.map((x) => x.c.name).join(', ')} (WIND).`); }
   }
   // Simorgh, Bird of Divinity: the player whose End Phase it is.
   if (ending) for (const x of upNamed(out, 'Simorgh, Bird of Divinity').filter((y) => upNamed(previous, y.c.name).some((z) => sameCopy(z.c, y.c)))) {
