@@ -23,6 +23,8 @@ export function tributesNeeded(card) {
 // card can be treated as 2 Tributes for the Tribute Summon of a DARK monster"), Kaiser Sea Horse
 // and the like, if the monster summoned fits; otherwise 1.
 export function tributeWorth(tribute, summoned, board = null) {
+    // The First Monarch, after its Attribute was declared: "can be treated as 2 Tributes for the Tribute Summon of a monster with the same Attribute".
+    if (tribute && summoned && tribute.monarch && !tribute.negated && tribute.attribute === summoned.attribute) return 2
     // Advance Force: "You can Tribute 1 Level 5 or higher monster to Tribute Summon a Level 7 or higher monster."
     const force = board && (board.st || []).map(z => (z && z.card ? z.card : z)).some(c => c && c.exists && !c.set && !c.negated && c.name === "Advance Force")
     if (force && tribute && Number(tribute.levelNow ?? tribute.level) >= 5 && !/xyz/i.test(tribute.type || "") && summoned && Number(summoned.levelNow ?? summoned.level) >= 7) return 2

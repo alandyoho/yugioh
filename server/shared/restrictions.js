@@ -1045,6 +1045,9 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     && !(l.race && (how === 'flip' || !card.race || card.race === l.race)));
   if (noSummon) problems.push(noSummon.race ? `You activated ${noSummon.source} this turn, so you can only Summon ${noSummon.race} monsters.` : noSummon.foe ? `${noSummon.source} stops you Summoning monsters now (you can still Set).` : `You activated ${noSummon.source} this turn, so you can't Summon other monsters (you can still Set).`);
   if (how === 'special') {
+    // The First Monarch: "you cannot Special Summon monsters, except monsters with this card's Attribute".
+    const monarch = ((boards[0] || {}).m1 || []).map(cardIn).find((c) => c && c.exists && !c.set && !c.negated && c.trapMonster && c.name === 'The First Monarch' && c.attribute !== card.attribute);
+    if (monarch) problems.push(`The First Monarch: you can only Special Summon ${monarch.attribute} monsters while you control it.`);
     if (r.cannotSpecialSummon) problems.push(`${card.name} can't be Special Summoned.`);
     // "Must be Fusion Summoned ...": never from the graveyard or banished (it was never "properly"
     // Summoned for a revival), and a Fusion/Synchro/Xyz one only from the Extra Deck.
@@ -1330,6 +1333,8 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   // Chimeratech Overdragon: as many times as it had Fusion Materials.
   if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;
   if (card.negated) return 1;
+  // Arcana Force EX - The Dark Ruler: only when its coin came up heads.
+  if (card.name === 'Arcana Force EX - The Dark Ruler') return card.arcana === 'heads' ? 2 : 1;
   const text = String(card.desc || '');
   if (/This card can attack 3 times during each Battle Phase/.test(text)) return 3; // Hydra Viper
   if (/(?:This card can|Can) make a second attack during each Battle Phase/.test(text)) return 2;

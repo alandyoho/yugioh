@@ -68,6 +68,9 @@ export const nextSpiritMessage = (board) => SPIRIT_MESSAGES.find((n) => !((board
 const PIECES = ['Exodia the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One'];
 // The sentences each of these cards' rules stand for.
 const COVERS = {
+  'Lucky Chance': [/^Once per Chain, if a monster effect is activated that tosses a coin once/i, /^If your call matches the coin toss/i],
+  'The First Monarch': [/^If this card was Summoned this way, you cannot Special Summon monsters/i],
+  'Arcana Force EX - The Dark Ruler': [/^(?:● )?Heads: This card can make a second attack during each Battle Phase/i, /^(?:But )?if it does so using this effect, change it to Defense Position/i, /^Its battle position cannot be changed until the end of your next turn/i, /^(?:● )?Tails: If this card is destroyed, destroy all cards/i],
   "Tyrant's Tantrum": [/^Your opponent cannot activate a Spell Card unless they also send/i],
   'Cyber Shadow Gardna': [/^When an opponent's monster declares an attack that targets this card/i, /^Once per turn, during your opponent's End Phase: Set this card/i],
   'Disciple of the Forbidden Spell': [/^If this card attacks a monster that has a declared Attribute/i],
@@ -963,6 +966,14 @@ export function applyTopRules(previous, next, writer) {
   const later = battle && !duel.pendingAttack && battle.modifiers && battle.modifiers.afterBattle;
   if (later) out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { ...later, afterBattle: true, target: '', at: `battle:${battle.at || out.duel.seq || turn}`, turn }] } };
 
+  // Lucky Chance: "If your call matches the coin toss for that monster effect, draw 1 card" (duel.luckyToss, noted by the phone that tossed).
+  { const toss = duel.luckyToss, had = previous.duel.luckyToss;
+    if (toss && toss.at !== (had && had.at)) for (const b of BOARDS) {
+      const call = (toss.calls || {})[userOf(out, b)];
+      if (!call || !upNamed(out, 'Lucky Chance').some((x) => x.board === b)) continue;
+      if (call === toss.face) out = { ...out, [b]: { ...out[b], returning: [...(out[b].returning || []), { draw: 1 }] } };
+      say(`Lucky Chance: ${userOf(out, b)} called ${call.toLowerCase()} for ${toss.source}, and it came up ${String(toss.face).toLowerCase()}${call === toss.face ? ': they draw 1 card' : ''}.`);
+    } }
   // Out of the Blue: the other player's effect targeted a card in a graveyard (duel.graveAim, noted by their phone).
   { const aim = duel.graveAim, was0 = previous.duel.graveAim, b = aim && aim.at !== (was0 && was0.at) && boardOf(next, aim.by);
     for (const x of b ? upNamed(out, 'Out of the Blue').filter((y) => y.board !== b) : []) {
@@ -1238,6 +1249,22 @@ export function applyTopRules(previous, next, writer) {
     }
   }
   out = applyGarden(previous, out, say);
+  // Arcana Force EX - The Dark Ruler, heads: after a second attack, to Defense Position at the end of the Battle Phase.
+  if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn)) for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.row !== 'm1' || !up(x.c) || x.c.name !== 'Arcana Force EX - The Dark Ruler' || x.c.arcana !== 'heads' || userOf(out, x.board) !== was.turnPlayer) continue;
+    if ((was.attacks || []).filter((i) => i === x.index).length < 2) continue;
+    out = setSlot(out, x.board, 'm1', x.index, { ...x.c, defensePosition: true, positionLockUntil: was.turn + 2 });
+    say(`${x.c.name} attacked twice, so it was changed to Defense Position until the end of its player's next turn.`);
+  }
+  // Tails: "If this card is destroyed, destroy all cards on the field" (activation-responses.js AFTER_BATTLE).
+  for (const x of BOARDS.flatMap((b) => fieldOf(previous, b))) {
+    if (x.row !== 'm1' || x.c.set || x.c.negated || x.c.name !== 'Arcana Force EX - The Dark Ruler' || x.c.arcana !== 'tails') continue;
+    const gone = BOARDS.flatMap((b) => ['graveyard', 'banishedZone'].flatMap((p) => out[b][p] || [])).find((c) => c && sameCopy(c, x.c));
+    if (!gone || !(gone.destroyedTurn === turn || (gone.killedBy && gone.killedBy.turn === turn))) continue;
+    const at = `ruler:${copyKey(x.c)}:${turn}`;
+    if ((out.duel.followUps || []).some((f) => f && f.at === at)) continue;
+    out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((f) => f && f.turn === turn), { user: userOf(out, x.board), ...uidOf(x.c), id: x.c.uid || x.c.id, name: x.c.name, afterBattle: true, target: '', at, turn }] } };
+  }
   // Scrap Goblin: attacked in Defense Position this Battle Phase.
   if (was.phase === 'battle' && (duel.phase !== 'battle' || duel.turn !== was.turn)) {
     for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.c.lostAfterBattle)) { out = toGrave(out, x, { destroyed: true }); say(`${x.c.name} was destroyed at the end of the Battle Phase.`); }

@@ -2029,6 +2029,11 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 // Coin tosses and dice (Time Wizard, Barrel Dragon): tossed here and logged; a miss ends it.
                 if (step.do === "coin" || step.do === "die") {
+                    // Lucky Chance: "if a monster effect is activated that tosses a coin once: Call heads or tails" (top-rules.js draws).
+                    const lucky = step.do === "coin" && step.times === 1 && /Monster/.test(card.type || "") && steps.filter(st => st.do === "coin").length === 1
+                        && [[me, mine], [them, theirs]].filter(([, b]) => (b.st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Lucky Chance" }))
+                    const calls = {}
+                    for (const [who] of lucky || []) calls[who] = who === me ? ((await this.askChoice("Lucky Chance", `Call the coin toss for ${card.name}:`, ["Heads", "Tails"])) === 1 ? "Tails" : "Heads") : (Math.random() < 0.5 ? "Heads" : "Tails")
                     let toss = tossFor(step)
                     // Second Coin Toss: once per turn, the toss can be done again.
                     const again = step.do === "coin" && ["st"].flatMap(row => [mine, theirs].flatMap(b => (b[row] || []).map(z => (z && z.card ? z.card : z)))).find(c => c && c.exists && !c.set && !c.negated && c.name === "Second Coin Toss")
@@ -2039,6 +2044,7 @@ class DraggableDuelingRoomPage extends Component {
                         toss = tossFor(step)
                     }
                     done.push(describeStep({ ...step, result: toss.result }))
+                    if (lucky && lucky.length) this.luckyToss = { at: Date.now(), source: card.name, face: toss.result, calls }
                     coinWon = toss.ok
                     // Gatling Dragon, Blind Destruction: the heads or the face are the next step's count.
                     lastMoved = toss.count
@@ -2494,6 +2500,7 @@ class DraggableDuelingRoomPage extends Component {
             await this.updateDuel(fields).catch(() => { })
         }
         // Out of the Blue goes, and your graveyard with it: last, so no later write brings those cards back.
+        if (this.luckyToss) { const luckyToss = this.luckyToss; this.luckyToss = null; await this.updateDuel({ "duel.luckyToss": luckyToss }).catch(() => { }) }
         if (this.aimedAtGrave && activated && ((this.state[thatBoard] || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Out of the Blue" })) await this.updateDuel({ "duel.graveAim": { by: me, at: Date.now() } }).catch(() => { })
         this.aimedAtGrave = false
         this.runningEffect = false

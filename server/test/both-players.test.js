@@ -79,7 +79,7 @@ const LIBRARY = new URL('../data/card-library/cards.json', import.meta.url);
 test('No Spell or Trap has an effect written as used from a Monster Zone', { skip: !fs.existsSync(LIBRARY) }, () => {
   const lib = JSON.parse(fs.readFileSync(LIBRARY, 'utf8'));
   const types = new Map((Array.isArray(lib) ? lib : lib.data || lib.cards || Object.values(lib)).map((c) => [c.name, c.type]));
-  // Machine King - 3000 B.C. is a Trap that becomes a monster.
-  const wrong = Object.entries(HANDLERS).filter(([name, h]) => name !== 'Machine King - 3000 B.C.' && /^(?:Spell|Trap)/.test(types.get(name) || '') && (h.effects || []).some((e) => (e.from || []).includes('monsters')));
+  // Machine King - 3000 B.C. and The First Monarch are Traps that become monsters.
+  const wrong = Object.entries(HANDLERS).filter(([name, h]) => !['Machine King - 3000 B.C.', 'The First Monarch'].includes(name) && /^(?:Spell|Trap)/.test(types.get(name) || '') && (h.effects || []).some((e) => (e.from || []).includes('monsters')));
   assert.deepEqual(wrong.map(([name]) => name), []);
 });

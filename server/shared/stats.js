@@ -444,12 +444,15 @@ export function currentStats(room, board, index) {
   const baseAtk = Math.max(0, num(monster?.originalAtk ?? monster?.atk)), baseDef = Math.max(0, num(monster?.originalDef ?? monster?.def));
   const result = { atk: baseAtk, def: baseDef, baseAtk, baseDef, changes: [] };
   if (!faceUp(monster)) return result;
+  // Reverse Trap: "Until the End Phase, all effects that add or subtract ATK or DEF are reversed" (duel.locks).
+  const turned = ((room && room.duel && room.duel.locks) || []).some((l) => l && l.kind === 'reversed' && l.turn === room.duel.turn) && room.duel.phase !== 'end';
+  const adds = (v) => (turned && num(v) ? -num(v) : num(v));
   // "It gains ATK equal to ..." while it stays on the field (Junk Warrior): card.gained.
   const gained = monster.gained || {};
   if (num(gained.atk) || num(gained.def)) {
-    result.atk += num(gained.atk);
-    result.def += num(gained.def);
-    result.changes.push({ name: monster.name, atk: num(gained.atk), def: num(gained.def) });
+    result.atk += adds(gained.atk);
+    result.def += adds(gained.def);
+    result.changes.push({ name: monster.name, atk: adds(gained.atk), def: adds(gained.def) });
   }
   // "Its ATK becomes 0" and the like (card.setStats, until the end of its turn if turn is set),
   // then "gains 500 ATK until the end of this turn" (card.gainedTurn), from card-actions.js.
@@ -472,34 +475,34 @@ export function currentStats(room, board, index) {
   }
   const forTurn = monster.gainedTurn;
   if (forTurn && forTurn.turn != null && live(forTurn.turn) && (num(forTurn.atk) || num(forTurn.def))) {
-    result.atk += num(forTurn.atk);
-    result.def += num(forTurn.def);
-    result.changes.push({ name: monster.name, atk: num(forTurn.atk), def: num(forTurn.def), until: 'turn' });
+    result.atk += adds(forTurn.atk);
+    result.def += adds(forTurn.def);
+    result.changes.push({ name: monster.name, atk: adds(forTurn.atk), def: adds(forTurn.def), until: 'turn' });
   }
   const forPhase = monster.gainedPhase;
   if (forPhase && battlePhaseOn && live(forPhase.turn) && (num(forPhase.atk) || num(forPhase.def))) {
-    result.atk += num(forPhase.atk);
-    result.def += num(forPhase.def);
-    result.changes.push({ name: monster.name, atk: num(forPhase.atk), def: num(forPhase.def), until: 'battlePhase' });
+    result.atk += adds(forPhase.atk);
+    result.def += adds(forPhase.def);
+    result.changes.push({ name: monster.name, atk: adds(forPhase.atk), def: adds(forPhase.def), until: 'battlePhase' });
   }
   const forBattle = monster.gainedBattle;
   if (forBattle && attackOn && live(forBattle.turn) && (num(forBattle.atk) || num(forBattle.def))) {
-    result.atk += num(forBattle.atk);
-    result.def += num(forBattle.def);
-    result.changes.push({ name: monster.name, atk: num(forBattle.atk), def: num(forBattle.def), until: 'attack' });
+    result.atk += adds(forBattle.atk);
+    result.def += adds(forBattle.def);
+    result.changes.push({ name: monster.name, atk: adds(forBattle.atk), def: adds(forBattle.def), until: 'attack' });
   }
   // "until the end of your opponent's turn" (card.gainedNext): this turn and the next.
   const forNext = monster.gainedNext;
   if (forNext && forNext.turn != null && (forNext.turn === true || turnNow == null || (turnNow >= forNext.turn && turnNow <= forNext.turn + 1)) && (num(forNext.atk) || num(forNext.def))) {
-    result.atk += num(forNext.atk);
-    result.def += num(forNext.def);
-    result.changes.push({ name: monster.name, atk: num(forNext.atk), def: num(forNext.def), until: 'nextTurn' });
+    result.atk += adds(forNext.atk);
+    result.def += adds(forNext.def);
+    result.changes.push({ name: monster.name, atk: adds(forNext.atk), def: adds(forNext.def), until: 'nextTurn' });
   }
   for (const u of Array.isArray(monster.gainedUntil) ? monster.gainedUntil : []) {
     if (!untilLive(u, room && room.duel) || !(num(u.atk) || num(u.def))) continue;
-    result.atk += num(u.atk);
-    result.def += num(u.def);
-    result.changes.push({ name: monster.name, atk: num(u.atk), def: num(u.def), until: 'nextTurn' });
+    result.atk += adds(u.atk);
+    result.def += adds(u.def);
+    result.changes.push({ name: monster.name, atk: adds(u.atk), def: adds(u.def), until: 'nextTurn' });
   }
   // A monster it equipped to itself (Thousand-Eyes Restrict, Relinquished, Destiny HERO - Plasma).
   const equipped = equipMonsterOf(room, board, monster);
@@ -510,6 +513,7 @@ export function currentStats(room, board, index) {
     else if (/Gains ATK equal to the original ATK of the monster equipped to it by this effect/i.test(text)) atk = Math.max(0, num(equipped.atk));
     else if (HALF_OF_EQUIPPED.test(text)) atk = Math.floor(num(equipped.atk) / 2);
     else if (GAINS_WHILE_EQUIPPED.test(text)) { const g = text.match(GAINS_WHILE_EQUIPPED); atk = Number(g[1]); if (/ATK and DEF/i.test(g[0])) def = atk; }
+    if (!EQUAL_TO_EQUIPPED.test(text)) { atk = adds(atk); def = adds(def); }
     if (atk || def) { result.atk += atk; result.def += def; result.changes.push({ name: equipped.name, atk, def }); }
   }
   // Des Mosquito: 500 for each counter on it. Koa'ki Meiru War Arms: half the combined ATK of the monsters equipped to it.
@@ -517,7 +521,7 @@ export function currentStats(room, board, index) {
     const st = ((room && room[board] && room[board].st) || []).map(cardIn);
     const up = monster.name === 'Des Mosquito' ? 500 * num(monster.counters)
       : monster.name === "Koa'ki Meiru War Arms" ? Math.floor(st.filter((c) => c && c.exists && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, monster)).reduce((n, c) => n + Math.max(0, num(c.atk)), 0) / 2) : 0;
-    if (up) { result.atk += up; result.changes.push({ name: monster.name, atk: up, def: 0 }); }
+    if (up) { result.atk += adds(up); result.changes.push({ name: monster.name, atk: adds(up), def: 0 }); }
   }
   const duel = room.duel || {};
   const ownerOf = (b) => (b === 'hostBoard' ? room.host : room.opponent);
@@ -530,7 +534,9 @@ export function currentStats(room, board, index) {
       const got = statRuleChange(src.card, { room, m: monster, c: src.card, own: room[src.board], foe: room[otherBoard(src.board)], side: src.board === board ? 'yours' : 'theirs',
         isSelf: src.zone === 'm1' && src.board === board && src.index === index, base: { atk: baseAtk, def: baseDef }, now: { atk: result.atk, def: result.def },
         equipped: !!to && to.board === board && to.index === index && (to.id === undefined || sameCopy(to, monster)) });
-      if (got) { result.atk += got.atk; result.def += got.def; result.changes.push({ name: src.card.name, atk: got.atk, def: got.def }); }
+      // (Mirror Wall halves, so it isn't turned around.)
+      const by = got && src.card.name !== 'Mirror Wall' ? { atk: adds(got.atk), def: adds(got.def) } : got;
+      if (by) { result.atk += by.atk; result.def += by.def; result.changes.push({ name: src.card.name, atk: by.atk, def: by.def }); }
       continue;
     }
     for (const effect of parseStatEffects(src.card)) {
@@ -562,14 +568,14 @@ export function currentStats(room, board, index) {
       // "for each ...": counted from the side of the card whose effect it is.
       const times = effect.per ? countOf(effect.per, { mine: room[src.board], theirs: room[otherBoard(src.board)], self: src.card }) : 1;
       if (!times) continue;
-      result.atk += effect.atk * times;
-      result.def += effect.def * times;
-      result.changes.push({ name: src.card.name, atk: effect.atk * times, def: effect.def * times });
+      result.atk += adds(effect.atk * times);
+      result.def += adds(effect.def * times);
+      result.changes.push({ name: src.card.name, atk: adds(effect.atk * times), def: adds(effect.def * times) });
     }
   }
   for (const boost of Array.isArray(duel.boosts) ? duel.boosts : []) {
     if (!boost || boost.board !== board || boost.index !== index || (boost.id !== undefined && !sameCopy(boost, monster))) continue;
-    const atk = num(boost.atk), def = num(boost.def);
+    const atk = adds(boost.atk), def = adds(boost.def);
     if (!atk && !def) continue;
     result.atk += atk;
     result.def += def;
