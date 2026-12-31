@@ -3,11 +3,11 @@
 // a long name still fits). Fades in once the picture has loaded, over a placeholder drawn in
 // the same shapes (a circle, a name bar and a button) so nothing is cropped at any row width.
 import React, { useEffect, useRef } from "react"
-import { View, Text, StyleSheet, Image, Animated, TouchableOpacity } from "react-native"
+import { View, Text, StyleSheet, Animated, TouchableOpacity } from "react-native"
 import Icon from "@expo/vector-icons/Feather"
-import defaultAvatarImage from "../../assets/default-image.jpg"
 import { colors, type } from "../ui/theme"
 import { PlayerName } from "../components/NameText"
+import Avatar from "../components/Avatar"
 import { shown } from "../utils/playerNames"
 
 function RowPlaceholder({ opacity, onShown }) {
@@ -33,12 +33,12 @@ function RowPlaceholder({ opacity, onShown }) {
 }
 
 export default function PlayerRowLayout({ item, contentOpacity, loadingOpacity, onImageLoad, onLoadingImageLoad, stacked, onOpen, children }) {
-    const { username, imageURL } = item
+    const { username, imageURL, rank } = item
     return (
         <View style={[styles.row, stacked && styles.tallRow]}>
             <Animated.View style={[styles.content, { opacity: contentOpacity }]}>
                 <TouchableOpacity disabled={!onOpen} onPress={onOpen} accessible={!!onOpen} accessibilityRole="button" accessibilityLabel={`See ${shown(username)}'s stats`}>
-                    <Image style={styles.avatar} onLoad={onImageLoad} source={imageURL ? { uri: imageURL } : defaultAvatarImage} />
+                    <Avatar imageURL={imageURL} rank={rank} size={48} onLoad={onImageLoad} />
                 </TouchableOpacity>
                 <View style={[styles.details, stacked && styles.stackedDetails]}>
                     <Text style={[styles.name, stacked && styles.stackedName]} numberOfLines={1} onPress={onOpen}><PlayerName username={username} />{onOpen ? <Text style={styles.arrow}> <Icon name="chevron-right" size={17} /></Text> : null}</Text>

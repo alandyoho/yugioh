@@ -1,9 +1,9 @@
 import React, { Component } from "react"
-import { StyleSheet, Text, View, Dimensions, TextInput, ActivityIndicator, ScrollView, Image, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, Dimensions, TextInput, ActivityIndicator, ScrollView, TouchableOpacity } from 'react-native';
 import Alert from '../components/duelAlert';
 import { TouchableWithoutFeedback, Keyboard } from 'react-native';
 // import { auth } from "../backend/client"
-import defaultAvatarImage from "../../assets/default-image.jpg"
+import Avatar from "../components/Avatar"
 import { updateUserInfo, updateUser } from "../../backend/methods"
 
 
@@ -206,9 +206,7 @@ export default class EditProfileForm extends Component {
                     <Text style={styles.heading}>Profile</Text>
                     <TouchableOpacity style={styles.avatarContainer} onPress={this._pickImage} disabled={this.state.uploading} accessibilityLabel="Change profile picture">
                         <View>
-                            <Image
-                                source={this.state.image ? { uri: this.state.image } : (user.imageURL ? { uri: user.imageURL } : defaultAvatarImage)}
-                                style={styles.avatar} />
+                            <Avatar imageURL={this.state.image || user.imageURL} rank={this.props.rank} size={96} moving edge style={styles.avatar} />
                             {this.state.uploading && <ActivityIndicator color={colors.accent} size={"large"} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />}
                         </View>
                         <Text style={styles.avatarHint}>{this.state.uploading ? "Uploading…" : "Tap to change picture"}</Text>
@@ -254,12 +252,8 @@ const styles = StyleSheet.create({
         paddingVertical: 10,
     },
     avatar: {
-        width: 96,
-        height: 96,
-        borderRadius: 48,
-        borderWidth: 2,
-        borderColor: colors.accent,
-        marginBottom: 10,
+        marginTop: 18,
+        marginBottom: 24,
     },
     avatarHint: {
         color: colors.accent,

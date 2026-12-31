@@ -1,13 +1,13 @@
 import React, { Component } from "react"
-import { StyleSheet, View, Image, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth } from "../backend/client"
 import { unregisterPushNotifications } from "./utils/pushNotifications"
-import defaultAvatarImage from "../assets/default-image.jpg"
 import Icon from '@expo/vector-icons/Feather'
 import { colors } from './ui/theme';
 import { codeVersion } from "./utils/appUpdates"
 import { PlayerName } from './components/NameText'
+import Avatar from './components/Avatar'
 
 // The slide-out menu. On the home page: the player at the top (tap for Profile), then
 // Friends, the Tutorial and Preferences, with Log Out kept apart at the bottom. Elsewhere it holds one way back.
@@ -49,7 +49,7 @@ export default class CustomSideMenu extends Component {
             return (
                 <View style={styles.column}>
                     <TouchableOpacity style={styles.player} onPress={() => this.choose(this.props.toggleProfilePopup)} accessibilityRole="button" accessibilityLabel="Profile">
-                        <Image style={styles.avatar} source={user.imageURL ? { uri: user.imageURL } : defaultAvatarImage} />
+                        <Avatar imageURL={user.imageURL} rank={this.props.rank} size={52} moving style={styles.avatar} />
                         <View style={{ flex: 1 }}>
                             <Text style={styles.name} numberOfLines={1}>{user.username ? <PlayerName username={user.username} /> : "Your profile"}</Text>
                             <Text style={styles.subtle}>View profile</Text>
@@ -113,11 +113,7 @@ const styles = StyleSheet.create({
         paddingVertical: 12,
     },
     avatar: {
-        width: 52,
-        height: 52,
-        borderRadius: 26,
-        marginRight: 12,
-        backgroundColor: colors.surfaceAlt,
+        marginRight: 20,
     },
     name: {
         fontSize: 17,
