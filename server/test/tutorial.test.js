@@ -659,3 +659,30 @@ test('a replay: attack the new monster or call it off, and nothing else first', 
   const won = play(board, { type: 'attack', from: 2, to: 2, tricks: ['shrink'] }).board;
   assert.deepEqual([won.vex, onField(won.foe), onField(won.foeBack)], [7350, [], []], 'Call of the Haunted goes with its monster');
 });
+
+// Unit 9: Strategy.
+test('Vex can use Dark Hole before the rest of his turn, and can’t Tribute what isn’t there', () => {
+  const b = makeBoard({ mine: { 1: 'ox' }, foe: { 2: 'fang' }, spells: true, turns: 9, plays: [{ cast: 'darkhole' }, 'doll', { k: 'skull', tribute: true, or: 'celtic' }] });
+  assert.deepEqual(vexEvent(b), { type: 'cast', card: 'darkhole' });
+  const one = play(b, { type: 'end' }).board;
+  assert.deepEqual([onField(one.mine), onField(one.foe), one.you, one.plays.length], [[], ['doll'], 8000, 1]);
+  assert.deepEqual(onField(play(one, { type: 'end' }).board.foe), ['skull'], 'Rogue Doll was Tributed');
+  assert.deepEqual(onField(play({ ...one, foe: one.foe.map(() => null) }, { type: 'end' }).board.foe), ['celtic']);
+  assert.deepEqual([onField(b.mine), b.plays.length], [['ox'], 3], 'the first board is untouched');
+});
+
+// Each winning line, split into turns.
+const byTurn = (id) => [...new Set(wins(boardAt(id, 'solve').board).map((line) => line.filter((m) => !m.startsWith('place')).join(', ')))].map((line) => line.split(/(?:^|, )end, /));
+test('Strategy’s boards can only be won the way they teach', () => {
+  const all = (id, ok) => { const lines = byTurn(id); assert.ok(lines.length && lines.every((l) => ok(...l)), `${id}: ${lines.find((l) => !ok(...l))}`); };
+  all('save-it', (one, two) => one === 'ox>fang' && two === 'cast fissure, ox>vex');
+  all('test-the-water', (one) => one === 'celtic>vex, raider>vex');
+  all('keep-one-back', (one, two) => !one.includes('raider') && two === 'atk raider, raider>vex');
+  all('keep-the-pressure', (one, two) => /(gemini|raider)>ox/.test(one) && />vex/.test(one) && />fang/.test(two));
+  // Bait for the Trap, Gemini Elf over Battle Ox, and Fissure and Vorse Raider saved for the second turn.
+  all('the-long-game', (one, two) => /^((atk|set) fang, )?(celtic|fang)>.*gemini>ox/.test(one) && !/fissure|raider/.test(one) && /cast fissure/.test(two) && two.endsWith('raider>vex'));
+  for (const id of ['save-it', 'test-the-water', 'keep-one-back', 'the-long-game']) {
+    const { board } = boardAt(id, 'solve');
+    assert.equal(wins({ ...board, vex: board.vex + 100 }).length, 0, `${id}: 100 more is out of reach`);
+  }
+});
