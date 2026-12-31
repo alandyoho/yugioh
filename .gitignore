@@ -12,3 +12,5 @@ web-report/
 .expo/
 ios/
 android/
+# The app's own iPhone code, unlike the generated project above.
+!modules/*/ios/

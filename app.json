@@ -31,7 +31,7 @@
         "ITSAppUsesNonExemptEncryption": false
       },
       "appleTeamId": "EXDGWQ4Y4B",
-      "buildNumber": "53"
+      "buildNumber": "54"
     },
     "description": "",
     "plugins": [
@@ -42,10 +42,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash.png",
+          "image": "./assets/yugiohLogo.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
-          "imageWidth": 200
+          "backgroundColor": "#0B111E",
+          "imageWidth": 260
         }
       ],
       [

@@ -4,6 +4,7 @@ import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, AppState, Image, Text, Animated, ImageBackground, ActivityIndicator, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import Alert, { showMenu } from './components/duelAlert';
 import { legalZones } from './utils/legalZones';
+import { setDoubleSwipe } from './utils/doubleSwipe';
 import { FadeScaleImage, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -226,6 +227,7 @@ class DraggableDuelingRoomPage extends Component {
         this.popupOpacity = 1
     }
     async componentDidMount() {
+        setDoubleSwipe(true)
         // The field is sized from the window when it's drawn: redraw it whenever the window
         // changes size, and when the app comes back on screen, in case the size read while it
         // was away was wrong.
@@ -5933,6 +5935,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     componentWillUnmount() {
         this.closed = true
+        setDoubleSwipe(false)
         setDuelOnScreen(null)
         clearTimeout(this.botInviteTimer)
         clearTimeout(this.windowTimer)
