@@ -87,7 +87,7 @@ import { zoneFromMeasure, LIFT_GAP } from './utils/dropZone';
 import { Asset } from 'expo-asset';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { zoneStyle, windowSize, boardLayout, cardOnTile, overTile, HAND_SPACE } from './utils/screenSize';
-import { DuelButton, DuelWindow, palette, BoardFloor, MazeBackdrop, terminalText, ZoneFrame } from './ui/terminal';
+import { DuelButton, DuelWindow, palette, MazeBackdrop, terminalText, ZoneFrame } from './ui/terminal';
 import { isExtraDeckCard } from './utils/extraDeck';
 const isTrapCard = (card) => !!(card && /Trap/.test(card.type || "") && !/Monster/.test(card.type || ""))
 // Beast King Barbaros: "You can Tribute 3 monsters to Tribute Summon (but not Set) this card."
@@ -6722,8 +6722,7 @@ class DraggableDuelingRoomPage extends Component {
                         )}
                     </Animated.View>
                     <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: 0, zIndex: -3 }}>
-                        <MazeBackdrop />
-                        <BoardFloor />
+                        <MazeBackdrop tiles />
                     </View>
                     <FlatList
                         data={thatHand}
