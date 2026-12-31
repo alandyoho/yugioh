@@ -190,8 +190,10 @@ export function findTriggers(before, after, { me, board }) {
   const seenUps = new Set(((before.duel && before.duel.followUps) || []).map((x) => x && x.at));
   for (const x of after.duel.followUps || []) {
     if (!x || x.user !== me || seenUps.has(x.at)) continue;
-    const at = locate(after, x.id, board, other);
-    const card = at ? (at.zone === 'monsters' ? on(((after[at.side === 'mine' ? board : other]) || {}).m1[at.index]) : after[at.side === 'mine' ? board : other].graveyard[at.index]) : null;
+    // Desperate Tag: still face-up in your Spell & Trap Zone.
+    const stAt = (after[board].st || []).findIndex((slot) => { const c = on(slot); return c && !c.set && isIt(c, x.id); });
+    const at = stAt >= 0 ? { side: 'mine', zone: 'spelltraps', index: stAt } : locate(after, x.id, board, other);
+    const card = at ? (at.zone === 'spelltraps' ? on(after[board].st[at.index]) : at.zone === 'monsters' ? on(((after[at.side === 'mine' ? board : other]) || {}).m1[at.index]) : after[at.side === 'mine' ? board : other].graveyard[at.index]) : null;
     const effect = card && followUpEffect(x, card);
     // Horseytail: the card is in the other player's graveyard, so there's no place of yours it's used from.
     if (effect && !boardNeedsProblem(effect, after[board], after[other], card)) found.push({ card, effect, self: at.side === 'mine' ? { side: 'mine', zone: at.zone, index: at.index, id: card.id, ...uidOf(card), card } : null, what: x.afterBattle ? 'the battle ended' : x.stopped ? `stopped the damage from ${x.target}` : `negated ${x.target}` });
