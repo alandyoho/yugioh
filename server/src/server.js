@@ -17,6 +17,7 @@
 //   GET    /cards/filters?type=                             the values its filters can take
 //   GET    /tokens                                          the Token pictures a deck can pick (tokens.js)
 //   GET    /stats?username=&of=                         a player's stats, yours or a friend's (playerStats.js)
+//   POST   /badges/show  { username, badge }           the badge beside your name (shared/badges.js), or null
 //   GET    /duel/mine?username=…                            your unfinished duels (rooms.js)
 //   GET    /duel/rooms?username=…                           rooms you could join
 //   POST   /duel/open     { username, invited?, format? }   opens a room: { room }. `host` below is a room's id
@@ -48,6 +49,7 @@ import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
 import { duelInviteNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
 import { createPresence, PING_MS } from './presence.js';
+import { badgesOf } from '../shared/badges.js';
 import { checkWrite, AccessError } from './access.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
@@ -586,7 +588,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const stats = statsOf(records, name);
         const card = stats.favoriteCard && cards.card(stats.favoriteCard.name);
         if (card) stats.favoriteCard.card_images = (card.card_images || []).slice(0, 1);
-        return { username: name, imageURL: pictureOf(name), stats };
+        const { badge = null } = db.getDocument('users', name) || {};
+        return { username: name, imageURL: pictureOf(name), badge, badges: badgesOf(records, name), stats };
       };
       if (of !== username) {
         if (!areFriends(mine, db.getDocument('users', of))) throw new HttpError(403, "You can only see your friends' stats", 'permission-denied');
@@ -595,6 +598,20 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const friends = (Array.isArray(mine.friends) ? mine.friends : []).filter((name) => name !== practiceBotName() && areFriends(mine, db.getDocument('users', name)));
       const { rivals, month } = rivalsOf(records, username, friends, Date.now());
       return sendDocs(res, req, 200, { ...shown(username), rivals: rivals.map((r) => ({ ...r, imageURL: pictureOf(r.username) })), month });
+    }
+
+    // ---- the badge shown beside your name: one you've earned, or null for none ----
+    if (req.method === 'POST' && url.pathname === '/badges/show') {
+      const me = requireUser();
+      const { username, badge = null } = await readJson(req);
+      ownProfile(me, username);
+      if (badge !== null) {
+        const has = badgesOf(db.listDocuments(RECORDS).map(({ data }) => data), username).find((b) => b.id === badge);
+        if (!has || !has.earned) throw new HttpError(403, "You haven't earned that badge", 'permission-denied');
+      }
+      db.transaction(() => db.putDocument('users', username, { ...db.getDocument('users', username), badge }));
+      notify('users', username);
+      return send(res, 200, { badge });
     }
 
     // ---- everyone signed up, for adding friends without searching ----

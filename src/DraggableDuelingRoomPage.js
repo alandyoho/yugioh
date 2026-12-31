@@ -6271,11 +6271,11 @@ class DraggableDuelingRoomPage extends Component {
                             </View>
                         ))}
                         <View ref={view => this.userInfoView = view} style={{ position: "absolute", top: boardLayout().lifePointsTop - boardLayout().opponentBottom, left: LP_GAP, width: LP_WIDTH, zIndex: 50 }}>
-                            {boardsRetrieved && <LifePointsCounter name={this.props.user.username} hand={thisHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.props.user.username)}
+                            {boardsRetrieved && <LifePointsCounter name={this.props.user.username} badge={this.props.user.badge} hand={thisHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.props.user.username)}
                                 lifePoints={this.state[thisBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onDamage={this.flashDamage} onPress={() => this.openLifePoints("me")} />}
                         </View>
                         <View style={{ position: "absolute", top: boardLayout().lifePointsTop - boardLayout().opponentBottom, right: LP_GAP, width: LP_WIDTH, zIndex: 50 }}>
-                            {this.state.opponentData && boardsRetrieved && <LifePointsCounter name={this.state.opponentData.username} hand={thatHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.state.opponentData.username)}
+                            {this.state.opponentData && boardsRetrieved && <LifePointsCounter name={this.state.opponentData.username} badge={this.state.opponentData.badge} hand={thatHand.length} active={!!(this.state.duel && !this.state.duel.result && this.state.duel.turnPlayer === this.state.opponentData.username)}
                                 lifePoints={this.state[thatBoard].lifePoints} soundEnabled={!!(this.props.preferences && this.props.preferences.soundEffectsEnabled)} onPress={() => this.openLifePoints("them")} />}
                         </View>
                         <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={this.toggleBanishedZonePopup} onLongPress={this.handleBanishedZoneLongPress} disabled={!this.myBoard() || this.myBoard().banishedZone.length === 0}>

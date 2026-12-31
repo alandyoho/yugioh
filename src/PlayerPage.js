@@ -5,8 +5,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Icon from '@expo/vector-icons/Feather';
 import { connect } from 'react-redux';
 import defaultAvatarImage from '../assets/default-image.jpg';
-import { playerStats } from '../backend/client';
+import { playerStats, showBadge } from '../backend/client';
+import { BADGES, badgeOf } from '../server/shared/badges';
 import { updateUser } from './actions';
+import Badge, { badgeColor } from './components/Badge';
+import Alert from './components/duelAlert';
 import Dialog, { DialogContent } from './components/Dialog';
 import EditProfileForm from './HomePageComponents/EditProfileForm';
 import AppButton from './ui/AppButton';
@@ -145,6 +148,55 @@ function Rivals({ rivals, month, me, onOpen, onChallenge }) {
   );
 }
 
+const day = (at) => new Date(at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+
+// Earned ones first, the latest first; then the rest in their own order.
+function Badges({ badges, shown, onOpen }) {
+  const byId = Object.fromEntries(badges.map((b) => [b.id, b]));
+  const all = BADGES.filter((b) => byId[b.id]).map((b) => ({ ...b, ...byId[b.id] }));
+  const list = [...all.filter((b) => b.earned).sort((a, b) => b.earned - a.earned), ...all.filter((b) => !b.earned)];
+  return (
+    <>
+      <Text style={styles.label}>{all.filter((b) => b.earned).length} of {all.length} earned</Text>
+      <View style={styles.badges}>
+        {list.map((b) => {
+          const part = b.progress && !b.earned;
+          return (
+            <TouchableOpacity key={b.id} style={styles.badge} onPress={() => onOpen(b)} accessibilityRole="button"
+              accessibilityLabel={`${b.name}. ${b.how}. ${b.earned ? 'Earned' : part ? `${b.have} of ${b.goal}` : 'Not earned yet'}${b.id === shown ? '. Shown in duels' : ''}`}>
+              <Badge id={b.id} earned={!!b.earned} />
+              <Text style={[styles.badgeName, !b.earned && { color: colors.textMuted }]} numberOfLines={2}>{b.name}</Text>
+              {b.id === shown && <Text style={[styles.badgeNote, { color: colors.accent }]}>In duels</Text>}
+              {part && (
+                <>
+                  <View style={styles.progress}><View style={{ height: '100%', width: `${(100 * b.have) / b.goal}%`, backgroundColor: badgeColor(b) }} /></View>
+                  <Text style={styles.badgeNote}>{b.have} of {b.goal}</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </>
+  );
+}
+
+// One badge up close. Your own earned ones can go beside your name in duels.
+function BadgeDetail({ badge, mine, shown, saving, onShow }) {
+  return (
+    <View style={styles.detail}>
+      <Badge id={badge.id} earned={!!badge.earned} size={132} />
+      <Text style={[styles.detailName, { color: badge.earned ? badgeColor(badge) : colors.text }]}>{badge.name}</Text>
+      <Text style={styles.detailHow}>{badge.how}</Text>
+      <Text style={styles.note}>{badge.earned ? `Earned ${day(badge.earned)}` : badge.progress ? `${badge.have} of ${badge.goal} so far` : 'Not earned yet'}</Text>
+      {mine && !!badge.earned && (
+        <AppButton title={shown ? 'Stop showing in duels' : 'Show in duels'} variant={shown ? 'secondary' : 'primary'} loading={saving}
+          onPress={() => onShow(shown ? null : badge.id)} style={{ marginTop: 18, alignSelf: 'stretch' }} />
+      )}
+    </View>
+  );
+}
+
 function PlayerPage({ navigation, user, updateUser: saveUser }) {
   const me = user.username;
   const username = navigation.getParam('username', me);
@@ -154,6 +206,8 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
   const [problem, setProblem] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [looking, setLooking] = useState(null);
+  const [saving, setSaving] = useState(false);
   const open = useRef(true);
   const load = useCallback(async () => {
     try {
@@ -172,6 +226,19 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
 
   const picture = mine ? user.imageURL : (page && page.imageURL) || navigation.getParam('imageURL', null);
   const challenge = (name) => navigation.navigate('HomePage', { invite: name, inviteAt: Date.now() });
+  const shown = page && page.badge;
+  const show = async (badge) => {
+    setSaving(true);
+    try {
+      await showBadge(me, badge);
+      saveUser({ badge });
+      setPage((p) => ({ ...p, badge }));
+      setLooking(null);
+    } catch (err) {
+      Alert.alert("Couldn't change your badge", err.message);
+    }
+    setSaving(false);
+  };
   const see = (r) => navigation.push('PlayerPage', { username: r.username, imageURL: r.imageURL });
   return (
     <LinearGradient colors={[palette.gridDeep, colors.backdrop]} end={{ x: 0.5, y: 0.6 }} style={{ flex: 1 }}>
@@ -181,35 +248,45 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
             <Icon name="chevron-left" size={28} color={colors.accent} />
           </TouchableOpacity>
           <Image source={picture ? { uri: picture } : defaultAvatarImage} style={styles.avatar} />
-          <Text style={styles.player} numberOfLines={1}>{username}</Text>
+          <View style={{ flex: 1, marginHorizontal: 12 }}>
+            <Text style={styles.player} numberOfLines={1}>{username}</Text>
+            {badgeOf(shown) && (
+              <View style={styles.wearing} accessible accessibilityLabel={`Badge: ${badgeOf(shown).name}`}>
+                <Badge id={shown} size={18} />
+                <Text style={styles.wearingName} numberOfLines={1}>{badgeOf(shown).name}</Text>
+              </View>
+            )}
+          </View>
           {mine && <AppButton size="small" variant="secondary" icon="edit-2" title="Edit" onPress={() => setEditing(true)} accessibilityLabel="Edit your profile" />}
         </View>
-        {mine && (
-          <View style={styles.tabs} accessibilityRole="tablist">
-            {['Stats', 'Rivals'].map((t) => (
-              <TouchableOpacity key={t} style={[styles.tab, t === tab && styles.tabOn]} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: t === tab }} accessibilityLabel={t}>
-                <Text style={[styles.tabText, t === tab && { color: colors.onAccent }]}>{t}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-        <ScrollView contentContainerStyle={styles.body} indicatorStyle="white"
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {['Stats', 'Badges', ...(mine ? ['Rivals'] : [])].map((t) => (
+            <TouchableOpacity key={t} style={[styles.tab, t === tab && styles.tabOn]} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: t === tab }} accessibilityLabel={t}>
+              <Text style={[styles.tabText, t === tab && { color: colors.onAccent }]}>{t}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <ScrollView key={tab} contentContainerStyle={styles.body} indicatorStyle="white"
           refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.accent} onRefresh={() => { setRefreshing(true); load(); }} />}>
           {problem && <Panel label="Couldn't load the stats"><Text style={styles.note}>{problem} Pull down to try again.</Text></Panel>}
           {!page && !problem && <ActivityIndicator color={colors.accent} size="large" style={{ marginTop: 60 }} />}
-          {page && page.versus && (
+          {page && page.versus && tab === 'Stats' && (
             <Panel label="You against them">
               <Text style={styles.value}>{page.versus.played ? `You won ${page.versus.won}, lost ${page.versus.lost}${page.versus.draws ? ` and drew ${page.versus.draws}` : ''}` : 'No duels yet'}</Text>
               {page.versus.played > 0 && <ScoreBar won={page.versus.won} lost={page.versus.lost} />}
               <AppButton title="Challenge" icon="zap" style={{ marginTop: 12 }} onPress={() => challenge(username)} accessibilityLabel={`Challenge ${username} to a duel`} />
             </Panel>
           )}
-          {page && (tab === 'Stats' || !mine) && <Stats stats={page.stats} mine={mine} />}
+          {page && tab === 'Stats' && <Stats stats={page.stats} mine={mine} />}
+          {page && tab === 'Badges' && <Badges badges={page.badges || []} shown={shown} onOpen={setLooking} />}
           {page && mine && tab === 'Rivals' && <Rivals rivals={page.rivals} month={page.month} me={me} onOpen={see} onChallenge={challenge} />}
         </ScrollView>
       </SafeAreaView>
       <Dialog visible={editing} width={0.88} height={600} onTouchOutside={() => setEditing(false)}>
         <DialogContent style={styles.edit}><EditProfileForm user={user} updateUser={saveUser} /></DialogContent>
+      </Dialog>
+      <Dialog visible={!!looking} width={0.82} onTouchOutside={() => setLooking(null)}>
+        <DialogContent>{looking && <BadgeDetail badge={looking} mine={mine} shown={looking.id === shown} saving={saving} onShow={show} />}</DialogContent>
       </Dialog>
     </LinearGradient>
   );
@@ -221,7 +298,17 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingRight: 16, paddingTop: 6, paddingBottom: 10 },
   back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.surfaceAlt },
-  player: { ...StyleSheet.flatten(type.heading), flex: 1, textAlign: 'left', marginHorizontal: 12, fontSize: 23 },
+  player: { ...StyleSheet.flatten(type.heading), textAlign: 'left', fontSize: 23 },
+  wearing: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  wearingName: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: colors.textMuted },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 },
+  badge: { width: '33.33%', alignItems: 'center', paddingHorizontal: 4 },
+  badgeName: { marginTop: 6, fontSize: 14, lineHeight: 17, fontWeight: '700', color: colors.text, textAlign: 'center' },
+  badgeNote: { marginTop: 3, fontSize: 13, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  progress: { width: '64%', height: 4, marginTop: 6, backgroundColor: '#1C2947' },
+  detail: { alignItems: 'center', paddingTop: 22, paddingHorizontal: 4 },
+  detailName: { marginTop: 12, fontSize: 23, fontWeight: '800', textAlign: 'center' },
+  detailHow: { marginTop: 6, fontSize: 16, lineHeight: 22, color: colors.text, textAlign: 'center' },
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 4 },
   tab: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 4 },
   tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },

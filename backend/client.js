@@ -505,6 +505,11 @@ export async function playerStats(username, of = username) {
   return request('GET', `/stats?username=${encodeURIComponent(username)}&of=${encodeURIComponent(of)}`);
 }
 
+// The badge beside your name in duels (one you've earned), or null for none.
+export async function showBadge(username, badge) {
+  return request('POST', '/badges/show', { body: { username, badge } });
+}
+
 export async function liveDuels(username) {
   const { duels } = await request('GET', `/duel/live?username=${encodeURIComponent(username)}`);
   return duels;

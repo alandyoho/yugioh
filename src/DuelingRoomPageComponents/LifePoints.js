@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, StyleSheet, Animated } from "react-native
 import Modal from "../components/AppModal"
 import { createAudioPlayer } from "expo-audio"
 import { colors } from '../ui/duelTheme';
+import Badge from '../components/Badge';
+import { badgeOf } from '../../server/shared/badges';
 import { DuelButton, DuelWindow, TerminalPanel, palette, terminalText } from '../ui/terminal';
 
 // Life Points: a large number for each player that counts to its new value when it changes,
@@ -60,16 +62,20 @@ export class LifePointsCounter extends Component {
     render() {
         const { shown } = this.state
         const { name, hand, active } = this.props
+        const badge = badgeOf(this.props.badge)
         const value = typeof shown === "number" ? shown : 8000
         const low = value <= LOW_LIFE_POINTS
         const scale = this.pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] })
         return (
             <TouchableOpacity onPress={this.props.onPress} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={this.props.style}
-                accessibilityRole="button" accessibilityLabel={`${name}: ${Math.max(0, value)} Life Points, ${hand} in hand`}>
+                accessibilityRole="button" accessibilityLabel={`${name}${badge ? `, ${badge.name} badge` : ""}: ${Math.max(0, value)} Life Points, ${hand} in hand`}>
                 <TerminalPanel tone={low ? "amber" : active ? "cyan" : "muted"} active={active} cut={9} contentStyle={styles.counter}>
                     <Text style={terminalText.telemetry} numberOfLines={1}>{name}</Text>
                     <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={[terminalText.value, low && styles.low, { transform: [{ scale }] }]}>{Math.max(0, value)}</Animated.Text>
-                    <Text style={terminalText.telemetry} numberOfLines={1}>{`HAND ${hand}`}</Text>
+                    <View style={styles.hand}>
+                        {badge && <Badge id={badge.id} size={18} />}
+                        <Text style={terminalText.telemetry} numberOfLines={1}>{`HAND ${hand}`}</Text>
+                    </View>
                 </TerminalPanel>
             </TouchableOpacity>
         )
@@ -156,6 +162,7 @@ export class LifePointsCalculator extends Component {
 
 const styles = StyleSheet.create({
     counter: { alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 9 },
+    hand: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
     low: { color: palette.amber },
     dim: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", alignItems: "center" },
     box: { width: "88%", maxWidth: 380, padding: 14 },
