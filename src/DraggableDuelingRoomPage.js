@@ -52,7 +52,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { evenSplitMost, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { evenSplitMost, tieCard, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -1912,6 +1912,9 @@ class DraggableDuelingRoomPage extends Component {
                     lastPicks = options.filter(o => keys.includes(o.key))
                     if (step.pick.target) lastTargets = lastPicks
                     if (step.saysLevel && lastPicks[0]) declared = { level: levelOf(lastPicks[0].card) } // Monster Slots
+                    // Safe Zone, Battle-Scarred: this card is tied to the monster chosen (it leaves with it).
+                    const tied = step.tie ? tieCard(mine, self, card, lastPicks[0], lastPicks[0] && lastPicks[0].side === "mine" ? this.state.thisBoard : this.state.thatBoard) : mine
+                    if (tied !== mine) { await this.writeBoards(tied, theirs, { mine, theirs }); mine = tied }
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
                     continue
                 }
@@ -2304,16 +2307,7 @@ class DraggableDuelingRoomPage extends Component {
                 if (!step.keepMoved) lastMoved = r.moved
                 if (r.replaced) replaced.push(...r.replaced)
                 // Fiendish Chain: tie this card to the monster it targets (it leaves with it).
-                if (step.tie && self && self.zone === "spelltraps" && picks.length && picks[0].zone === "monsters") {
-                    const st = [...r.mine.st]
-                    const slot = st[self.index]
-                    const here = slot && slot.card ? slot.card : slot
-                    const on = picks[0]
-                    if (here && here.exists && sameCopy(here, card)) {
-                        st[self.index] = { ...here, equippedTo: { board: on.side === "mine" ? this.state.thisBoard : this.state.thatBoard, index: on.index, id: on.card.id, ...uidOf(on.card) } }
-                        r.mine = { ...r.mine, st }
-                    }
-                }
+                if (step.tie) r.mine = tieCard(r.mine, self, card, picks[0], picks[0] && picks[0].side === "mine" ? this.state.thisBoard : this.state.thatBoard)
                 // Call of the Haunted and the like: tie this card to the monster it summoned.
                 if (step.bond && self && self.zone === "spelltraps" && r.placed.length) {
                     const st = [...r.mine.st]
