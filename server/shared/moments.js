@@ -404,6 +404,8 @@ const OTHERS = [
   [/^you draw "([^"]+)" during your Draw Phase$/i, (m, x) => drawnBy(x, 'mine', (d) => d.phase === 'draw' && x.f.duel.turnPlayer === x.f.me, { names: [m[1]] })],
   // Summons.
   // Automatic Laser.
+  // Forced Requisition: monsters, Spells and Traps that went from your hand to the graveyard.
+  [/^you discard from your hand$/i, (m, x) => { const n = x.f.left.filter((y) => y.side === 'mine' && y.zone === 'graveyard' && y.fromHand).length; return n ? { discarded: n } : null; }],
   [/^your opponent Normal or Special Summons a monster with (\d+) or more ATK$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'theirs' && ['normal', 'special'].includes(y.how) && !y.card.set && Number(y.card.atk) >= Number(m[1])); return s ? about(s) : null; }],
   [/^(your opponent|you) (Normal or Flip|Normal or Special|Normal|Flip|Special|Tribute|Synchro|Xyz)? ?Summons? (?:an? )?(.*?)(?:monsters?|Monsters?|"([^"]+)")( from their hand| from the Extra Deck| from their Main Deck)?$/i, (m, x) => {
     const side = /opponent/i.test(m[1]) ? 'theirs' : 'mine', how = (m[2] || '').toLowerCase();
@@ -748,6 +750,8 @@ export function findMoments(before, after, { me, board }) {
     if (p.set && (p.zone === 'monsters' || (p.card.setTurn != null && p.card.setTurn === f.turn) || (p.card.race !== 'Quick-Play' && !/Trap/.test(p.card.type || '')))) continue;
     for (const w of watchers(p.card)) {
       const from = w.effect.from || [];
+      // Forced Requisition: what it does when activated, and once it's face-up.
+      if ((w.effect.whileSet && !p.set) || (w.effect.whileUp && p.set)) continue;
       const x = { ...p, f };
       // Where the effect is used from; a card about its own Summon or leaving is wherever that put it.
       if (w.about === 'other' && !from.includes(p.zone)) continue;
@@ -762,6 +766,7 @@ export function findMoments(before, after, { me, board }) {
       const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, ...(hit.materials ? { materials: hit.materials } : {}), ...(hit.gap != null ? { gap: hit.gap } : {}), id: hit.card.id, ...uidOf(hit.card) } } : {};
       // The monster it just destroyed (Winged Sage Falcos).
       if (hit.damage) where.damage = hit.damage;
+      if (hit.discarded) where.discarded = hit.discarded;
       if (hit.killed) where.battled = { side: hit.killed.side, zone: hit.killed.zone, index: hit.killed.index, id: hit.killed.card.id, ...uidOf(hit.killed.card) };
       // "the monster that destroyed it": still on the field.
       if (w.about === 'left' && hit.battle && hit.foe) { const side = hit.field && hit.field.s === 'mine' ? 'theirs' : 'mine'; const k = ((f.now[side] || {}).m1 || []).findIndex((z) => { const c = on(z); return c && sameCopy(c, hit.foe); }); if (k >= 0) where.battled = { side, zone: 'monsters', index: k, id: hit.foe.id, ...uidOf(hit.foe) }; }

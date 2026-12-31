@@ -245,6 +245,9 @@ export const ACTIVATION_RESPONSES = {
   'Dark General Freed': { kinds: ['spell'], from: 'm1', detach: 0, judged: 'that targets a face-up DARK monster you control', partial: true, covers: /^Negate any Spell effects that target a face-up DARK monster/i },
   Carrierroid: { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, opponentsOnly: true, discard: 'any', destroyMonster: true, judged: 'that targets and destroys a Spell or Trap Card you control' },
   Malfunction: { kinds: ['trap'], pay: 500, setAgain: true },
+  Gagagarush: { kinds: ['monster'], opponentsOnly: true, onField: true, destroyMonster: true, boardNeeds: [{ faceUpMine: { named: 'Gagaga' } }], judged: 'that targets a face-up "Gagaga" monster you control', thenHit: true, then: "Inflict damage to your opponent equal to the destroyed monster's ATK or DEF, whichever is higher.",
+    thenSteps: [{ do: 'choose', pick: { from: ['graveyard'], side: 'either', filter: { kind: 'monster' }, n: 1, all: true, upTo: false }, say: 'The destroyed monster' },
+      { do: 'lp', who: 'opponent', amount: 0, higherOfLast: -1, say: "Your opponent takes damage equal to the destroyed monster's ATK or DEF, whichever is higher" }] },
   'Guard Mines': { kinds: ['spell', 'trap', 'monster'], destroyMonster: true, judged: 'that would target and destroy 1 monster you control', then: 'Inflict 500 damage to your opponent.', thenSteps: [{ do: 'lp', who: 'opponent', amount: -500 }] },
   'Memory Loss': { kinds: ['monster'], onField: true, opponentsOnly: true, negateOnly: true, inAttack: true, toDefense: true },
   Overwhelm: { kinds: ['trap', 'monster'], destroyMonster: true, boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', faceUp: true, levelMin: 7, tributeSummoned: true } }] },
@@ -883,11 +886,22 @@ export function applyChainRule(previous, next) {
     }
     negatedAt.add(target.at);
     // "..., then you can ...": offered to its player once the Chain is done (triggers.js).
-    if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, at: link.at, turn: next.duel.turn });
+    if (entry.then) followUps.push({ user: link.by, id: link.id, name: link.response, target: target.name, ...(entry.thenHit ? { chosen: [copyKey(target)] } : {}), at: link.at, turn: next.duel.turn });
     events.push({ by: link.by, kind: 'negatedActivation', name: link.response, target: target.name });
     if (entry.oncePerTurn) used.push(responseUse(link, next.duel.turn));
   }
   const negated = links.map((l) => negatedAt.has(l.at));
+  // Fabled Dianaira: once per turn, the first Normal Spell of her player's opponent becomes "Your opponent discards 1 card".
+  if (!negated[0] && !retarget && links[0].kind === 'spell' && (links[0].normal || p.normal)) {
+    const foe = other(links[0].board), by = next[BOARD_OF[foe]];
+    const queen = (boards[foe].m1 || []).map(cardIn).find((c) => exists(c) && !c.set && !c.negated && c.name === 'Fabled Dianaira');
+    const key = 'Fabled Dianaira#becomes';
+    if (queen && !(next.duel.used || []).some((u) => u && u.key === key && u.by === by && u.turn === next.duel.turn)) {
+      retarget = { by, name: queen.name, id: queen.id, where: 'dianaira' };
+      used.push({ by, key, turn: next.duel.turn });
+      events.push({ by, kind: 'effectBecame', name: queen.name, target: links[0].name });
+    }
+  }
   // A Summon response at the bottom that wasn't negated: it resolves (the server does it, as
   // there's no one waiting to carry it out).
   const base = links[0];
@@ -922,6 +936,8 @@ export const AFTER_BATTLE = {
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 card from your hand to the graveyard' }] },
   'Reanimation Wave': { then: 'Special Summon the selected Synchro Monster from your Graveyard.', chosen: true,
     thenSteps: [{ do: 'move', pick: { from: ['graveyard'], side: 'mine', filter: { kind: 'monster', frame: 'synchro' }, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon the selected Synchro Monster from your graveyard' }] },
+  'Desperate Tag': { then: 'Special Summon 1 Level 4 or lower Warrior monster from your hand.', thenNeeds: [{ pile: 'hand', min: 1, filter: { kind: 'monster', race: 'Warrior', levelMax: 4 } }],
+    thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'monster', race: 'Warrior', levelMax: 4 }, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon 1 Level 4 or lower Warrior monster from your hand' }] },
   'Fake Explosion': { then: 'Special Summon 1 "Summon Reactor SK" from your hand or Graveyard.' },
 };
 // The effect a duel.followUps entry offers its player: the card's `then` words, read as an effect.
@@ -932,7 +948,8 @@ export function followUpEffect(x, card) {
   const read = parseActions({ id: `then:${x.name}`, name: x.name, type: (card && card.type) || 'Trap Card', race: 'Normal', desc: entry.then });
   // Retort: "a card with that name", the negated card's.
   const steps = entry.sameNameInGY ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, names: [x.target] } } }))
-    : entry.chosen ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, ids: x.chosen || [] } } })) : entry.thenSteps;
+    : entry.chosen ? entry.thenSteps.map((st) => ({ ...st, pick: { ...st.pick, filter: { ...st.pick.filter, ids: x.chosen || [] } } }))
+    : entry.thenHit ? entry.thenSteps.map((st) => (st.pick ? { ...st, pick: { ...st.pick, filter: { ...st.pick.filter, ids: x.chosen || [] } } } : st)) : entry.thenSteps;
   if (steps) return { text: entry.then, steps, note: null, from: ['monsters', 'graveyard', 'spelltraps'], trigger: 'followUp', noResponse: true, ...needs };
   const effect = read.effects[0];
   return effect && !read.left.length ? { ...effect, trigger: 'followUp', limit: undefined, noResponse: true, text: entry.then, ...needs } : null;
@@ -941,7 +958,9 @@ export function followUpEffect(x, card) {
 // Artifact Durendal: what the answered effect does instead, for the player who activated it.
 export const BECOMES = { do: 'move', pick: { from: ['spelltraps'], side: 'theirs', filter: { kind: 'spelltrap' }, n: 1, all: false, upTo: false }, to: 'graveyard', destroy: true };
 // What an activated effect turns into, by the answer's retarget (Artifact Durendal, Dark Deal).
-export const BECAME = { becomes: BECOMES, discards: { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: false, upTo: false, random: true }, to: 'graveyard', discard: true } };
+export const BECAME = { becomes: BECOMES, discards: { do: 'move', pick: { from: ['hand'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: false, upTo: false, random: true }, to: 'graveyard', discard: true },
+  // Fabled Dianaira: "Your opponent discards 1 card", which they choose.
+  dianaira: { do: 'theirStep', step: { do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', discard: true, say: 'Discard 1 card' }, say: 'Your opponent discards 1 card' } };
 // Whether a sentence of this card is its answer to an activation (the report).
 export const isResponseSentence = (card, sentence) => { const e = ACTIVATION_RESPONSES[card && card.name]; return !!(e && e.covers && e.covers.test(sentence)); };
 // "Neither player can activate cards or effects in response to this card's activation" (Super

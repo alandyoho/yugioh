@@ -17,7 +17,7 @@ import { BECAME } from '../shared/activation-responses.js';
 import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
-import { parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange, notePaid, controlsNow } from '../shared/card-actions.js';
+import { prisonerOf, parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange, notePaid, controlsNow } from '../shared/card-actions.js';
 import { xyzLevelLock } from '../shared/turn-locks.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement, xyzLevelFits } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
@@ -316,7 +316,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   if (answer && answer.reflect === 'spare') effect = { ...effect, steps: effect.steps.map((st) => (st.pick && st.destroy ? { ...st, pick: { ...st.pick, side: 'mine' } } : st)) };
   let retarget = (answer && answer.retarget) || null;
   // Artifact Durendal: the effect becomes "Destroy 1 Spell/Trap Card your opponent controls" (its costs were paid).
-  if (retarget && BECAME[retarget.where]) { const became = BECAME[retarget.where]; retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), became] }; }
+  if (retarget && BECAME[retarget.where]) { const became = BECAME[retarget.where === 'dianaira' ? 'discards' : retarget.where]; retarget = null; effect = { ...effect, steps: [...effect.steps.filter((st) => st.cost), became] }; }
   let lastPicks = [];
   let paidPicks = [], summonedSelf = null; // as in the duel screen: cards paid as a cost; this card once it Summons itself
   let lastTargetPick = null;
@@ -675,6 +675,8 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     let picks = (theirs1 || (again && again.length ? again : step.pick.battled || step.pick.battling || step.pick.random ? options : pickFor(step, named || options))).map((o) => ({ ...o }));
     if (step.pick.target) lastTargetPick = JSON.stringify(step.pick);
     if (!picks.length) continue;
+    // Skill Prisoner: the effect is negated.
+    if (prisonerOf(card, step, picks, turn)) return null;
     // Shift, Fairy's Hand Mirror: you choose the new target of the bot's effect.
     if (retarget && step.pick.target && picks.length === 1 && ['monsters', 'spelltraps'].includes(picks[0].zone)) {
       const others = options.filter((o) => o.key !== picks[0].key && ['monsters', 'spelltraps'].includes(o.zone) && (retarget.where !== 'own' || o.side === 'theirs') && (retarget.where !== 'self' || sameCopy(o.card, retarget)));

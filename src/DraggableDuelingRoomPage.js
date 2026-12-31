@@ -52,7 +52,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { evenSplitMost, tieCard, notePaid, controlsNow, copyableEffects, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, copyableEffects, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -2048,7 +2048,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Used during damage calculation: this battle's result ("you take no battle damage
                 // from that battle": duel.pendingAttack.modifiers).
                 if (step.do === "battleMod") {
-                    const w = battleModWrite(this.roomNow().duel, step.mod, me, step.revives ? { afterBattle: { name: card.name, id: card.id, user: me, chosen: lastPicks.map(p => copyKey(p.card)) } } : {})
+                    const w = battleModWrite(this.roomNow().duel, step.mod, me, step.revives ? { afterBattle: { name: card.name, id: card.id, user: me, chosen: lastPicks.map(p => copyKey(p.card)) } } : step.summons ? { afterBattle: { name: card.name, id: card.id, user: me } } : {})
                     if (w) await this.updateDuel(w)
                     done.push(describeStep(step))
                     continue
@@ -2246,6 +2246,9 @@ class DraggableDuelingRoomPage extends Component {
                         if (!wrong) break
                     }
                 }
+                // Skill Prisoner: the card it targets is guarded this turn.
+                const guarded = prisonerOf(card, step, picks, this.state.duel && this.state.duel.turn)
+                if (guarded) throw Object.assign(new Error(""), { quiet: true, negated: { by: them, name: "Skill Prisoner" } })
                 // Shift, Fairy's Hand Mirror: your opponent chose to move your one target: they pick the new one.
                 if (retarget && step.pick.target && picks.length === 1 && ["monsters", "spelltraps"].includes(picks[0].zone)) {
                     const others = options.filter(o => o.key !== picks[0].key && ["monsters", "spelltraps"].includes(o.zone)

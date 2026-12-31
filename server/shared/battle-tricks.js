@@ -171,6 +171,8 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
       if (e.foeHigherAtk && atk(o) <= atk(m)) return;
       // Catapult Zone: "if a monster you control would be destroyed by battle".
       if (e.dcWouldDie && !iWouldDie) return;
+      // Desperate Tag: "a face-up Attack Position monster you control".
+      if (e.dcInAttack && (mineCard.set || mineCard.defensePosition)) return;
       const f = e.dcFilter;
       if (f && f.race && String(mineCard.race || '').toLowerCase() !== f.race.toLowerCase()) return;
       if (f && f.named && !String(mineCard.name || '').includes(f.named)) return;

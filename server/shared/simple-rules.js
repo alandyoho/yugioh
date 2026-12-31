@@ -33,6 +33,7 @@ const GHOSTRICK_FIELDS = ['Ghostrick Parade', 'Ghostrick Museum', 'Ghostrick Man
 export const NO_TRAPS = /When this card is Normal Summoned(?: successfully[,:] no Trap Cards can be activated|, Trap Cards cannot be activated)/i;
 // The sentences each rule stands for.
 const COVERS = {
+  'Fabled Dianaira': [/^You can Tribute Summon this card in face-up Attack Position by Tributing 1 "Fabled"/i, /^Once per turn, the first opponent's Normal Spell Card effect to resolve becomes/i],
   "Koa'ki Meiru Doom": [/^Negate the effects of LIGHT and DARK monsters that activate during the Main Phase/i],
   "Gravekeeper's Shaman": [/^Negate all monster effects that activate in the (?:GY|Graveyard), except "Gravekeeper's" monsters/i, /^While "Necrovalley" is on the field, your opponent cannot activate Field Spell Cards/i],
   Horseytail: [/^When this Token is destroyed by battle with a Plant/i],
