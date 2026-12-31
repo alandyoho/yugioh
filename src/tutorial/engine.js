@@ -14,6 +14,7 @@
 //   chains: cards can be answered with cards (chain.js). foeHand: how many cards Vex holds. foeTurn: it's his turn.
 //     A Spell & Trap Zone can then also hold { k, up } (face-up) and { k, seen } (Set, but you know what it is)
 //   extra: your Extra Deck (extra.js). swarm: each of Vex's monsters attacks on his turn, not only the first
+//   foeDeck: monsters Vex can still Special Summon from his Deck. A monster's effect: see `use` in CARDS and sentAway().
 //   hand: card keys. summoned: whether this turn's Normal Summon or Set is used.
 
 import { fuse, fusionsFor, materialsWrong, specialMoves, specialSummon } from './extra.js';
@@ -31,7 +32,7 @@ export const CARDS = {
   skull: { id: 70781052, name: 'Summoned Skull', level: 6, atk: 2500, def: 1200, kind: 'Fiend', desc: 'A fiend with dark powers for confusing the enemy. Among the Fiend-Type monsters, this monster boasts considerable force.' },
   magician: { id: 46986414, name: 'Dark Magician', level: 7, atk: 2500, def: 2100, kind: 'Spellcaster', desc: 'The ultimate wizard in terms of attack and defense.' },
   dragon: { id: 89631139, name: 'Blue-Eyes White Dragon', level: 8, atk: 3000, def: 2500, kind: 'Dragon', desc: 'This legendary dragon is a powerful engine of destruction. Virtually invincible, very few have faced this awesome creature and lived to tell the tale.' },
-  kuriboh: { id: 40640057, name: 'Kuriboh', level: 1, atk: 300, def: 200, kind: 'Fiend', desc: "During damage calculation, if your opponent's monster attacks (Quick Effect): You can discard this card; you take no battle damage from that battle." },
+  kuriboh: { id: 40640057, name: 'Kuriboh', level: 1, atk: 300, def: 200, kind: 'Fiend', effect: true, desc: "During damage calculation, if your opponent's monster attacks (Quick Effect): You can discard this card; you take no battle damage from that battle." },
   // sort: 'Normal', 'Equip', 'Quick-Play' or 'Trap'.
   fissure: { id: 66788016, name: 'Fissure', sort: 'Normal', kind: 'Normal Spell', desc: 'Destroy the 1 face-up monster your opponent controls that has the lowest ATK (your choice, if tied).' },
   hinotama: { id: 46130346, name: 'Hinotama', sort: 'Normal', kind: 'Normal Spell', desc: 'Inflict 500 damage to your opponent.' },
@@ -56,6 +57,18 @@ export const CARDS = {
   gaia: { id: 97204936, name: 'Gaia Knight, the Force of Earth', level: 6, atk: 2600, def: 800, kind: 'Warrior', from: 'synchro', desc: '1 Tuner + 1 or more non-Tuner monsters' },
   archfiend: { id: 45815891, name: 'Scrap Archfiend', level: 7, atk: 2700, def: 1800, kind: 'Fiend', from: 'synchro', desc: '1 Tuner + 1 or more non-Tuner monsters' },
   blackskull: { id: 11901678, name: 'Black Skull Dragon', level: 9, atk: 3200, def: 2500, kind: 'Dragon', from: 'fusion', fuse: ['skull', 'redeyes'], desc: 'Summoned Skull + Red-Eyes Black Dragon' },
+  // Unit 7. effect: a monster whose text matters. use: an effect you use yourself, 'once' a turn or by a 'tribute'.
+  vortex: { id: 69162969, name: 'Lightning Vortex', sort: 'Normal', kind: 'Normal Spell', desc: 'Discard 1 card; destroy all face-up monsters your opponent controls.' },
+  taker: { id: 81510157, name: 'Soul Taker', sort: 'Normal', kind: 'Normal Spell', desc: 'Target 1 face-up monster your opponent controls; destroy that target, then your opponent gains 1000 LP.' },
+  smashing: { id: 97169186, name: 'Smashing Ground', sort: 'Normal', kind: 'Normal Spell', desc: 'Destroy the 1 face-up monster your opponent controls that has the highest DEF (your choice, if tied).' },
+  lord: { id: 17985575, name: 'Lord of D.', level: 4, atk: 1200, def: 1100, kind: 'Spellcaster', effect: true, desc: 'Neither player can target Dragon monsters on the field with card effects.' },
+  rat: { id: 97017120, name: 'Giant Rat', level: 4, atk: 1400, def: 1450, kind: 'Beast', effect: true, desc: 'When this card is destroyed by battle and sent to the Graveyard: You can Special Summon 1 EARTH monster with 1500 or less ATK from your Deck, in Attack Position.' },
+  slicer: { id: 17415895, name: 'Volcanic Slicer', level: 4, atk: 1800, def: 1200, kind: 'Pyro', effect: true, use: 'once', desc: 'Once per turn, you can inflict 500 damage to your opponent. If you activate this effect, this card cannot attack during this turn.' },
+  cannon: { id: 11384280, name: 'Cannon Soldier', level: 4, atk: 1400, def: 1300, kind: 'Machine', effect: true, use: 'tribute', desc: 'You can Tribute 1 monster; inflict 500 damage to your opponent.' },
+  dandy: { id: 15341821, name: 'Dandylion', level: 3, atk: 300, def: 300, kind: 'Plant', effect: true, desc: 'If this card is sent to the Graveyard: Special Summon 2 "Fluff Tokens" (Plant-Type/WIND/Level 1/ATK 0/DEF 0) in Defense Position. These Tokens cannot be Tributed for a Tribute Summon during the turn they are Special Summoned.' },
+  peten: { id: 52624755, name: 'Peten the Dark Clown', level: 3, atk: 500, def: 1200, kind: 'Spellcaster', effect: true, desc: 'When this card is sent to your Graveyard: You can banish this card from your Graveyard; Special Summon 1 "Peten the Dark Clown" from your hand or Deck.' },
+  // Not a real card: it has no number, and its picture comes with the app.
+  token: { name: 'Fluff Token', token: true, level: 1, atk: 0, def: 0, kind: 'Plant', effect: true, desc: 'Special Summoned by the effect of "Dandylion".' },
 };
 export const PHASES = ['draw', 'standby', 'main1', 'battle', 'main2', 'end'];
 export const HAND_LIMIT = 6;
@@ -72,8 +85,8 @@ export const atkOf = (m) => CARDS[m.k].atk + m.boost + m.rush;
 
 // { mine: { 2: 'ox' }, foe: {}, hand: ['fang'], vex: 1700 } -> a board.
 // positions: monsters can be turned and flipped. spells: Spell & Trap Zones are in play. turns: how many turns there are, with Vex attacking after each.
-export const makeBoard = ({ you = 8000, vex = 8000, mine, foe, back, foeBack, hand = [], positions = false, spells = false, turns = 0, plays = [], phase = null, deck = [], first = false, chains = false, foeHand = 0, foeTurn = false, extra = null, swarm = false } = {}) =>
-  ({ you, vex, mine: row(mine), foe: row(foe), back: backRow(back), foeBack: backRow(foeBack), hand: [...hand], summoned: false, positions, spells, turns, turn: 1, plays, phase, deck: [...deck], drawn: false, first, ...(extra && { extra: [...extra] }), ...(swarm && { swarm }), ...(chains && { chains, foeHand, foeTurn }) });
+export const makeBoard = ({ you = 8000, vex = 8000, mine, foe, back, foeBack, hand = [], positions = false, spells = false, turns = 0, plays = [], phase = null, deck = [], first = false, chains = false, foeHand = 0, foeTurn = false, extra = null, swarm = false, foeDeck = null } = {}) =>
+  ({ you, vex, mine: row(mine), foe: row(foe), back: backRow(back), foeBack: backRow(foeBack), hand: [...hand], summoned: false, positions, spells, turns, turn: 1, plays, phase, deck: [...deck], drawn: false, first, ...(extra && { extra: [...extra] }), ...(swarm && { swarm }), ...(foeDeck && { foeDeck: [...foeDeck] }), ...(chains && { chains, foeHand, foeTurn }) });
 
 export const zoneOf = (zones, k) => zones.findIndex((m) => m && m.k === k);
 const has = (zones) => zones.some(Boolean);
@@ -87,6 +100,13 @@ export function tributeZones(board, k, zone) {
   return zones.slice(0, tributesFor(k));
 }
 
+// Lord of D. keeps Dragons from being targeted, on both sides.
+const shielded = (board, k) => CARDS[k].kind === 'Dragon' && [...board.mine, ...board.foe].some((m) => m && m.k === 'lord' && m.pos !== 'set');
+// What you could try to target with it, protected or not.
+export const aimsFor = (board, k) => (k === 'taker' ? board.foe.map((m, zone) => (m && m.pos !== 'set' ? { side: 'foe', zone } : null)).filter(Boolean) : targetsFor(board, k));
+// What could be discarded for a card's cost, or null when it has none.
+export const paysFor = (board, k) => (k === 'vortex' ? board.hand.filter((h) => h !== k) : null);
+
 // What a card can be used on, as { side, zone }. null: it doesn't need a target. A lesson only offers
 // the side it helps on: nobody learns anything from equipping his monster.
 export function targetsFor(board, k) {
@@ -94,6 +114,12 @@ export function targetsFor(board, k) {
   if (k === 'nuzzler' || k === 'rush') return on('mine', (m) => m.pos !== 'set');
   if (k === 'typhoon') return on('foeBack', () => true);
   if (k === 'book') return on('foe', (m) => m.pos !== 'set');
+  if (k === 'taker') return on('foe', (m) => m.pos !== 'set' && !shielded(board, m.k));
+  if (k === 'smashing') {
+    const up = on('foe', (m) => m.pos !== 'set');
+    const high = Math.max(...up.map((t) => CARDS[board.foe[t.zone].k].def));
+    return up.filter((t) => CARDS[board.foe[t.zone].k].def === high);
+  }
   if (k === 'fissure') {
     const up = on('foe', (m) => m.pos !== 'set');
     const low = Math.min(...up.map((t) => atkOf(board.foe[t.zone])));
@@ -102,13 +128,19 @@ export function targetsFor(board, k) {
   return null;
 }
 const noTarget = (board, k) => targetsFor(board, k)?.length === 0;
-const cantUse = (board, k) => (k === 'poly' && !fusionsFor(board).length ? 'noFusion' : noTarget(board, k) ? 'noTarget' : null);
+const cantUse = (board, k, target) => {
+  if (k === 'poly' && !fusionsFor(board).length) return 'noFusion';
+  if (paysFor(board, k)?.length === 0) return 'noCost';
+  if (noTarget(board, k) || (k === 'vortex' && !board.foe.some((m) => m && m.pos !== 'set'))) return 'noTarget';
+  return k === 'taker' && target && !targetsFor(board, k).some((t) => t.zone === target.zone) ? 'protected' : null;
+};
 
 // Why a move isn't allowed, or null.
-//   { type: 'cast', card, zone, target }    use a Spell from the hand   { type: 'place', card, zone }  Set a Spell or Trap
+//   { type: 'cast', card, zone, target, pay }  use a Spell from the hand; pay: the card discarded for it   { type: 'place', card, zone }  Set a Spell or Trap
 //   { type: 'activate', zone, target }      use a Set one on your turn
 //   { type: 'summon', card, zone, how: 'atk' | 'set' }   { type: 'attack', from, to }  (to: null for a direct attack)
 //   { type: 'special', card, zones, zone }   from the Extra Deck, with the monsters in zones
+//   { type: 'effect', zone, target }   use a monster's effect; target: the monster it Tributes
 //   { type: 'turn', zone }  change position or flip      { type: 'end' }  end the turn
 //   { type: 'draw' }   { type: 'next' }  go to the next phase   { type: 'discard', card }  down to the hand limit
 const goingFirst = (board) => board.first && board.turn === 1;
@@ -150,7 +182,7 @@ export function refuse(board, move) {
     if (board.back[move.zone]) return 'taken';
     if (move.type === 'place') return null;
     if (CARDS[move.card].sort === 'Trap') return 'trapFromHand';
-    return cantUse(board, move.card);
+    return cantUse(board, move.card, move.target);
   }
   if (move.type === 'activate') {
     const m = board.back[move.zone];
@@ -159,7 +191,13 @@ export function refuse(board, move) {
     if (m.fresh && sort === 'Trap') return 'freshTrap';
     if (m.fresh && sort === 'Quick-Play') return 'freshQuick';
     if (sort === 'Trap' && !(board.chains && m.k === 'desserts' && has(board.foe))) return 'notYet';
-    return cantUse(board, m.k);
+    return cantUse(board, m.k, move.target);
+  }
+  if (move.type === 'effect') {
+    const m = board.mine[move.zone], use = m && m.pos !== 'set' && CARDS[m.k].use;
+    if (!use || (move.target && !board.mine[move.target.zone])) return 'gone';
+    if (use === 'once' && m.used) return 'once';
+    return m.k === 'slicer' && m.hit ? 'burnLate' : null;
   }
   if (move.type === 'turn') {
     const m = board.mine[move.zone];
@@ -173,6 +211,7 @@ export function refuse(board, move) {
   if (me.pos === 'set') return 'faceDown';
   if (me.pos === 'def') return 'defending';
   if (me.hit) return 'hit';
+  if (me.k === 'slicer' && me.used) return 'burned';
   if (CARDS[me.k].level >= 4 && board.foeBack.some((m) => m && m.up && m.k === 'gravity')) return 'bound';
   if (move.to === null) return has(board.foe) ? 'guarded' : null;
   return board.foe[move.to] ? null : 'gone';
@@ -195,6 +234,11 @@ const REASONS = {
   freshQuick: 'You can’t use a Quick-Play Spell the turn you Set it.',
   notYet: 'A Trap waits for its moment. Read when it can be used.',
   noFusion: 'You don’t have the monsters your Fusion Monster needs.',
+  noCost: 'You have nothing to discard, so you can’t pay for that.',
+  protected: 'Lord of D. protects it: Dragons can’t be targeted.',
+  once: 'Once per turn, and you’ve used it.',
+  burned: 'Volcanic Slicer used its effect, so it can’t attack this turn.',
+  burnLate: 'Volcanic Slicer attacked, so it can’t use its effect this turn.',
   noTarget: 'There’s nothing for that card to work on right now.',
   mustDraw: 'Draw your card first. Tap your Deck.',
   drawn: 'You draw once, in your Draw Phase.',
@@ -231,12 +275,21 @@ function battle(attacker, defender) {
 
 const NOTHING = { damage: 0, hurt: null, lost: false, beat: false };
 
-const copy = (board) => ({ ...board, mine: [...board.mine], foe: [...board.foe], back: [...board.back], foeBack: [...board.foeBack], hand: [...board.hand], deck: [...board.deck], ...(board.extra && { extra: [...board.extra] }) });
+const copy = (board) => ({ ...board, mine: [...board.mine], foe: [...board.foe], back: [...board.back], foeBack: [...board.foeBack], hand: [...board.hand], deck: [...board.deck], ...(board.foeDeck && { foeDeck: [...board.foeDeck] }), ...(board.extra && { extra: [...board.extra] }) });
 // Your monster leaves, and what it was equipped with goes too.
 export const lose = (board, zone) => {
   board.mine[zone] = null;
   board.back = board.back.map((m) => (m && m.on === zone ? null : m));
 };
+
+// Cards that just went to the Graveyard. last: nothing has happened since. "When... you can" needs that; "if" doesn't.
+function sentAway(next, side, k, last) {
+  const free = next[side].map((m, z) => (m ? -1 : z)).filter((z) => z >= 0);
+  const pals = side === 'mine' ? next.deck : next.foeDeck || [];
+  if (k === 'dandy' && free.length > 1) for (const z of free.slice(0, 2)) next[side][z] = monster({ k: 'token', pos: 'def', fresh: true });
+  const pal = !last || !free.length ? -1 : k === 'peten' ? pals.indexOf('peten') : k === 'rat' ? pals.indexOf('fang') : -1;
+  if (pal >= 0) next[side][free[0]] = monster({ k: pals.splice(pal, 1)[0], fresh: true });
+}
 
 // A Spell does its work. It has already left the hand or its zone.
 function cast(next, k, zone, target, which) {
@@ -255,14 +308,28 @@ function cast(next, k, zone, target, which) {
     next.foe = next.foe.map(() => null);
     return { ...NOTHING, ...both };
   }
+  if (k === 'vortex') {
+    next.foe = next.foe.map((m) => (m && m.pos === 'set' ? m : null));
+    return { ...NOTHING, beat: true };
+  }
   const at = target || targetsFor(next, k)[0];
+  if (k === 'taker') next.vex += 1000;
   if (k === 'nuzzler') {
     next.mine[at.zone] = { ...next.mine[at.zone], boost: next.mine[at.zone].boost + 700 };
     next.back[zone] = { k, fresh: false, on: at.zone };
   }
   if (k === 'rush') next.mine[at.zone] = { ...next.mine[at.zone], rush: 700 };
-  if (k === 'typhoon' || k === 'fissure') next[at.side][at.zone] = null;
-  return { ...NOTHING, beat: k === 'fissure' };
+  if (['typhoon', 'fissure', 'taker', 'smashing'].includes(k)) next[at.side][at.zone] = null;
+  return { ...NOTHING, beat: ['fissure', 'taker', 'smashing'].includes(k) };
+}
+
+// The cost first, then the Spell, then what the discarded card does.
+function paid(next, move, k) {
+  const pay = paysFor(next, k) && (move.pay || paysFor(next, k)[0]);
+  if (pay) next.hand.splice(next.hand.indexOf(pay), 1);
+  const did = cast(next, k, move.zone, move.target, move.fuse);
+  if (pay) sentAway(next, 'mine', pay, false);
+  return did;
 }
 
 // The board after a legal move, and what happened: { damage, hurt: 'you' | 'vex' | null, lost, beat }.
@@ -276,14 +343,24 @@ export function play(board, move) {
   if (move.type === 'discard') { next.hand.splice(next.hand.indexOf(move.card), 1); return { board: next, ...NOTHING }; }
   if (move.type === 'cast' || move.type === 'place') {
     next.hand.splice(next.hand.indexOf(move.card), 1);
-    if (move.type === 'cast') return { board: next, ...cast(next, move.card, move.zone, move.target, move.fuse) };
+    if (move.type === 'cast') return { board: next, ...paid(next, move, move.card) };
     next.back[move.zone] = { k: move.card, fresh: true };
     return { board: next, ...NOTHING };
   }
   if (move.type === 'activate') {
     const { k } = next.back[move.zone];
     next.back[move.zone] = null;
-    return { board: next, ...cast(next, k, move.zone, move.target, move.fuse) };
+    return { board: next, ...paid(next, move, k) };
+  }
+  if (move.type === 'effect') {
+    const { k } = next.mine[move.zone];
+    const gone = CARDS[k].use === 'tribute' ? next.mine[(move.target || move).zone].k : null;
+    if (gone) lose(next, (move.target || move).zone);
+    else next.mine[move.zone] = { ...next.mine[move.zone], used: true };
+    next.vex = Math.max(0, next.vex - 500);
+    // The damage came after the Tribute, so a "when" is too late.
+    if (gone) sentAway(next, 'mine', gone, false);
+    return { board: next, ...NOTHING, damage: 500, hurt: 'vex' };
   }
   if (move.type === 'summon') {
     for (const z of tributeZones(board, move.card, move.zone)) next.mine[z] = null;
@@ -323,6 +400,8 @@ export function play(board, move) {
   else if (move.to !== null && next.foe[move.to].pos === 'set') next.foe[move.to] = { ...next.foe[move.to], pos: 'def' };
   const hurt = r.hurts && (r.hurts === 'defender' ? 'vex' : 'you');
   if (hurt) next[hurt] = Math.max(0, next[hurt] - r.damage);
+  if (r.attackerLost) sentAway(next, 'mine', mine.k, true);
+  if (r.defenderLost) sentAway(next, 'foe', board.foe[move.to].k, true);
   return { board: next, damage: r.damage, hurt, lost: r.attackerLost, beat: r.defenderLost };
 }
 
@@ -439,7 +518,7 @@ function endTurn(board, answers) {
   delete next.foeStep;
   if (next.phase) { next.phase = 'draw'; next.drawn = false; }
   if (next.swarm) next.foe = next.foe.map((m) => m && { ...m, hit: false });
-  next.mine = next.mine.map((m) => m && { ...m, hit: false, fresh: false, moved: false, rush: 0 });
+  next.mine = next.mine.map((m) => m && { ...m, hit: false, fresh: false, moved: false, rush: 0, ...(m.used && { used: false }) });
   next.back = next.back.map((m) => m && { ...m, fresh: false });
   next.summoned = false;
   next.turn += 1;
@@ -454,14 +533,16 @@ export function movesOn(board) {
   const on = (k) => targetsFor(board, k) || [null];
   for (const card of board.hand.filter(isSpell)) {
     moves.push({ type: 'place', card, zone: room });
-    for (const target of on(card)) moves.push({ type: 'cast', card, zone: room, target });
+    for (const target of on(card)) for (const pay of paysFor(board, card) || [null]) moves.push({ type: 'cast', card, zone: room, target, ...(pay && { pay }) });
   }
-  board.back.forEach((m, zone) => { if (m) for (const target of on(m.k)) moves.push({ type: 'activate', zone, target }); });
+  board.back.forEach((m, zone) => { if (m) for (const target of on(m.k)) for (const pay of paysFor(board, m.k) || [null]) moves.push({ type: 'activate', zone, target, ...(pay && { pay }) }); });
   for (const card of board.hand.filter((k) => !isSpell(k))) for (const how of ['atk', 'set']) moves.push({ type: 'summon', card, zone: tributesFor(card) ? board.mine.findIndex(Boolean) : free, how });
   moves.push(...specialMoves(board));
   board.mine.forEach((m, from) => {
     if (!m) return;
     moves.push({ type: 'turn', zone: from });
+    if (CARDS[m.k].use === 'once') moves.push({ type: 'effect', zone: from });
+    if (CARDS[m.k].use === 'tribute') board.mine.forEach((t, zone) => t && moves.push({ type: 'effect', zone: from, target: { side: 'mine', zone } }));
     if (!has(board.foe)) moves.push({ type: 'attack', from, to: null });
     board.foe.forEach((f, to) => f && moves.push({ type: 'attack', from, to }));
   });
@@ -505,13 +586,13 @@ function judgeMove(step, board, move) {
   if (step.act === 'answer' && move.type === 'answer') return { ok: true, ...play(board, move) };
   const no = refuse(board, move);
   const { act } = step;
-  if (act === 'refused') return no === step.why && (move.type !== 'special' || made(step, board, move)) ? { ok: true, refused: true, board } : { ok: false, say: step.wrong };
+  if (act === 'refused') return no === step.why && (move.type !== 'special' || made(step, board, move)) && (move.type !== 'effect' || board.mine[move.zone].k === step.card) ? { ok: true, refused: true, board } : { ok: false, say: step.wrong };
   if (no) return { ok: false, say: reasonFor(board, move, no) };
   if (act === 'solve') {
     const after = play(board, move);
     if (!after.board.vex) return { ok: true, ...after };
     // Once an attack can't win any more, playing out the rest of the hand would only be confusing.
-    const spent = (move.type === 'attack' || move.type === 'next' || after.trapped !== undefined) && board.spells && !board.turns && !canWin(after.board);
+    const spent = (['attack', 'next', 'effect'].includes(move.type) || after.trapped !== undefined) && board.spells && !board.turns && !canWin(after.board);
     if (isLost(after.board) || spent) return { ok: false, stuck: true, ...after };
     return { ok: null, ...after };
   }
@@ -535,6 +616,10 @@ function judgeMove(step, board, move) {
   }
   if (act === 'special' && move.type === 'special' && made(step, board, move)) return { ok: true, ...play(board, move) };
   if (act === 'attack' && move.type === 'attack' && board.mine[move.from].k === step.card) return { ok: true, ...play(board, move) };
+  if (act === 'effect' && move.type === 'effect' && board.mine[move.zone].k === step.card) {
+    if (step.target && board.mine[move.target.zone].k !== step.target) return { ok: false, say: step.wrongTarget };
+    return { ok: true, ...play(board, move) };
+  }
   if (act === 'turn' && move.type === 'turn' && board.mine[move.zone].k === step.card) return { ok: true, ...play(board, move) };
   if (act === 'place' && move.type === 'place' && move.card === step.card) return { ok: true, ...play(board, move) };
   if (act === 'cast' && (move.type === 'cast' || move.type === 'place') && move.card === step.card) {

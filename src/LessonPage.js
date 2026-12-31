@@ -7,7 +7,7 @@ import AppButton from './ui/AppButton';
 import { showMenu } from './components/duelAlert';
 import { colors, type } from './ui/theme';
 import { DuelWindow, haptic, MazeBackdrop, palette } from './ui/terminal';
-import { answerCard, answersTo, atkOf, CARDS, during, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, vexEvent, nextPhase, vexPlay, zoneOf } from './tutorial/engine';
+import { aimsFor, answerCard, answersTo, atkOf, CARDS, during, isSpell, judge, play, refuse, targetsFor, tributesFor, tributeZones, vexEvent, nextPhase, paysFor, vexPlay, zoneOf } from './tutorial/engine';
 import { addLink, askedNow, openChain, repliesOf, resolveChain, speedOf, vexReply } from './tutorial/chain';
 import { ChainResolving, ReplyPrompt } from './tutorial/ChainPanel';
 import { fusionsFor, isExtra, materialsWrong } from './tutorial/extra';
@@ -162,15 +162,15 @@ function LessonPage({ navigation, user }) {
       setGuide(drag ? { k: step.card, from: middle(a, r), to: middle(b, r) } : { at: middle(a, r) });
       return;
     }
-    if (['turn', 'end', 'phase', 'draw'].includes(step.act)) {
-      const spot = step.act === 'turn' ? cards.current[`mine-${step.card}`] : step.act === 'draw' ? deck.current : endButton.current;
+    if (['turn', 'effect', 'end', 'phase', 'draw'].includes(step.act) && !aiming) {
+      const spot = step.act === 'turn' || step.act === 'effect' ? cards.current[`mine-${step.card}`] : step.act === 'draw' ? deck.current : endButton.current;
       const [r, box] = await Promise.all([measure(root.current), measure(spot)]);
       if (live.current && r && box && box.width) setGuide({ at: middle(box, r), twice: step.act === 'turn' });
       return;
     }
     if (aiming) {
       const aim = aiming.targets.find((t) => board[t.side][t.zone].k === step.target);
-      const [r, box] = await Promise.all([measure(root.current), measure(aim && zones.current[aim.zone])]);
+      const [r, box] = await Promise.all([measure(root.current), measure(aim && (aim.side === 'foe' ? foes : zones).current[aim.zone])]);
       if (live.current && r && box) setGuide({ at: middle(box, r) });
       return;
     }
@@ -352,6 +352,8 @@ function LessonPage({ navigation, user }) {
     setBusy(false);
     if (verdict.ok) next();
     else if (move.type === 'end') setLine(vexSays(verdict));
+    // It was asking for a target, and now it has one.
+    else if (aiming) setLine({ who: 'juno', mood: 'calm', say: `Done. Vex has ${verdict.board.vex} Life Points left.` });
   };
 
   const tryMove = async (asked) => {
@@ -471,11 +473,26 @@ function LessonPage({ navigation, user }) {
         if (i < made.length && live.current) tryMove({ ...move, target: null, fuse: made[i] });
       });
     }
-    const targets = targetsFor(board, k);
+    if (paysFor(board, k) && !refuse(board, move)) {
+      const pays = paysFor(board, k);
+      return showMenu({ title: `${CARDS[k].name}: discard which card?`, options: [...pays.map((c) => CARDS[c].name), 'Cancel'], cancelButtonIndex: pays.length }, (i) => {
+        if (i < pays.length && live.current) tryMove({ ...move, target: null, pay: pays[i] });
+      });
+    }
+    const targets = aimsFor(board, k);
     if (refuse(board, move) || !targets || targets.length < 2) return tryMove({ ...move, target: targets ? targets[0] : null });
     setPicked(null);
     setAiming({ move, targets });
-    return setLine({ who: 'juno', mood: 'hint', say: `Now tap the monster ${CARDS[k].name} should go on.` });
+    return setLine({ who: 'juno', mood: 'hint', say: targets[0].side === 'foe' ? `Now tap the monster ${CARDS[k].name} should destroy.` : `Now tap the monster ${CARDS[k].name} should go on.` });
+  };
+  // Uses a monster's effect. A Tribute is chosen first, and it can be the monster itself.
+  const useMonster = (z) => {
+    const { k } = board.mine[z], move = { type: 'effect', zone: z };
+    if (step.act === 'effect' && k !== step.card) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (CARDS[k].use !== 'tribute' || refuse(board, move)) return tryMove(move);
+    setPicked(null);
+    setAiming({ move, targets: board.mine.map((m, zone) => (m ? { side: 'mine', zone } : null)).filter(Boolean) });
+    return setLine({ who: 'juno', mood: 'hint', say: `Now tap the monster to Tribute. It can even be ${CARDS[k].name}.` });
   };
   const castAt = (k, zone) => {
     if (!['cast', 'place', 'solve', 'survive', 'refused'].includes(step.act)) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
@@ -499,8 +516,9 @@ function LessonPage({ navigation, user }) {
     if (target) tryMove({ ...aiming.move, target });
   };
   const isTarget = (side_, zone) => !!aiming && aiming.targets.some((t) => t.side === side_ && t.zone === zone);
-  const attackFrom = (from) => {
-    const foe = board.foe.findIndex(Boolean);
+  // at: the monster it was pointed at. Anywhere else on his side means the first one.
+  const attackFrom = (from, at_ = -1) => {
+    const foe = board.foe[at_] ? at_ : board.foe.findIndex(Boolean);
     return tryMove({ type: 'attack', from, to: foe < 0 ? null : foe });
   };
 
@@ -512,6 +530,14 @@ function LessonPage({ navigation, user }) {
     const now = Date.now(), again = board.positions && lastTap.current.zone === z && now - lastTap.current.time < 450;
     lastTap.current = { zone: again ? null : z, time: now };
     if (again) return tryMove({ type: 'turn', zone: z });
+    const { k, pos } = board.mine[z];
+    if (CARDS[k].use && pos !== 'set' && ['effect', 'solve', 'refused'].includes(step.act)) {
+      return showMenu({ title: CARDS[k].name, options: ['Use Effect', 'Attack', 'Cancel'], cancelButtonIndex: 2 }, (i) => {
+        if (!live.current || i > 1) return;
+        if (i) setPicked({ mine: z });
+        else useMonster(z);
+      });
+    }
     return setPicked(picked && picked.mine === z ? null : { mine: z });
   };
 
@@ -536,7 +562,8 @@ function LessonPage({ navigation, user }) {
   };
   const dropMine = async (from, x, y) => {
     if (choosing) return;
-    if (holds(await measure(side.current), x, y, 24)) attackFrom(from);
+    const [his, ...boxes] = await Promise.all([side.current, ...foes.current].map(measure));
+    if (holds(his, x, y, 24)) attackFrom(from, boxes.findIndex((box) => holds(box, x, y)));
     else setLine({ who: 'juno', mood: 'hint', say: 'Drag it up to Vex’s side to attack.' });
   };
   const tapHand = (k) => {
@@ -572,7 +599,7 @@ function LessonPage({ navigation, user }) {
   // The button goes to the next phase, then ends the turn.
   const following = board.phase && nextPhase(board);
   // The hand card being played, and whether it goes on top of a monster it Tributes.
-  const playing = liftedHand || (picked && picked.hand) || (step.guide && !aiming && ['summon', 'cast', 'place'].includes(step.act) && step.card);
+  const playing = liftedHand || (picked && picked.hand) || (step.guide && !aiming && (['summon', 'cast', 'place'].includes(step.act) || (step.act === 'refused' && board.hand.includes(step.card))) && step.card);
   const spell = !!playing && isSpell(playing);
   const tributing = !!playing && !spell && tributesFor(playing) > 0 && tributesFor(playing) <= board.mine.filter(Boolean).length;
   const handRow = !!step.act && !busy && (lifted === 'hand' || (picked && picked.hand) || (step.guide && !aiming && ['summon', 'refused', 'cast', 'place'].includes(step.act)));
@@ -627,9 +654,9 @@ function LessonPage({ navigation, user }) {
               ) : null}
               <View style={styles.row}>
                 {board.foe.map((m, z) => (
-                  <Zone key={z} small={small} ref={(r) => { foes.current[z] = r; }} label={m ? (m.pos === 'set' ? 'Vex’s face-down monster' : `Vex’s ${CARDS[m.k].name}`) : undefined}>
+                  <Zone key={z} small={small} ref={(r) => { foes.current[z] = r; }} open={isTarget('foe', z)} label={m ? (m.pos === 'set' ? 'Vex’s face-down monster' : `Vex’s ${CARDS[m.k].name}`) : undefined}>
                     {m ? <View style={styles.onZone}><LessonCard k={m.k} {...onField} faceDown={m.pos === 'set'} label={m.pos === 'set' ? 'Vex’s face-down monster' : undefined} atk={m.pos === 'set' ? undefined : atkOf(m)} turned={m.pos !== 'atk'} badge={badgeOf(m, board.positions)} move={fighting === `foe-${z}` ? lunge : null} onHold={() => m.pos !== 'set' && setReading(m.k)}
-                      onTap={() => (free && picked && picked.mine !== undefined ? attackFrom(picked.mine) : m.pos !== 'set' && setReading(m.k))} onDrop={() => {}} /></View> : null}
+                      onTap={() => (free && aiming ? aimAt('foe', z) : free && picked && picked.mine !== undefined ? attackFrom(picked.mine, z) : m.pos !== 'set' && setReading(m.k))} onDrop={() => {}} /></View> : null}
                   </Zone>
                 ))}
               </View>

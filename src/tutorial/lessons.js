@@ -4,6 +4,7 @@
 //   { act: 'read' | 'pick', card, say }                     hold a card to read it / tap the right one
 //   { act: 'summon' | 'attack', card, say, wrong, guide }   one move. guide: finger, arrow and glow
 //   { act: 'turn', card, say, wrong, guide }                double-tap: change position, or flip
+//   { act: 'effect', card, target, say, wrong, wrongTarget }  use a monster's effect; target: the monster to Tribute
 //   { act: 'end', say, wrong, guide, answer }               end the turn; Vex attacks or Summons. answer: the
 //                                                           Set card to use when he does; wrong is said until it is.
 //                                                           letIn: he has to be let through
@@ -619,13 +620,109 @@ const fullPower = {
   ],
 };
 
+// Unit 7: Card Text.
+const text = (more) => makeBoard({ spells: true, ...more });
+
+const semicolon = {
+  id: 'the-semicolon', title: 'The Semicolon', icon: 'scissors', about: 'Costs and effects',
+  steps: [
+    vex('smug', 'Reading? In a card game? Just look at the pictures!', { board: text({ vex: 1900, mine: { 2: 'gemini' }, foe: { 1: 'skull', 3: 'raider' }, hand: ['vortex'] }) }),
+    juno('calm', 'Lightning Vortex: “Discard 1 card; destroy all face-up monsters your opponent controls.”', { lit: 'hand' }),
+    juno('hint', 'Try to activate it.', { act: 'refused', why: 'noCost', card: 'vortex', guide: true, wrong: 'Drag Lightning Vortex to your Spell & Trap Zones, and choose Activate.' }),
+    juno('calm', 'Nothing to discard. What comes before the semicolon is the cost. If you can’t pay, you can’t play it.'),
+    juno('hint', 'Now you have Kuriboh too. Activate it, and discard Kuriboh.', { board: text({ vex: 1900, mine: { 2: 'gemini' }, foe: { 1: 'skull', 3: 'raider' }, hand: ['kuriboh', 'vortex'] }), act: 'cast', card: 'vortex', guide: true, wrong: 'Lightning Vortex first. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
+    juno('hint', 'Both gone. Attack him directly!', { act: 'attack', card: 'gemini', guide: true, wrong: 'Drag Gemini Elf up to his side.' }),
+    vex('shock', 'You threw away the fluffball to do THAT?'),
+    juno('calm', 'Vex negates your Lightning Vortex. Do you get Kuriboh back?', { ask: { shows: 'vortex', options: ['Yes, nothing happened', 'No, you already paid'], answer: 1, why: 'Right. A cost is paid either way.' } }),
+    vex('smug', 'So with an empty hand, you just skip the first part and blow everything up.', { ask: { options: ['He’s right', 'He’s wrong: if you can’t pay, you can’t play it'], answer: 1, why: 'Then why print the good part SECOND?' } }),
+    juno('joy', 'Before the semicolon, you pay. After it, something happens.'),
+  ],
+};
+
+const target = {
+  id: 'pick-a-target', title: 'Pick a Target', icon: 'crosshair', about: 'Cards that target, and cards that don’t',
+  steps: [
+    vex('smug', 'Lord of D. says nobody can target my Dragons. NOBODY.', { board: text({ vex: 700, mine: { 2: 'gemini' }, foe: { 1: 'lord', 3: 'dragon' }, hand: ['taker', 'smashing'] }) }),
+    juno('hint', 'Soul Taker says “Target 1 face-up monster”. Try it on Blue-Eyes.', { act: 'refused', why: 'protected', card: 'taker', target: 'dragon', guide: true, wrong: 'Activate Soul Taker, and tap Blue-Eyes White Dragon.' }),
+    juno('calm', 'He’s right about that one. Now Smashing Ground: “Destroy the 1 face-up monster your opponent controls that has the highest DEF.” Do you see the word “target”?'),
+    juno('hint', 'Neither do I. Activate Smashing Ground.', { act: 'cast', card: 'smashing', guide: true, wrong: 'Smashing Ground this time. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
+    juno('hint', 'Blue-Eyes is gone. 1900 against 1200, and he has 700 left. Attack!', { act: 'attack', card: 'gemini', guide: true, wrong: 'Drag Gemini Elf up to his side.' }),
+    vex('shock', 'But I said nobody could target it!'),
+    juno('joy', 'Nobody did.'),
+    juno('calm', 'Which of these targets?', { ask: { options: ['Dark Hole: “Destroy all monsters on the field.”', 'Fissure: “Destroy the 1 face-up monster your opponent controls that has the lowest ATK.”', 'Soul Taker: “Target 1 face-up monster your opponent controls.”'], answer: 2, why: 'Right. It’s the only one that says so.' } }),
+    vex('smug', 'Fissure hits one monster, so it targets.', { ask: { shows: 'fissure', options: ['He’s right', 'He’s wrong: it doesn’t say “target”'], answer: 1, why: 'It’s still RUDE.' } }),
+    juno('joy', 'If the card doesn’t say “target”, it doesn’t.'),
+  ],
+};
+
+const ratBoard = text({ vex: 1900, mine: { 2: 'raider' }, foe: { 2: 'rat' }, hand: ['fissure'], foeDeck: ['fang'] });
+const leave = {
+  id: 'how-did-it-leave', title: 'How Did It Leave?', icon: 'log-out', about: 'Destroyed, sent and banished',
+  steps: [
+    vex('smug', 'One little rat. Go on. Hit it.', { board: ratBoard }),
+    juno('hint', 'Do what he says, just this once. Attack Giant Rat.', { act: 'attack', card: 'raider', guide: true, wrong: 'Drag Vorse Raider onto Giant Rat.' }),
+    vex('smug', 'And out pops Silver Fang! Two for one!'),
+    juno('calm', 'Giant Rat works when it’s “destroyed by battle and sent to the Graveyard”. You gave it exactly that.'),
+    juno('hint', 'Same board. Get rid of it another way, and win this turn.', { board: ratBoard, act: 'solve', hint: 'It only works when it’s destroyed by battle. What else could destroy it?', lose: ['juno', 'hint', 'That was a battle, so Silver Fang came out again. Use your Spell first.'] }),
+    vex('shock', 'That’s not how you’re SUPPOSED to kill a rat!'),
+    juno('calm', 'A card works when it’s “sent to the Graveyard”. It gets banished instead. Does it work?', { ask: { options: ['Yes, it left the field', 'No, it never went to the Graveyard'], answer: 1, why: 'Right. Banished cards don’t go to the Graveyard.' } }),
+    vex('smug', 'You Tributed Giant Rat. It’s in the Graveyard. So I get my wolf!', { ask: { shows: 'rat', options: ['He’s right', 'He’s wrong: it wasn’t destroyed by battle'], answer: 1, why: 'The wolf was already PACKED.' } }),
+    juno('joy', 'Destroyed, sent, banished, returned. Four words, four different things.'),
+  ],
+};
+
+const once = {
+  id: 'once-per-turn', title: 'Once Per Turn', icon: 'repeat', about: 'How often you can use an effect',
+  steps: [
+    vex('smug', 'You can’t beat Blue-Eyes. So you can’t beat me. That’s science.', { board: text({ vex: 1500, mine: { 1: 'slicer', 3: 'cannon' }, foe: { 2: 'dragon' } }) }),
+    juno('hint', 'Volcanic Slicer burns him for 500 without attacking. Tap it, and choose Use Effect.', { act: 'effect', card: 'slicer', guide: true, wrong: 'Tap Volcanic Slicer, and choose Use Effect.' }),
+    juno('hint', '500 already. Now use it again.', { act: 'refused', why: 'once', card: 'slicer', wrong: 'Volcanic Slicer again. Tap it, and choose Use Effect.' }),
+    juno('calm', '“Once per turn.” Now Cannon Soldier: “You can Tribute 1 monster; inflict 500 damage to your opponent.” What’s missing?'),
+    juno('hint', 'There’s no “once per turn”. He has 1000 left. Win this turn.', { act: 'solve', hint: 'Every Tribute is 500 damage. Cannon Soldier is a monster too.', lose: ['juno', 'hint', 'So close. Each Tribute is worth 500, so use every monster, and Cannon Soldier last.'] }),
+    vex('shock', 'It shot ITSELF at me?!'),
+    juno('calm', 'You have two Volcanic Slicers. How many times can you burn him this turn?', { ask: { shows: 'slicer', options: ['Once', 'Twice', 'As often as you like'], answer: 1, why: 'Right. Each one has its own “once per turn”.' } }),
+    juno('calm', 'Garbage Ogre says: “You can only use the effect of ‘Garbage Ogre’ once per turn.” You have two. How many times can you use it?', { ask: { options: ['Once', 'Twice'], answer: 0, why: 'Right. That limit is on the name, so every copy shares it.' } }),
+    juno('joy', 'No limit on the card? Then ask how far you can take it.'),
+  ],
+};
+
+const whenIf = {
+  id: 'when-or-if', title: 'When or If', icon: 'watch', about: 'Why an effect sometimes doesn’t happen',
+  steps: [
+    vex('smug', 'A clown and a weed. Is this a Deck or a garden party?', { board: text({ vex: 2000, mine: { 2: 'cannon' }, foe: { 2: 'dragon' }, hand: ['peten', 'dandy'], deck: ['peten'] }) }),
+    juno('calm', 'Peten the Dark Clown: “When this card is sent to your Graveyard: You can banish this card”, and call another Peten.', { lit: 'hand' }),
+    juno('hint', 'Normal Summon Peten.', { act: 'summon', card: 'peten', guide: true, wrong: 'Peten first. You’ll get to Dandylion.', wrongHow: 'Choose Normal Summon this time.' }),
+    juno('hint', 'Now use Cannon Soldier’s effect, and Tribute Peten.', { act: 'effect', card: 'cannon', target: 'peten', guide: true, wrong: 'Tap Cannon Soldier, and choose Use Effect.', wrongTarget: 'Tribute Peten the Dark Clown.' }),
+    vex('smug', 'No second clown? He missed his cue!'),
+    juno('calm', 'He did. “When... you can” only works if it was the very last thing to happen. Peten left first, then the damage happened.'),
+    juno('calm', 'Dandylion says “If this card is sent to the Graveyard”. “If” doesn’t mind waiting.'),
+    juno('hint', 'Start over, and win this turn.', { board: text({ vex: 2000, mine: { 2: 'cannon' }, foe: { 2: 'dragon' }, hand: ['peten', 'dandy'], deck: ['peten'] }), act: 'solve', hint: 'You need four Tributes, and one Normal Summon. Which monster turns into more monsters?', lose: ['juno', 'hint', 'Not enough Tributes. Dandylion leaves two Tokens behind, and Cannon Soldier can go last.'] }),
+    vex('shock', 'I lost to a WEED!'),
+    juno('calm', 'Peten is destroyed by an attack. Can you use its effect?', { ask: { shows: 'peten', options: ['Yes', 'No'], answer: 0, why: 'Right. Being sent to the Graveyard was the last thing to happen.' } }),
+    vex('smug', '“When” and “if”. Same thing. Different spelling.', { ask: { options: ['He’s right', 'He’s wrong: “When... you can” can miss its moment'], answer: 1, why: 'If I’d known that... WHEN I’d known that... ugh.' } }),
+    juno('joy', '“When... you can” has to be on time. “If” can be late.'),
+  ],
+};
+
+const smallPrint = text({ vex: 7500, mine: { 1: 'cannon', 3: 'gemini' }, foe: { 1: 'lord', 3: 'dragon' }, hand: ['vortex', 'taker', 'ox', 'dandy', 'peten'], deck: ['peten'] });
+const finePrint = {
+  id: 'the-fine-print', title: 'The Fine Print', icon: 'award', about: 'Final challenge: one turn, no hints', final: true,
+  steps: [
+    vex('smug', '7500 Life Points, a Dragon, and a bodyguard for the Dragon. Good luck.', { board: smallPrint }),
+    juno('calm', 'Win this turn. Hold any card to read it, and tap his. Every word counts.', { act: 'solve', board: smallPrint, lose: ['vex', 'smug', 'So close! Did you read ALL the words?'] }),
+    vex('shock', 'You beat me with the small print. That’s... that’s lawyer behavior.'),
+    vex('respect', 'Fine, {name}. Teach me the semicolon thing. Quietly.'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
   { id: 'spells-and-traps', title: 'Spells and Traps', about: 'Break the rules', lessons: [magic, power, trap, when, quick, trapSprung] },
   { id: 'the-turn', title: 'The Turn', about: 'Play a whole turn', lessons: [stops, after, first, fuel, plan, firstDuel] },
   { id: 'chains', title: 'Chains', about: 'Answer cards with cards', lessons: [back, lifo, negate, speeds, bait, chainReaction] },
-  { id: 'the-extra-deck', title: 'The Extra Deck', about: 'Xyz, Synchro and Fusion', lessons: [otherDeck, underneath, doTheMath, together, around, fullPower], next: 'Card Text' },
+  { id: 'the-extra-deck', title: 'The Extra Deck', about: 'Xyz, Synchro and Fusion', lessons: [otherDeck, underneath, doTheMath, together, around, fullPower] },
+  { id: 'card-text', title: 'Card Text', about: 'Read any card', lessons: [semicolon, target, leave, once, whenIf, finePrint], next: 'Battle' },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);

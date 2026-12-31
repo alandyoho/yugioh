@@ -13,12 +13,14 @@ const test = (name, body) => run(name, { skip: !LESSONS }, body);
 // Every way to play a board out: the winning lines, without the moves that change nothing.
 const nameOf = (board, move) => plainName(board, move) + (move.replies?.some(Boolean) ? ` + ${move.replies.filter(Boolean).join(' + ')}` : '');
 const plainName = (board, move) => {
+  if (move.type === 'effect') return move.target ? `tribute ${board.mine[move.target.zone].k}` : `effect ${board.mine[move.zone].k}`;
+  if (move.type === 'cast' && move.pay) return `cast ${move.card} - ${move.pay}`;
   if (move.type === 'summon') return `${move.how} ${move.card}`;
   if (move.type === 'special') return `${move.card} (${move.zones.map((z) => board.mine[z].k).sort().join(' + ')})`;
   if (move.type === 'turn') return `turn ${board.mine[move.zone].k}`;
   if (['end', 'next', 'draw'].includes(move.type)) return move.type;
   if (move.type === 'cast' || move.type === 'place') return `${move.type} ${move.card}`;
-  if (move.type === 'activate') return `cast ${board.back[move.zone].k}`;
+  if (move.type === 'activate') return `cast ${board.back[move.zone].k}${move.pay ? ` - ${move.pay}` : ''}`;
   return `${board.mine[move.from].k}>${move.to === null ? 'vex' : board.foe[move.to].k}`;
 };
 function wins(board, seen = new Map()) {
@@ -61,6 +63,9 @@ function wanted(step, board) {
   if (step.act === 'draw' || step.why === 'firstDraw') return { type: 'draw' };
   if (step.act === 'discard') return { type: 'discard', card: board.hand[0] };
   if (step.act === 'cast' || step.act === 'place') return { type: step.act, card: step.card, zone: 2, target: step.target ? { side: 'mine', zone: zoneOf(board.mine, step.target) } : null };
+  if (step.why === 'noCost') return { type: 'cast', card: step.card, zone: 2 };
+  if (step.why === 'protected') return { type: 'cast', card: step.card, zone: 2, target: { side: 'foe', zone: zoneOf(board.foe, step.target) } };
+  if (step.act === 'effect' || step.why === 'once') return { type: 'effect', zone: zoneOf(board.mine, step.card), target: step.target ? { side: 'mine', zone: zoneOf(board.mine, step.target) } : null };
   if (step.why === 'freshTrap') return { type: 'activate', zone: zoneOf(board.back, step.card) };
   if (step.act === 'turn' || step.why === 'freshSet') return { type: 'turn', zone: zoneOf(board.mine, step.card) };
   if (step.act === 'summon' || step.why === 'summoned' || step.why === 'tributes') return { type: 'summon', card: step.card, zone: board.mine.findIndex((m) => !m), how: step.how || 'atk' };
@@ -93,7 +98,7 @@ test('every lesson can be played from start to finish', () => {
           assert.ok(step.wrongReply, at);
           assert.equal(judge(step, board, { ...wanted(step, board), replies: step.respond.map((k) => (k ? null : 'any')) }).ok, false, `${at}: another answer isn’t accepted`);
         }
-        assert.ok((step.wrong || step.act === 'answer') && (!['summon', 'cast'].includes(step.act) || step.wrongHow) && (!step.target || step.wrongTarget), at);
+        assert.ok((step.wrong || step.act === 'answer') && (!['summon', 'cast'].includes(step.act) || step.wrongHow) && (!step.target || step.act === 'refused' || step.wrongTarget), at);
         board = verdict.board;
       }
     });
@@ -301,11 +306,12 @@ test('lessons open one by one, and a first-try win skips the unit', () => {
 run('card numbers match the card library', { skip: !CARDS || !fs.existsSync(new URL('../data/card-library/cards.json', import.meta.url)) }, () => {
   const file = JSON.parse(fs.readFileSync(new URL('../data/card-library/cards.json', import.meta.url), 'utf8'));
   const all = Array.isArray(file) ? file : file.cards || Object.values(file);
-  for (const card of Object.values(CARDS)) {
+  for (const card of Object.values(CARDS).filter((c) => !c.token)) {
     const real = all.find((c) => c.id === card.id);
     if (card.sort) assert.deepEqual([card.name, card.kind, card.desc], [real.name, `${real.race} ${real.type.replace(' Card', '')}`, real.desc]);
     else assert.deepEqual([card.name, card.atk, card.def, card.level || card.rank, card.kind], [real.name, real.atk, real.def, real.level, real.race]);
     if (card.sort) continue;
+    if (card.effect) assert.equal(card.desc, real.desc);
     assert.deepEqual([!!card.tuner, card.from], [/Tuner/.test(real.type), /(XYZ|Synchro|Fusion)/.exec(real.type)?.[1].toLowerCase()]);
     if (card.fuse) assert.deepEqual(card.fuse.map((k) => CARDS[k].name), [...real.desc.matchAll(/"([^"]+)"/g)].slice(0, 2).map((m) => m[1]));
   }
@@ -534,4 +540,74 @@ test('Around the Trap and Full Power have one way to win', () => {
   const lines = (id) => [...new Set(wins(boardAt(id, 'solve').board).map((line) => line.filter((m) => !m.startsWith('place') && !m.includes('>')).sort().join(', ')))];
   assert.deepEqual(lines('around-the-trap'), ['archfiend (elf + tune), atk elf']);
   assert.deepEqual(lines('full-power'), ['archfiend (elf + tune), atk elf, cast poly']);
+});
+
+// Unit 7: Card Text.
+test('costs: Lightning Vortex needs a card to discard, and the cost is paid first', () => {
+  const cast = { type: 'cast', card: 'vortex', zone: 2 };
+  const b = makeBoard({ foe: { 1: 'skull', 3: { k: 'ox', pos: 'set' } }, hand: ['vortex', 'kuriboh', 'dandy', 'peten'], deck: ['peten'], spells: true });
+  assert.equal(refuse({ ...b, hand: ['vortex'] }, cast), 'noCost');
+  assert.equal(refuse({ ...b, foe: b.foe.map((m) => m && m.pos === 'set' ? m : null) }, cast), 'noTarget');
+  const after = play(b, { ...cast, pay: 'kuriboh' }).board;
+  assert.deepEqual([after.hand, onField(after.foe), after.mine.filter(Boolean)], [['dandy', 'peten'], ['ox'], []], 'face-down is safe');
+  assert.deepEqual(onField(play(b, { ...cast, pay: 'dandy' }).board.mine), ['token', 'token']);
+  assert.deepEqual(onField(play(b, { ...cast, pay: 'peten' }).board.mine), [], 'Peten misses its moment');
+  assert.equal(b.hand.length, 4, 'the first board is untouched');
+});
+
+test('Lord of D. stops targeting, and only targeting', () => {
+  const b = makeBoard({ foe: { 1: 'lord', 3: 'dragon' }, hand: ['taker', 'smashing', 'vortex'], spells: true });
+  const taker = (zone) => ({ type: 'cast', card: 'taker', zone: 2, target: { side: 'foe', zone } });
+  assert.deepEqual([refuse(b, taker(3)), refuse(b, taker(1))], ['protected', null]);
+  const after = play(b, taker(1)).board;
+  assert.deepEqual([after.vex, onField(after.foe), refuse({ ...after, hand: ['taker'] }, taker(3))], [9000, ['dragon'], null]);
+  assert.deepEqual(onField(play(b, { type: 'cast', card: 'smashing', zone: 2 }).board.foe), ['lord']);
+});
+
+test('Giant Rat, Peten and Dandylion: how they left decides', () => {
+  const rat = makeBoard({ mine: { 2: 'raider' }, foe: { 2: 'rat' }, hand: ['fissure'], foeDeck: ['fang'], spells: true });
+  const hit = play(rat, { type: 'attack', from: 2, to: 2 }).board;
+  assert.deepEqual([onField(hit.foe), hit.vex, hit.foeDeck], [['fang'], 7500, []]);
+  assert.deepEqual(onField(play(rat, { type: 'cast', card: 'fissure', zone: 2 }).board.foe), []);
+  const mine = (k) => makeBoard({ mine: { 1: 'cannon', 2: k }, foe: { 2: 'dragon' }, deck: ['peten'] });
+  const burnt = (k) => onField(play(mine(k), { type: 'effect', zone: 1, target: { side: 'mine', zone: 2 } }).board.mine);
+  const fought = (k) => onField(play(mine(k), { type: 'attack', from: 2, to: 2 }).board.mine);
+  assert.deepEqual([burnt('peten'), burnt('dandy')], [['cannon'], ['token', 'cannon', 'token']]);
+  assert.deepEqual([fought('peten'), fought('dandy')], [['peten', 'cannon'], ['token', 'cannon', 'token']]);
+  const full = makeBoard({ mine: { 0: 'ox', 1: 'cannon', 2: 'dandy', 3: 'fang', 4: 'elf' } });
+  assert.deepEqual(onField(play(full, { type: 'effect', zone: 1, target: { side: 'mine', zone: 2 } }).board.mine), ['ox', 'cannon', 'fang', 'elf'], 'two Tokens need two zones');
+});
+
+test('once per turn: Volcanic Slicer has it, Cannon Soldier doesn’t', () => {
+  const b = makeBoard({ mine: { 0: 'slicer', 1: 'cannon', 2: 'ox', 3: 'slicer' }, turns: 2 });
+  const burnt = play(b, { type: 'effect', zone: 0 }).board;
+  assert.deepEqual([burnt.vex, refuse(burnt, { type: 'effect', zone: 0 }), refuse(burnt, { type: 'effect', zone: 3 })], [7500, 'once', null]);
+  assert.equal(refuse(burnt, { type: 'attack', from: 0, to: null }), 'burned');
+  assert.equal(refuse(play(b, { type: 'attack', from: 0, to: null }).board, { type: 'effect', zone: 0 }), 'burnLate');
+  assert.equal(refuse(play(burnt, { type: 'end' }).board, { type: 'effect', zone: 0 }), null, 'again next turn');
+  const shoot = (board, zone) => play(board, { type: 'effect', zone: 1, target: { side: 'mine', zone } }).board;
+  assert.deepEqual([shoot(shoot(b, 2), 1).vex, onField(shoot(shoot(b, 2), 1).mine)], [7000, ['slicer', 'slicer']]);
+});
+
+test('Card Text’s boards have one way to win, to the exact Life Point', () => {
+  const plans = (id) => {
+    const { board } = boardAt(id, 'solve');
+    return [...new Set(wins(board).map((line) => line.filter((m) => !m.startsWith('place')).sort().join(', ')))];
+  };
+  assert.deepEqual(plans('how-did-it-leave'), ['cast fissure, raider>vex']);
+  assert.deepEqual(plans('once-per-turn'), ['effect slicer, tribute cannon, tribute slicer']);
+  assert.deepEqual(plans('when-or-if'), ['atk dandy, tribute cannon, tribute dandy, tribute token, tribute token'].concat(['set dandy, tribute cannon, tribute dandy, tribute token, tribute token']));
+  assert.deepEqual(plans('the-fine-print'), ['atk ox, cannon>vex, cast vortex - dandy, gemini>vex, ox>vex, tribute cannon, tribute gemini, tribute ox, tribute token, tribute token']);
+  for (const id of ['how-did-it-leave', 'once-per-turn', 'when-or-if', 'the-fine-print']) {
+    const { board } = boardAt(id, 'solve');
+    assert.equal(wins({ ...board, vex: board.vex + 100 }).length, 0, `${id}: 100 more is out of reach`);
+  }
+});
+
+test('the final notices a lost board quickly', () => {
+  const { step, board } = boardAt('the-fine-print', 'solve');
+  const b = play(play(board, { type: 'cast', card: 'vortex', zone: 0, pay: 'peten' }).board, { type: 'summon', card: 'ox', zone: 0, how: 'atk' }).board;
+  const from = Date.now();
+  assert.equal(judge(step, b, { type: 'attack', from: 0, to: null }).stuck, true);
+  assert.ok(Date.now() - from < 1500, `${Date.now() - from} ms`);
 });
