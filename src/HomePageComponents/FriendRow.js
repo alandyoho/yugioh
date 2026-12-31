@@ -35,7 +35,7 @@ export default class FriendRow extends Component {
     render() {
         const { username } = this.props.item
         return (
-            <PlayerRowLayout stacked item={this.props.item} contentOpacity={this.state.contentOpacity} loadingOpacity={this.state.loadingImageOpacity}
+            <PlayerRowLayout stacked onOpen={this.props.onOpen && (() => this.props.onOpen(this.props.item))} item={this.props.item} contentOpacity={this.state.contentOpacity} loadingOpacity={this.state.loadingImageOpacity}
                 onImageLoad={this.handleContentLoad} onLoadingImageLoad={this.fadeInLoadingImage}>
                 {this.props.onDecks &&
                     <AppButton size="small" variant="secondary" title="Decks" onPress={() => this.props.onDecks(this.props.item)}

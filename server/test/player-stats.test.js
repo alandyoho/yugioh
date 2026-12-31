@@ -108,7 +108,7 @@ test('only you and your friends can see your stats', async () => {
   try {
     const join = async (name) => {
       const r = await (await fetch(`${base}/auth/signup`, { method: 'POST', headers: { 'content-type': 'application/json', connection: 'close' }, body: JSON.stringify({ email: `${name}@example.test`, password: 'testing-123', displayName: name }) })).json();
-      app.db.putDocument('users', name, { username: name, email: `${name}@example.test`, friends: name === 'carl' ? [] : ['ann', 'bob'].filter((n) => n !== name) });
+      app.db.putDocument('users', name, { username: name, email: `${name}@example.test`, imageURL: `/files/${name}.png`, friends: name === 'carl' ? [] : ['ann', 'bob'].filter((n) => n !== name) });
       return (q) => fetch(`${base}/stats?${q}`, { headers: { authorization: `Bearer ${r.token}`, connection: 'close' } });
     };
     const ann = await join('ann');
@@ -116,6 +116,8 @@ test('only you and your friends can see your stats', async () => {
     RECS.forEach((r, i) => app.db.putDocument(RECORDS, String(i), r));
     const mine = await (await ann('username=ann')).json();
     assert.deepEqual([mine.stats.won, mine.rivals.map((r) => r.username)], [2, ['bob']]);
+    assert.ok(mine.imageURL && mine.rivals[0].imageURL.includes('bob.png'));
+    assert.equal(JSON.stringify(mine).includes('@'), false, 'no email addresses');
     const theirs = await (await ann('username=ann&of=bob')).json();
     assert.deepEqual([theirs.stats.won, theirs.versus.won], [1, 2]);
     assert.equal((await ann('username=ann&of=carl')).status, 403, 'not friends');
