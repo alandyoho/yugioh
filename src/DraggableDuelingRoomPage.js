@@ -612,8 +612,8 @@ class DraggableDuelingRoomPage extends Component {
     // The face-up monsters an effect targets, for Spirit Reaper (see runEffect).
     noteTargets = (options, keys) => {
         if (keys && this.effectTargets) this.effectTargets.push(...(options || []).filter(o => o.targeted && keys.includes(o.key) && o.zone === "monsters"))
-        // Out of the Blue: the server hears that a card in a graveyard was targeted.
-        if (keys && this.state.duel && (options || []).some(o => o.targeted && keys.includes(o.key) && o.zone === "graveyard") && ((this.state[this.state.thatBoard] || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Out of the Blue" })) this.updateDuel({ "duel.graveAim": { by: this.props.user.username, at: Date.now() } }).catch(() => { })
+        // Out of the Blue: told to the server once the effect is over (runEffect).
+        if (keys && (options || []).some(o => o.targeted && keys.includes(o.key) && o.zone === "graveyard")) this.aimedAtGrave = true
     }
     finishPick = (keys) => {
         const pick = this.state.actionPick
@@ -780,10 +780,12 @@ class DraggableDuelingRoomPage extends Component {
         const done = []
         const replaced = [] // "... was destroyed instead of ..." (server/shared/substitutes.js)
         this.effectTargets = []
+        this.aimedAtGrave = false
         // Cancelling before anything but its costs happened gives the costs back (counters, LP,
         // materials, cards from the field or hand), not ones that took cards from the Deck.
         const start = { mine, theirs }
         let stepsDone = 0
+        let wasNegated = false
         const undoable = (st) => st.cost && (["uncounter", "needCounters", "detach", "lp"].includes(st.do) || (st.do === "move" && st.pick && !st.pick.from.some(z => z === "deck" || z === "extraDeck")))
         const stop = (message) => Object.assign(new Error(message || ""), { quiet: !message })
         // The cards the last step chose, for "equal to its ATK" and "for each monster Special
@@ -2421,6 +2423,7 @@ class DraggableDuelingRoomPage extends Component {
             }
         } catch (error) {
             if (error.negated) {
+                wasNegated = true
                 Alert.alert(card.name, `${error.negated.by} negated it with ${error.negated.name || "a card"}.`)
                 done.length = 0
                 tributed.length = 0
@@ -2440,6 +2443,7 @@ class DraggableDuelingRoomPage extends Component {
                 tributed.length = 0
             }
         }
+        const activated = done.length > 0 || wasNegated
         if (done.length) {
             const { duel } = this.state
             const locks = duel ? locksFromUsing(card, { by: me, turn: duel.turn }) : []
@@ -2459,6 +2463,9 @@ class DraggableDuelingRoomPage extends Component {
             if (once) fields[`${this.state.thisBoard}.${once.row}`] = once.list
             await this.updateDuel(fields).catch(() => { })
         }
+        // Out of the Blue goes, and your graveyard with it: last, so no later write brings those cards back.
+        if (this.aimedAtGrave && activated && ((this.state[thatBoard] || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Out of the Blue" })) await this.updateDuel({ "duel.graveAim": { by: me, at: Date.now() } }).catch(() => { })
+        this.aimedAtGrave = false
         this.runningEffect = false
         if (done.length && tributed.length) await this.offerTributeTriggers(tributed)
     }
