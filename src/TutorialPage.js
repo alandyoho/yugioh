@@ -111,11 +111,20 @@ function TutorialPage({ navigation, user }) {
   const run = useRef(new Animated.Value(0)).current;
   const known = useRef(null);
   const scroll = useRef(null), unitTops = useRef({});
+  const first = useRef(null); // the lesson to open at, once the tree has been laid out
   const showLesson = useCallback((id, animated) => {
     const unit = UNITS.find((u) => u.lessons.some((lesson) => lesson.id === id));
     const at = unit.lessons.findIndex((lesson) => lesson.id === id);
     scroll.current?.scrollTo({ y: Math.max(0, (unitTops.current[unit.id] || 0) + at * STEP - 190), animated });
   }, []);
+  // The size and the units' places come in any order: go once both are known.
+  const sized = useRef(false);
+  const openAtFirst = () => {
+    const unit = first.current && UNITS.find((u) => u.lessons.some((lesson) => lesson.id === first.current));
+    if (!unit || !sized.current || unitTops.current[unit.id] === undefined) return;
+    showLesson(first.current, false);
+    first.current = null;
+  };
   useFocusEffect(useCallback(() => {
     let live = true;
     const timers = [];
@@ -127,7 +136,8 @@ function TutorialPage({ navigation, user }) {
       const { finished, opened } = unlockedBy(before || found, found);
       setDone(found);
       const target = opened[0] || finished[finished.length - 1] || (before ? null : LESSONS.find((lesson) => lessonStatus(lesson.id, found) === 'open')?.id);
-      if (target) later(before ? 350 : 50, () => showLesson(target, !!before && reduce === false));
+      if (!before) first.current = target;
+      else if (target) later(350, () => showLesson(target, reduce === false));
       if (!finished.length) return;
       if (opened.length) AccessibilityInfo.announceForAccessibility(`Unlocked: ${opened.map((id) => lessonOf(id).title).join(', ')}`);
       if (reduce !== false) return;
@@ -161,12 +171,13 @@ function TutorialPage({ navigation, user }) {
           <Text style={styles.count}>{done ? `${done.filter((id) => LESSONS.some((l) => l.id === id)).length} of ${LESSONS.length}` : ''}</Text>
         </View>
         {done ? (
-          <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: 60 }}>
+          <ScrollView ref={scroll} contentContainerStyle={{ paddingBottom: 60 }}
+            onContentSizeChange={() => { sized.current = true; openAtFirst(); }}>
             {UNITS.map((unit, u) => {
               const points = unit.lessons.map((_, i) => ({ x: width / 2 + LEAN[i % LEAN.length] * lean, y: 66 + i * STEP }));
               const height = points.length ? points[points.length - 1].y + 86 : 0;
               return (
-                <View key={unit.id} onLayout={(e) => { unitTops.current[unit.id] = e.nativeEvent.layout.y; }}>
+                <View key={unit.id} onLayout={(e) => { unitTops.current[unit.id] = e.nativeEvent.layout.y; openAtFirst(); }}>
                   <View style={[styles.unit, unit.soon && styles.soon]} accessible accessibilityRole="header">
                     <View style={{ flex: 1 }}>
                       <Text style={styles.unitTitle}>Unit {u + 1}: {unit.title}</Text>

@@ -3,10 +3,14 @@
 //   { say, who, mood }                                      a line; a tap goes on
 //   { act: 'read' | 'pick', card, say }                     hold a card to read it / tap the right one
 //   { act: 'summon' | 'attack', card, say, wrong, guide }   one move. guide: finger, arrow and glow
+//   { act: 'turn', card, say, wrong, guide }                double-tap: change position, or flip
+//   { act: 'end', say, wrong, guide }                       end the turn; Vex's monster attacks
 //   { act: 'refused', why, card, say, wrong }               a move the rules don't allow, tried on purpose
 //   { act: 'solve', say, hint, lose }                       a board to win any way you like
-//   { ask: { options, answer, why }, say }                  a question
+//   { ask: { options, answer, why, match }, say }           a question. match: two monsters to show with it
 //   { order: { items, shown }, say }                        put the items in order
+// A 'summon' step can ask for how: 'set'; wrongHow is said when the other way is chosen. In a "solve" step
+// with turns, held and broke are what Vex says after his attack.
 // A step with `board` starts from that board (see makeBoard in engine.js).
 import { makeBoard } from './engine.js';
 
@@ -54,7 +58,7 @@ const summon = {
   steps: [
     vex('smug', '1900 Life Points. One turn. Tick tock.', { board: makeBoard({ vex: 1900, hand: ['fang', 'raider'] }), lit: 'vex' }),
     juno('calm', 'Your field is empty, so you need a monster. These are in your hand.', { lit: 'hand' }),
-    juno('hint', 'Normal Summon the one that can finish him. Drag it to a glowing zone.', { act: 'summon', card: 'raider', guide: true, wrong: 'Silver Fang hits for 1200, so Vex would survive. Which one hits for 1900?', set: 'Set puts it face-down, and it couldn’t attack this turn. Choose Normal Summon.' }),
+    juno('hint', 'Normal Summon the one that can finish him. Drag it to a glowing zone.', { act: 'summon', card: 'raider', guide: true, wrong: 'Silver Fang hits for 1200, so Vex would survive. Which one hits for 1900?', wrongHow: 'Set puts it face-down, and it couldn’t attack this turn. Choose Normal Summon.' }),
     juno('joy', 'A Normal Summon puts a monster face-up, ready to fight.'),
     juno('hint', 'Got another one? Try to Summon Silver Fang too.', { act: 'refused', why: 'summoned', card: 'fang', guide: true, wrong: 'Try it with Silver Fang, in an empty zone.' }),
     vex('smug', 'Ha! One Normal Summon or Set per turn. Did you think I’d let that slide?'),
@@ -109,9 +113,107 @@ const final = {
   ],
 };
 
+const shields = {
+  id: 'shields', title: 'Shields Up', icon: 'shield', about: 'Defense Position',
+  steps: [
+    vex('smug', '1300 against 1900. I’ll wait while you do the math.', { board: makeBoard({ you: 500, mine: { 2: 'soldier' }, foe: { 2: 'raider' }, positions: true, turns: 9 }) }),
+    juno('calm', 'If he attacks now, you take 600. You only have 500 left.', { lit: 'you' }),
+    juno('hint', 'So don’t trade punches. Double-tap Giant Soldier to turn it sideways.', { act: 'turn', card: 'soldier', guide: true, wrong: 'Double-tap Giant Soldier to defend with it.' }),
+    juno('calm', 'That’s Defense Position. Now his 1900 ATK has to get through 2000 DEF.'),
+    juno('hint', 'Tap End turn, and let him try.', { act: 'end', guide: true, wrong: 'You’re ready. Tap End turn.' }),
+    vex('shock', 'Ow! Who puts a wall THERE?'),
+    juno('joy', 'He hit a wall that was 100 too strong, so he took the 100.'),
+    juno('hint', 'What if the wall is too weak? Silver Fang has 800 DEF. End your turn.', { board: makeBoard({ you: 500, mine: { 2: { k: 'fang', pos: 'def' } }, foe: { 2: 'raider' }, positions: true, turns: 9 }), act: 'end', wrong: 'Leave Silver Fang defending, and tap End turn.' }),
+    juno('calm', 'Silver Fang is gone, but look at your Life Points. Still 500.', { lit: 'you' }),
+    vex('smug', 'I beat your defender, so you lose Life Points.', { ask: { options: ['He’s right', 'He’s wrong: a beaten defender normally costs you no Life Points'], answer: 1, why: 'Then what was the POINT of attacking?' } }),
+    juno('calm', 'He attacks your 2000 DEF defender with 1500 ATK. What happens?', { ask: { options: ['Your monster is destroyed', 'You lose 500', 'He loses 500'], answer: 2, why: 'Right. A strong wall hurts whoever runs into it.' } }),
+    juno('joy', 'You don’t have to win every fight. Sometimes you just have to still be here.'),
+  ],
+};
+
+const faceDown = {
+  id: 'face-down', title: 'Face Down', icon: 'eye-off', about: 'Setting a monster',
+  steps: [
+    vex('smug', 'Show me what you’ve got. All of it. Right now.', { board: makeBoard({ foe: { 2: 'ox' }, hand: ['elf', 'fang'], positions: true, turns: 9 }) }),
+    juno('calm', 'You don’t have to. A Set monster goes face-down, already defending.'),
+    juno('hint', 'Drag Mystical Elf to a zone and choose Set.', { act: 'summon', how: 'set', card: 'elf', guide: true, wrong: 'Mystical Elf has 2000 DEF. Set that one.', wrongHow: 'Face-up, her 800 ATK is an easy target. Choose Set.' }),
+    juno('hint', 'Try to Set Silver Fang as well.', { act: 'refused', why: 'summoned', card: 'fang', wrong: 'Try it with Silver Fang, in an empty zone.' }),
+    juno('calm', 'No luck. You get one Normal Summon or Set each turn, not both.'),
+    juno('hint', 'Now tap End turn. He can’t see what he’s attacking.', { act: 'end', guide: true, wrong: 'You’re ready. Tap End turn.' }),
+    vex('shock', 'You HID that. That’s cheating. Is that cheating?'),
+    juno('joy', 'It’s not. When a face-down monster is attacked, it flips up and defends. He lost 300.'),
+    juno('calm', 'Which position is a Set monster in?', { ask: { options: ['Face-up Attack Position', 'Face-down Defense Position', 'It depends on its Level'], answer: 1, why: 'Right. Hidden, and already defending.' } }),
+    vex('smug', 'If you Set a monster, you can still Normal Summon one. They’re different things.', { ask: { options: ['He’s right', 'He’s wrong: it’s one or the other each turn'], answer: 1, why: 'I was HOPING you’d try it.' } }),
+    juno('joy', 'What he doesn’t know can hurt him.'),
+  ],
+};
+
+const surprise = {
+  id: 'surprise', title: 'Surprise!', icon: 'refresh-cw', about: 'Flip Summoning',
+  steps: [
+    vex('smug', '3300 Life Points, and you’re hiding behind one little card.', { board: makeBoard({ vex: 3300, mine: { 2: { k: 'celtic', pos: 'set' } }, hand: ['raider'], positions: true }) }),
+    juno('calm', 'You Set that Celtic Guardian last turn, so now you can flip it.', { lit: 'mine' }),
+    juno('hint', 'Double-tap it to Flip Summon it.', { act: 'turn', card: 'celtic', guide: true, wrong: 'First double-tap your face-down monster.' }),
+    juno('calm', 'It’s in Attack Position now. And a Flip Summon doesn’t use up your Normal Summon.'),
+    juno('hint', 'He has 3300 Life Points and nothing in the way. Finish it.', { act: 'solve', board: makeBoard({ vex: 3300, mine: { 2: { k: 'celtic', moved: true } }, hand: ['raider'], positions: true }), hint: 'You need both attacks: 1400 and 1900. Who isn’t on the field yet?', lose: ['juno', 'hint', 'That leaves him standing. You still had your Normal Summon. Let’s reset the board.'] }),
+    vex('shock', 'Two?! There was ONE. I counted. It was easy to count.'),
+    juno('hint', 'One catch. Set Silver Fang.', { board: makeBoard({ hand: ['fang'], positions: true }), act: 'summon', how: 'set', card: 'fang', wrong: 'Drag Silver Fang to a zone and choose Set.', wrongHow: 'Choose Set this time, so it’s face-down.' }),
+    juno('hint', 'Now try to flip it straight away. Double-tap it.', { act: 'refused', why: 'freshSet', card: 'fang', wrong: 'Double-tap Silver Fang to try to flip it.' }),
+    juno('calm', 'It won’t go. You can’t flip a monster the turn you Set it.'),
+    juno('calm', 'Put the surprise in order.', { order: { items: ['Set a monster', 'Wait until your next turn', 'Flip Summon it', 'Attack with it'], shown: [2, 0, 3, 1], why: 'Patience first, then the surprise.' } }),
+    juno('calm', 'You Flip Summoned a monster this turn. Can you also Normal Summon one?', { ask: { options: ['Yes', 'No'], answer: 0, why: 'Yes. That’s how you get two attackers at once.' } }),
+    vex('respect', '...It was a good trick. For a trick.'),
+  ],
+};
+
+const price = {
+  id: 'price', title: 'Pay the Price', icon: 'layers', about: 'Tributes for big monsters',
+  steps: [
+    vex('smug', 'Look at all those stars in your hand. Shame you can’t use them.', { board: makeBoard({ vex: 600, mine: { 2: 'fang' }, foe: { 2: 'raider' }, hand: ['skull', 'dragon'], positions: true }) }),
+    juno('calm', 'Levels 1 to 4 are free. Levels 5 and 6 cost one of your monsters. Level 7 and up costs two.'),
+    juno('hint', 'Blue-Eyes is Level 8. Try to Summon it.', { act: 'refused', why: 'tributes', card: 'dragon', wrong: 'Drag Blue-Eyes White Dragon onto your side.' }),
+    juno('calm', 'It needs two Tributes, and you only have Silver Fang.'),
+    juno('hint', 'Summoned Skull is Level 6. Drag it onto Silver Fang to Tribute it.', { act: 'summon', card: 'skull', guide: true, wrong: 'Summoned Skull is the one you can afford.', wrongHow: 'Set, it couldn’t attack this turn. Choose Tribute Summon.' }),
+    vex('shock', 'You gave up a perfectly good dog for THAT?'),
+    juno('hint', '2500 against 1900, and he has 600 left. Attack!', { act: 'attack', card: 'skull', guide: true, wrong: 'Drag Summoned Skull onto Vorse Raider.' }),
+    juno('joy', 'Exactly 600. One small monster, one big finish.'),
+    juno('calm', 'How many Tributes does a Level 5 monster need?', { ask: { options: ['None', 'One', 'Two'], answer: 1, why: 'One. Levels 5 and 6 cost one.' } }),
+    juno('calm', 'You Tribute Summoned this turn. Can you Normal Summon another monster?', { ask: { options: ['Yes, a small one', 'No, a Tribute Summon is your Normal Summon'], answer: 1, why: 'Right. It’s a Normal Summon with a price.' } }),
+    vex('smug', 'So the best Deck is all giant dragons.', { ask: { options: ['He’s right', 'He’s wrong: with no small monsters, there’s nothing to Tribute'], answer: 1, why: '...That explains last week.' } }),
+    juno('joy', 'Small monsters aren’t weak. They’re how the big ones get here.'),
+  ],
+};
+
+const choose = {
+  id: 'choose', title: 'Attack or Defend?', icon: 'help-circle', about: 'Picking the right moment',
+  steps: [
+    vex('smug', 'Let’s say a friend of mine needs advice. A friend. Not me.', { board: makeBoard({ mine: { 2: 'ox' }, foe: { 2: 'doll' }, positions: true }) }),
+    juno('calm', 'Help his “friend” out. Pick the move and the reason.'),
+    vex('smug', 'My friend has Battle Ox. The other guy has Rogue Doll, attacking.', { ask: { match: { his: 'ox', facing: 'doll', pos: 'atk' }, options: ['Defend. 1600 is too close to risk', 'Attack. Rogue Doll is destroyed and they lose 100', 'Attack. They lose the full 1700'], answer: 1, why: 'That’s what my friend was going to say.' } }),
+    vex('smug', 'Now Celtic Guardian, against a rock that’s lying down.', { ask: { match: { his: 'celtic', facing: 'soldier', pos: 'def' }, options: ['Don’t attack. He’d lose 600', 'Attack. It can’t hurt him while it’s defending', 'Attack. 1400 beats its 1300 ATK'], answer: 0, why: 'My friend may have already done that one.' } }),
+    vex('smug', 'Last one. Battle Ox, facing Gemini Elf, with 100 Life Points left.', { ask: { match: { his: 'ox', facing: 'gemini', pos: 'atk' }, options: ['Stay in Attack Position. 1700 is a lot', 'Attack first, before they can', 'Switch to Defense. He’d lose the monster, not the duel'], answer: 2, why: 'I knew that. I was testing you.' } }),
+    juno('calm', 'When is defending better than attacking?', { ask: { options: ['When their attack would beat your monster', 'Always, it’s safer', 'Never, attacking wins duels'], answer: 0, why: 'Right. Give up the fight, keep the Life Points.' } }),
+    vex('respect', 'My friend says thanks. He’s still going to beat you.'),
+  ],
+};
+
+const threeTurns = makeBoard({ you: 500, vex: 1300, foe: { 2: 'raider' }, hand: ['ox', 'soldier', 'elf', 'dragon'], positions: true, turns: 3 });
+const wall = {
+  id: 'three-turns', title: 'Hold the Line', icon: 'award', about: 'Final challenge: three turns, no hints', final: true,
+  steps: [
+    vex('smug', 'Three turns. I’ll only need one.', { board: threeTurns }),
+    juno('calm', 'He has 1300 Life Points, and he attacks after each of your turns. Win within three.', {
+      act: 'solve', board: threeTurns, lose: ['vex', 'respect', 'Walls first, Rookie. ...Forget I said that.'],
+      held: [['shock', 'Ow! Who puts a wall there?'], ['respect', 'Another wall? ...Stop smiling.']], broke: ['smug', 'One less thing in my way.'],
+    }),
+    vex('shock', 'You WAITED. Nobody ever waits.'),
+    vex('respect', '...Fine. Two walls and a dragon. I’d have done the same.'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
-  { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', soon: true, lessons: [] },
+  { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
   { id: 'spells-and-traps', title: 'Spells and Traps', about: 'Break the rules', soon: true, lessons: [] },
   { id: 'the-turn', title: 'The Turn', about: 'Your first full duel', soon: true, lessons: [] },
 ];
@@ -146,6 +248,7 @@ export function unlockedBy(before, after) {
 export function finishText(id, before, after) {
   const lesson = lessonOf(id);
   if (!lesson.final) return `${lesson.title}: done.`;
-  const beat = before.includes(id) ? 'You beat Vex.' : 'You beat Anton - I mean Vex.';
-  return after.length - before.length > 1 ? `${beat} First try, so all of Unit 1 is complete.` : beat;
+  const beat = before.some((d) => lessonOf(d)?.final) ? 'You beat Vex.' : 'You beat Anton - I mean Vex.';
+  const unit = UNITS.findIndex((u) => u.lessons.includes(lesson)) + 1;
+  return after.length - before.length > 1 ? `${beat} First try, so all of Unit ${unit} is complete.` : beat;
 }

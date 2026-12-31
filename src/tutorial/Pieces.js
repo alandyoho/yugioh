@@ -68,7 +68,7 @@ const HOLD = 380;
  * A card. onDrop(x, y) gets where it was let go, in the window; onTap and onHold are the other two
  * touches. `move` is an Animated.ValueXY the lesson uses to send it into a fight.
  */
-export const LessonCard = forwardRef(function LessonCard({ k, width, height, picked, faceDown, badge, move, disabled, onDrop, onTap, onHold, onLift, style }, ref) {
+export const LessonCard = forwardRef(function LessonCard({ k, width, height, picked, faceDown, turned, badge, onTurn, move, disabled, onDrop, onTap, onHold, onLift, style }, ref) {
   const drag = useRef(new Animated.ValueXY()).current;
   const [lifted, setLifted] = useState(false);
   const now = useRef({});
@@ -107,13 +107,17 @@ export const LessonCard = forwardRef(function LessonCard({ k, width, height, pic
       {...pan.panHandlers}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={faceDown ? `${card.name}, face-down` : `${card.name}, ${card.atk} attack, ${card.def} defense`}
+      accessibilityLabel={faceDown ? `${card.name}, face-down` : `${card.name}, ${card.atk} attack, ${card.def} defense${turned ? ', in Defense Position' : ''}`}
       accessibilityHint="Selects it. Double-tap and hold to read it."
       accessibilityState={{ selected: !!picked }}
       onAccessibilityTap={() => !disabled && onTap?.()}
+      // Its position is changed with a double-tap, which VoiceOver uses for something else.
+      accessibilityActions={onTurn ? [{ name: 'turn', label: 'Change position' }] : undefined}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === 'turn' && !disabled && onTurn?.()}
       style={[{ width, height, zIndex: lifted ? 20 : 1, transform: [...drag.getTranslateTransform(), ...(move ? move.getTranslateTransform() : []), { scale: lifted ? 1.12 : 1 }] }, style]}
     >
-      <Face k={k} faceDown={faceDown} picked={picked} />
+      {/* Sideways it has to fit the same zone, so it's smaller. */}
+      <View style={[{ flex: 1 }, turned && { transform: [{ rotate: '90deg' }, { scale: (width / height) * 1.1 }] }]}><Face k={k} faceDown={faceDown} picked={picked} /></View>
       {badge ? <View pointerEvents="none" style={styles.badge}><Text style={styles.badgeText} numberOfLines={1}>{badge}</Text></View> : null}
     </Animated.View>
   );
@@ -147,6 +151,35 @@ export function Arrow({ from, to }) {
   );
 }
 
+const Hand = () => (
+  <Svg width={54} height={65} viewBox="0 0 60 72" style={styles.finger}>
+    <Path d={FINGER} fill="#FFFFFF" stroke={palette.base} strokeWidth={3.5} strokeLinejoin="round" />
+    <Path d="M30 30v10M40 32v9M49 35v7" stroke={palette.base} strokeWidth={2.5} strokeLinecap="round" />
+  </Svg>
+);
+
+/** A finger that keeps tapping one spot, once or twice. */
+export function TapFinger({ at, twice, reduce }) {
+  const time = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    time.setValue(0);
+    if (reduce !== false) return undefined;
+    const run = Animated.loop(Animated.timing(time, { toValue: 1, duration: 1900, easing: Easing.linear, useNativeDriver: true, isInteraction: false }));
+    run.start();
+    return () => run.stop();
+  }, [reduce, time]);
+  const beats = twice ? { inputRange: [0, 0.3, 0.38, 0.46, 0.54, 0.62, 1], down: [0, 0, 1, 0, 1, 0, 0] } : { inputRange: [0, 0.35, 0.45, 0.55, 1], down: [0, 0, 1, 0, 0] };
+  const move = (up, down) => time.interpolate({ inputRange: beats.inputRange, outputRange: beats.down.map((d) => (d ? down : up)) });
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[styles.spot, { left: at.x, top: at.y }]}>
+        <Animated.View style={[styles.ripple, { opacity: move(0, 0.9), transform: [{ scale: move(0.4, 1) }] }]} />
+        <Animated.View style={{ transform: [{ translateY: move(12, 0) }, { scale: move(1, 0.9) }] }}><Hand /></Animated.View>
+      </View>
+    </View>
+  );
+}
+
 /** A finger that keeps dragging a see-through card along the arrow. */
 export function Finger({ k, from, to, reduce }) {
   const time = useRef(new Animated.Value(0)).current;
@@ -172,10 +205,7 @@ export function Finger({ k, from, to, reduce }) {
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Animated.View style={[styles.spot, { opacity, transform: place }]}>
         <View style={styles.ghost}><Face k={k} /></View>
-        <Svg width={54} height={65} viewBox="0 0 60 72" style={styles.finger}>
-          <Path d={FINGER} fill="#FFFFFF" stroke={palette.base} strokeWidth={3.5} strokeLinejoin="round" />
-          <Path d="M30 30v10M40 32v9M49 35v7" stroke={palette.base} strokeWidth={2.5} strokeLinecap="round" />
-        </Svg>
+        <Hand />
       </Animated.View>
     </View>
   );
@@ -189,6 +219,7 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', left: -7, right: -7, bottom: -7, paddingVertical: 1, borderRadius: 3, backgroundColor: palette.baseDeep, borderWidth: 1, borderColor: palette.zoneLine },
   badgeText: { fontSize: 11, lineHeight: 14, fontWeight: '800', textAlign: 'center', color: palette.text, fontVariant: ['tabular-nums'] },
   spot: { position: 'absolute', left: 0, top: 0 },
+  ripple: { position: 'absolute', left: -24, top: -24, width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: palette.cyan },
   ghost: { position: 'absolute', left: -30, top: -44, width: 60, height: 87, opacity: 0.7 },
   finger: { position: 'absolute', left: -14, top: -2 },
 });
