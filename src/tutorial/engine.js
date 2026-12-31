@@ -11,7 +11,11 @@
 //   phase: null, or where you are in your turn (PHASES). deck: what you draw next. drawn: whether you
 //     drew this turn. first: you go first, so there's no draw and no Battle Phase on turn 1
 //   foeStep: how far Vex is in his turn: undefined, 'attack' (Summoned, attacks next) or 'done'
+//   chains: cards can be answered with cards (chain.js). foeHand: how many cards Vex holds. foeTurn: it's his turn.
+//     A Spell & Trap Zone can then also hold { k, up } (face-up) and { k, seen } (Set, but you know what it is)
 //   hand: card keys. summoned: whether this turn's Normal Summon or Set is used.
+
+import { allReplies, runChain } from './chain.js';
 
 export const CARDS = {
   ox: { id: 5053103, name: 'Battle Ox', level: 4, atk: 1700, def: 1000, kind: 'Beast-Warrior', desc: 'A monster with tremendous power, it destroys enemies with a swing of its axe.' },
@@ -36,6 +40,11 @@ export const CARDS = {
   armor: { id: 56120475, name: 'Sakuretsu Armor', sort: 'Trap', kind: 'Normal Trap', desc: "When an opponent's monster declares an attack: Target the attacking monster; destroy that target." },
   darkhole: { id: 53129443, name: 'Dark Hole', sort: 'Normal', kind: 'Normal Spell', desc: 'Destroy all monsters on the field.' },
   hole: { id: 4206964, name: 'Trap Hole', sort: 'Trap', kind: 'Normal Trap', desc: 'When your opponent Normal or Flip Summons 1 monster with 1000 or more ATK: Target that monster; destroy that target.' },
+  desserts: { id: 24068492, name: 'Just Desserts', sort: 'Trap', kind: 'Normal Trap', desc: 'Inflict 500 damage to your opponent for each monster they control.' },
+  book: { id: 14087893, name: 'Book of Moon', sort: 'Quick-Play', kind: 'Quick-Play Spell', desc: 'Target 1 face-up monster on the field; change that target to face-down Defense Position.' },
+  jammer: { id: 77414722, name: 'Magic Jammer', sort: 'Trap', kind: 'Counter Trap', desc: 'When a Spell Card is activated: Discard 1 card; negate the activation, and if you do, destroy it.' },
+  tools: { id: 3819470, name: 'Seven Tools of the Bandit', sort: 'Trap', kind: 'Counter Trap', desc: 'When a Trap Card is activated: Pay 1000 LP; negate the activation, and if you do, destroy it.' },
+  gravity: { id: 85742772, name: 'Gravity Bind', sort: 'Trap', kind: 'Continuous Trap', desc: 'Level 4 or higher monsters cannot attack.' },
 };
 export const PHASES = ['draw', 'standby', 'main1', 'battle', 'main2', 'end'];
 export const HAND_LIMIT = 6;
@@ -47,13 +56,13 @@ export const isSpell = (k) => !!CARDS[k].sort;
 const monster = (m) => ({ pos: 'atk', hit: false, fresh: false, moved: false, boost: 0, rush: 0, ...(typeof m === 'string' ? { k: m } : m) });
 const row = (cards = {}) => [0, 1, 2, 3, 4].map((z) => (cards[z] ? monster(cards[z]) : null));
 
-const backRow = (cards = {}) => [0, 1, 2, 3, 4].map((z) => (cards[z] ? { k: cards[z], fresh: false } : null));
+const backRow = (cards = {}) => [0, 1, 2, 3, 4].map((z) => (cards[z] ? { fresh: false, ...(typeof cards[z] === 'string' ? { k: cards[z] } : cards[z]) } : null));
 export const atkOf = (m) => CARDS[m.k].atk + m.boost + m.rush;
 
 // { mine: { 2: 'ox' }, foe: {}, hand: ['fang'], vex: 1700 } -> a board.
 // positions: monsters can be turned and flipped. spells: Spell & Trap Zones are in play. turns: how many turns there are, with Vex attacking after each.
-export const makeBoard = ({ you = 8000, vex = 8000, mine, foe, back, foeBack, hand = [], positions = false, spells = false, turns = 0, plays = [], phase = null, deck = [], first = false } = {}) =>
-  ({ you, vex, mine: row(mine), foe: row(foe), back: backRow(back), foeBack: backRow(foeBack), hand: [...hand], summoned: false, positions, spells, turns, turn: 1, plays, phase, deck: [...deck], drawn: false, first });
+export const makeBoard = ({ you = 8000, vex = 8000, mine, foe, back, foeBack, hand = [], positions = false, spells = false, turns = 0, plays = [], phase = null, deck = [], first = false, chains = false, foeHand = 0, foeTurn = false } = {}) =>
+  ({ you, vex, mine: row(mine), foe: row(foe), back: backRow(back), foeBack: backRow(foeBack), hand: [...hand], summoned: false, positions, spells, turns, turn: 1, plays, phase, deck: [...deck], drawn: false, first, ...(chains && { chains, foeHand, foeTurn }) });
 
 export const zoneOf = (zones, k) => zones.findIndex((m) => m && m.k === k);
 const has = (zones) => zones.some(Boolean);
@@ -73,6 +82,7 @@ export function targetsFor(board, k) {
   const on = (side, ok) => board[side].map((m, zone) => (m && ok(m) ? { side, zone } : null)).filter(Boolean);
   if (k === 'nuzzler' || k === 'rush') return on('mine', (m) => m.pos !== 'set');
   if (k === 'typhoon') return on('foeBack', () => true);
+  if (k === 'book') return on('foe', (m) => m.pos !== 'set');
   if (k === 'fissure') {
     const up = on('foe', (m) => m.pos !== 'set');
     const low = Math.min(...up.map((t) => atkOf(board.foe[t.zone])));
@@ -130,7 +140,7 @@ export function refuse(board, move) {
     const { sort } = CARDS[m.k];
     if (m.fresh && sort === 'Trap') return 'freshTrap';
     if (m.fresh && sort === 'Quick-Play') return 'freshQuick';
-    if (sort === 'Trap') return 'notYet';
+    if (sort === 'Trap' && !(board.chains && m.k === 'desserts' && has(board.foe))) return 'notYet';
     return noTarget(board, m.k) ? 'noTarget' : null;
   }
   if (move.type === 'turn') {
@@ -145,6 +155,7 @@ export function refuse(board, move) {
   if (me.pos === 'set') return 'faceDown';
   if (me.pos === 'def') return 'defending';
   if (me.hit) return 'hit';
+  if (CARDS[me.k].level >= 4 && board.foeBack.some((m) => m && m.up && m.k === 'gravity')) return 'bound';
   if (move.to === null) return has(board.foe) ? 'guarded' : null;
   return board.foe[move.to] ? null : 'gone';
 }
@@ -156,6 +167,7 @@ const REASONS = {
   defending: 'A monster in Defense Position can’t attack.',
   hit: 'Each monster normally attacks once per turn, and that one already has.',
   guarded: 'He has a monster in the way. You have to attack that first.',
+  bound: 'Gravity Bind stops monsters of Level 4 or higher from attacking.',
   fresh: 'You can’t change its position the turn you Summoned it.',
   freshSet: 'You can’t flip a monster the turn you Set it.',
   attacked: 'It attacked this turn, so its position has to stay.',
@@ -201,7 +213,7 @@ const NOTHING = { damage: 0, hurt: null, lost: false, beat: false };
 
 const copy = (board) => ({ ...board, mine: [...board.mine], foe: [...board.foe], back: [...board.back], foeBack: [...board.foeBack], hand: [...board.hand], deck: [...board.deck] });
 // Your monster leaves, and what it was equipped with goes too.
-const lose = (board, zone) => {
+export const lose = (board, zone) => {
   board.mine[zone] = null;
   board.back = board.back.map((m) => (m && m.on === zone ? null : m));
 };
@@ -232,6 +244,7 @@ function cast(next, k, zone, target) {
 // The board after a legal move, and what happened: { damage, hurt: 'you' | 'vex' | null, lost, beat }.
 // lost: your monster was destroyed. beat: his was. trapped: the zone of the Trap Vex used on your attack.
 export function play(board, move) {
+  if (board.chains && ['cast', 'activate', 'attack', 'answer'].includes(move.type) && !move.settled) return playChain(board, move);
   if (move.type === 'end') return endTurn(board, move.answers || [move.answer ?? null]);
   const next = copy(board);
   if (move.type === 'next') { next.phase = nextPhase(board); return { board: next, ...NOTHING }; }
@@ -276,6 +289,16 @@ export function play(board, move) {
   const hurt = r.hurts && (r.hurts === 'defender' ? 'vex' : 'you');
   if (hurt) next[hurt] = Math.max(0, next[hurt] - r.damage);
   return { board: next, damage: r.damage, hurt, lost: r.attackerLost, beat: r.defenderLost };
+}
+
+// The same, where cards can be answered. replies: your answers, in order. An attack goes on after the
+// Chain if its monster is still there. chain, steps: see chain.js. fought: the board just before the fight.
+function playChain(board, move) {
+  const { board: after, chain, steps, asked } = runChain(board, move, move.replies);
+  const done = { board: after, ...NOTHING, chain, steps, asked };
+  if (move.type !== 'attack' || !after.you || !after.vex) return done;
+  if (after.mine[move.from]?.pos !== 'atk') return { ...done, lost: !after.mine[move.from] };
+  return { ...done, ...play(after, { ...move, settled: true }), fought: after };
 }
 
 // What Vex's monster attacks: your weakest monster in Attack Position that it can beat or tie, else the
@@ -391,7 +414,9 @@ export function movesOn(board) {
     board.foe.forEach((f, to) => f && moves.push({ type: 'attack', from, to }));
   });
   moves.push({ type: 'draw' }, { type: 'next' }, { type: 'end' });
-  return moves.filter((move) => !(move.type === 'summon' && move.zone < 0) && !refuse(board, move));
+  const legal = moves.filter((move) => !(move.type === 'summon' && move.zone < 0) && !refuse(board, move));
+  if (!board.chains) return legal;
+  return legal.flatMap((move) => (['cast', 'activate', 'attack'].includes(move.type) ? allReplies(board, move).map((replies) => ({ ...move, replies })) : [move]));
 }
 
 // Setting a Spell or Trap wins nothing on its own, so it doesn't count as something left to do.
@@ -413,6 +438,13 @@ function canWin(board) {
 //   { ok: null, ...play() }        a free move in a "solve" step, which goes on
 //   { ok: false, stuck: true, ...} a "solve" board that can't be won any more
 export function judge(step, board, move) {
+  const verdict = judgeMove(step, board, move);
+  // A step can also ask for certain answers during the Chain: card keys, or null for none.
+  if (verdict.ok && step.respond && String(verdict.asked.map((_, i) => move.replies?.[i] ?? null)) !== String(step.respond)) return { ok: false, say: step.wrongReply };
+  return verdict;
+}
+function judgeMove(step, board, move) {
+  if (step.act === 'answer' && move.type === 'answer') return { ok: true, ...play(board, move) };
   const no = refuse(board, move);
   const { act } = step;
   if (act === 'refused') return no === step.why ? { ok: true, refused: true, board } : { ok: false, say: step.wrong };

@@ -12,12 +12,16 @@
 //   { act: 'draw', say, wrong }                             draw from the Deck
 //   { act: 'phase', to, say, wrong }                        go on to that phase
 //   { act: 'discard', say, wrong }                          discard a card, any card
+//   { act: 'answer', card, respond, wrongReply }            Vex uses that card, and you can answer it (chain.js)
+//     respond: on any move, the answers it asks for, in order (null: don't respond). tryFirst: a card that's too
+//     slow, to be tried before the right one
 //   { act: 'survive', safe, turn, say, hint, lose }         get through Vex's turn. safe: without losing anything
 //   { act: 'solve', say, hint, lose }                       a board to win any way you like
 //   { ask: { options, answer, why, match, shows }, say }    a question. match: two monsters to show with it; shows: a card
 //   { order: { items, shown }, say }                        put the items in order
 // A 'summon' step can ask for how: 'set'; wrongHow is said when the other way is chosen. In a "solve" step
 // with turns, held and broke are what Vex says after his attack. turn: what he says as his turn starts.
+// {name} in a line is the player's username.
 // A step with `board` starts from that board (see makeBoard in engine.js).
 import { makeBoard } from './engine.js';
 
@@ -412,11 +416,116 @@ const plan = {
 // The unit's final: a real duel, on its own screen (TutorialDuelPage.js, duel.js).
 const firstDuel = { id: 'first-duel', title: 'Your First Duel', icon: 'award', about: 'A full duel against Vex', final: true, duel: true, steps: [] };
 
+// Unit 5: Chains. Every board here is made with `chains: true`.
+const chained = (more) => makeBoard({ spells: true, chains: true, ...more });
+
+const back = {
+  id: 'answer-back', title: 'Answer Back', icon: 'message-circle', about: 'Responding to a card',
+  steps: [
+    vex('smug', 'You have 500 Life Points. I have Hinotama. Do the math.', { board: chained({ you: 500, vex: 1000, foe: { 1: 'ox', 3: 'doll' }, back: { 2: 'desserts' }, foeTurn: true }) }),
+    juno('calm', 'It’s his turn, but you’re not helpless. When he plays a card, you can answer with one of yours.'),
+    juno('calm', 'Just Desserts deals 500 damage for each monster he controls. He has two.', { lit: 'back' }),
+    juno('hint', 'He’s about to use Hinotama. When you’re asked, respond with Just Desserts.'),
+    vex('smug', 'Hinotama! Bye!', { act: 'answer', card: 'hinotama', respond: ['desserts'], wrongReply: 'That would be the end of you. Use Just Desserts!' }),
+    vex('shock', 'I went FIRST! You were supposed to be GONE!'),
+    juno('joy', 'He did play first. But your answer happened first, and it finished him.'),
+    juno('hint', 'Same moment again. This time, don’t respond.', { board: chained({ you: 500, vex: 1000, foe: { 1: 'ox', 3: 'doll' }, back: { 2: 'desserts' }, foeTurn: true }) }),
+    vex('smug', 'Hinotama. Again.', { act: 'answer', card: 'hinotama', respond: [null], wrongReply: 'Not this time. Choose “No Response”, and see what happens.' }),
+    juno('calm', 'And that’s 500. You lost with the answer sitting right there.'),
+    juno('calm', 'Which of these can you answer Hinotama with?', { ask: { shows: 'hinotama', options: ['A Trap you just drew', 'A Trap you Set last turn', 'A monster in your hand'], answer: 1, why: 'Right. It has to be Set, and not on the same turn.' } }),
+    juno('joy', 'Before you let something happen, look at what you’ve Set.'),
+  ],
+};
+
+const lifo = {
+  id: 'last-in-first-out', title: 'Last In, First Out', icon: 'corner-left-up', about: 'The order a Chain resolves in',
+  steps: [
+    vex('smug', 'Attack my Ox. Please. I have a surprise.', { board: chained({ mine: { 2: 'raider' }, foe: { 2: 'ox' }, foeBack: { 2: 'rush' }, hand: ['book'] }) }),
+    juno('calm', 'When cards answer cards, that’s a Chain. The last card played goes first, then the one before it.'),
+    juno('calm', 'Book of Moon turns a face-up monster face-down. Keep it for his surprise.', { lit: 'hand' }),
+    juno('hint', 'Attack Battle Ox. When Vex answers, respond with Book of Moon.', { act: 'attack', card: 'raider', respond: ['book'], guide: true, wrong: 'Attack first. Drag Vorse Raider up to his side.', wrongReply: '2400 beats your 1900. Use Book of Moon!' }),
+    vex('shock', 'Where did my 2400 GO?'),
+    juno('joy', 'Book of Moon went first and hid his Ox. Rush Recklessly needs a face-up monster, so it did nothing.'),
+    juno('hint', 'Do it again, but don’t respond.', { board: chained({ mine: { 2: 'raider' }, foe: { 2: 'ox' }, foeBack: { 2: 'rush' }, hand: ['book'] }), act: 'attack', card: 'raider', respond: [null], wrong: 'Attack with Vorse Raider.', wrongReply: 'Not this time. Choose “No Response”.' }),
+    juno('calm', 'You lost Vorse Raider and 500 Life Points. Same cards, but nobody interrupted him.'),
+    juno('calm', 'Three cards are in a Chain. Put them in the order they happen.', { order: { items: ['Chain Link 3: Book of Moon', 'Chain Link 2: Rush Recklessly', 'Chain Link 1: Hinotama'], shown: [2, 0, 1], why: 'Right. Start at the end and work backwards.' } }),
+    vex('smug', 'I played mine first, so mine happens first.', { ask: { options: ['He’s right', 'He’s wrong: the last card played happens first'], answer: 1, why: 'Then I’ll just play LAST. ...Wait, how do I do that?' } }),
+    juno('joy', 'Last in, first out. That’s the whole rule.'),
+  ],
+};
+
+const negate = {
+  id: 'destroyed-isnt-cancelled', title: 'Destroyed Isn’t Cancelled', icon: 'slash', about: 'Negating a card',
+  steps: [
+    vex('smug', '500 Life Points again? You really should look after those.', { board: chained({ you: 500, back: { 1: 'typhoon', 3: 'jammer' }, hand: ['fang'], foeTurn: true }) }),
+    juno('hint', 'He’ll use Hinotama. Try to stop it with Mystical Space Typhoon.', { lit: 'back' }),
+    vex('smug', 'Hinotama!', { act: 'answer', card: 'hinotama', respond: ['typhoon'], wrongReply: 'Try Mystical Space Typhoon this time. It’s only practice.' }),
+    juno('calm', 'Typhoon destroyed the card, and you still took 500. Destroying a card doesn’t stop what it’s already doing.'),
+    juno('hint', 'To stop it, you have to negate it. Magic Jammer does that, and costs you a card from your hand.', { board: chained({ you: 500, back: { 1: 'typhoon', 3: 'jammer' }, hand: ['fang'], foeTurn: true }) }),
+    vex('smug', 'Hinotama! Same as last time!', { act: 'answer', card: 'hinotama', respond: ['jammer'], wrongReply: 'Hinotama would still hit you. Use Magic Jammer.' }),
+    vex('shock', 'Where’s the fire? There was going to be FIRE!'),
+    juno('joy', 'Negated means it never happens. You paid a card, and you’re still here.'),
+    juno('calm', 'There’s one exception. Your turn: he has 1900 Life Points and a Set card.', { board: chained({ vex: 1900, mine: { 2: 'raider' }, foeBack: { 2: 'gravity' }, hand: ['typhoon'] }) }),
+    juno('hint', 'He’s about to flip Gravity Bind. It stops your attacks, but only while it’s on the field. Destroy it.'),
+    vex('smug', 'Gravity Bind! Nobody over Level 3 attacks!', { act: 'answer', card: 'gravity', respond: ['typhoon'], wrongReply: 'Then you couldn’t attack. Use Mystical Space Typhoon!' }),
+    juno('hint', 'It left before it could do anything. Attack!', { act: 'attack', card: 'raider', guide: true, wrong: 'Drag Vorse Raider up to his side.' }),
+    juno('calm', 'Which of these can Mystical Space Typhoon really stop?', { ask: { shows: 'typhoon', options: ['Hinotama', 'Fissure', 'An Equip Spell', 'Dark Hole'], answer: 2, why: 'Right. An Equip Spell has to stay on the field to work.' } }),
+    juno('joy', 'Ask if the card has to stay on the field to work. If it doesn’t, negate it.'),
+  ],
+};
+
+const SPEED = ['Speed 1', 'Speed 2', 'Speed 3'];
+const speeds = {
+  id: 'speed-limits', title: 'Speed Limits', icon: 'zap', about: 'Spell Speeds',
+  steps: [
+    vex('smug', 'My face-down card is unbeatable this time. I checked.', { board: chained({ you: 1500, vex: 1900, mine: { 2: 'raider' }, foe: { 2: 'ox' }, back: { 1: 'desserts', 3: 'tools' }, foeBack: { 2: 'jammer' }, foeHand: 1, hand: ['fissure'] }) }),
+    juno('calm', 'Every Spell and Trap has a speed. To answer a card, yours has to be Speed 2 or 3, and at least as fast.'),
+    juno('calm', 'Speed 1 is Normal Spells. Speed 2 is Quick-Play Spells and Normal Traps. Speed 3 is Counter Traps.'),
+    juno('hint', 'Play Fissure. When Vex answers, try Just Desserts first, then Seven Tools of the Bandit.', { act: 'cast', card: 'fissure', respond: ['tools'], tryFirst: 'desserts', guide: true, wrong: 'Start with Fissure.', wrongHow: 'Set, it won’t clear the way. Choose Activate.', wrongReply: 'He’d stop your Fissure. Use Seven Tools of the Bandit.' }),
+    vex('shock', 'You stopped my STOP?'),
+    juno('joy', 'Magic Jammer is Speed 3, so only another Counter Trap could answer it. That cost you 1000, and it’s worth it.'),
+    juno('hint', 'Fissure worked, and he has 1900 left. Attack!', { act: 'attack', card: 'raider', guide: true, wrong: 'Drag Vorse Raider up to his side.' }),
+    juno('calm', 'Sort these. Fissure?', { ask: { shows: 'fissure', options: SPEED, answer: 0, why: 'A Normal Spell. It can’t answer anything.' } }),
+    juno('calm', 'Book of Moon?', { ask: { shows: 'book', options: SPEED, answer: 1, why: 'A Quick-Play Spell.' } }),
+    juno('calm', 'Magic Jammer?', { ask: { shows: 'jammer', options: SPEED, answer: 2, why: 'A Counter Trap, the fastest there is.' } }),
+    juno('calm', 'Sakuretsu Armor?', { ask: { shows: 'armor', options: SPEED, answer: 1, why: 'A Trap, but not a Counter Trap.' } }),
+    juno('calm', 'Dark Hole?', { ask: { shows: 'darkhole', options: SPEED, answer: 0, why: 'A Normal Spell, however scary it is.' } }),
+    juno('calm', 'Seven Tools of the Bandit?', { ask: { shows: 'tools', options: SPEED, answer: 2, why: 'A Counter Trap. It can answer another one.' } }),
+    juno('joy', 'The card’s icon tells you: a lightning bolt for Quick-Play, a curved arrow for Counter Traps.'),
+  ],
+};
+
+const bait = {
+  id: 'take-the-bait', title: 'Take the Bait', icon: 'anchor', about: 'Making him waste his answer',
+  steps: [
+    vex('smug', 'One face-down card. You’ll never guess. It’s Magic Jammer. Wait.', { board: chained({ vex: 1900, mine: { 2: 'raider' }, foe: { 2: 'ox' }, foeBack: { 2: { k: 'jammer', seen: true } }, foeHand: 1, hand: ['hinotama', 'fissure'] }) }),
+    juno('calm', 'Vex answers the first thing you do. Every time.'),
+    juno('hint', 'You need Fissure to work. You have nothing to answer Magic Jammer with. Win this turn.', { act: 'solve', hint: 'He can only use Magic Jammer once. Which of your Spells can you afford to lose?', lose: ['juno', 'hint', 'He’s still standing. He’ll negate whichever Spell comes first, so make that the one you don’t need.'] }),
+    vex('shock', 'You WANTED me to do that?'),
+    juno('joy', 'Hinotama was the bait. He spent his answer and a card from his hand to save 500.'),
+    juno('calm', 'It works both ways. You have a Trap Set, and your opponent plays something small. What now?', { ask: { options: ['Respond right away, every time', 'Ask what you’re saving it for'], answer: 1, why: 'Right. Something worse may be coming.' } }),
+    vex('smug', 'A face-down card is only useful if it’s a good one.', { ask: { options: ['He’s right', 'He’s wrong: they don’t know what it is'], answer: 1, why: 'So all those times you had NOTHING back there...' } }),
+    juno('joy', 'Make them spend their answers on the wrong questions.'),
+  ],
+};
+
+const reaction = chained({ you: 1500, vex: 1900, mine: { 2: 'raider' }, foe: { 2: 'ox' }, foeBack: { 1: { k: 'jammer', seen: true }, 3: { k: 'armor', seen: true } }, foeHand: 1, back: { 2: 'tools' }, hand: ['hinotama', 'fissure'] });
+const chainReaction = {
+  id: 'chain-reaction', title: 'Chain Reaction', icon: 'award', about: 'Final challenge: one turn, no hints', final: true,
+  steps: [
+    vex('smug', 'Magic Jammer AND Sakuretsu Armor. Yes, I’m telling you. That’s how safe I am.', { board: reaction }),
+    juno('calm', 'He has 1900 Life Points. Win this turn. Tap any card to read it, even his.', { act: 'solve', board: reaction, lose: ['vex', 'smug', 'Two Traps, one of you. Try counting.'], short: ['vex', 'smug', 'Still here! Did you use everything? In the right order?'] }),
+    vex('shock', 'Both of them? You got past BOTH of them?'),
+    vex('respect', 'Fine. That was good. Don’t get used to hearing it, {name}.'),
+  ],
+};
+
 export const UNITS = [
   { id: 'first-blood-unit', title: 'First Blood', about: 'Bring your rival to zero', lessons: [zero, read, summon, clash, path, final] },
   { id: 'hold-the-line', title: 'Hold the Line', about: 'Defense, Setting and Tributes', lessons: [shields, faceDown, surprise, price, choose, wall] },
   { id: 'spells-and-traps', title: 'Spells and Traps', about: 'Break the rules', lessons: [magic, power, trap, when, quick, trapSprung] },
-  { id: 'the-turn', title: 'The Turn', about: 'Play a whole turn', lessons: [stops, after, first, fuel, plan, firstDuel], next: 'Chains' },
+  { id: 'the-turn', title: 'The Turn', about: 'Play a whole turn', lessons: [stops, after, first, fuel, plan, firstDuel] },
+  { id: 'chains', title: 'Chains', about: 'Answer cards with cards', lessons: [back, lifo, negate, speeds, bait, chainReaction], next: 'The Extra Deck' },
 ];
 
 export const LESSONS = UNITS.flatMap((unit) => unit.lessons);

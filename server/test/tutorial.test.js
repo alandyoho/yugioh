@@ -6,10 +6,12 @@ import fs from 'node:fs';
 const missing = (e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return {}; };
 const { answersTo, atkOf, CARDS, isLost, makeBoard, judge, movesOn, nextPhase, play, reasonFor, refuse, tributeZones, vexEvent, vexPlay, zoneOf } = await import('../../src/tutorial/engine.js').catch(missing);
 const { UNITS, LESSONS, lessonStatus, afterLesson, unlockedBy, finishText } = await import('../../src/tutorial/lessons.js').catch(missing);
+const { repliesOf, openChain, addLink, vexReply, runChain, resolveChain, speedOf } = await import('../../src/tutorial/chain.js').catch(missing);
 const test = (name, body) => run(name, { skip: !LESSONS }, body);
 
 // Every way to play a board out: the winning lines, without the moves that change nothing.
-const nameOf = (board, move) => {
+const nameOf = (board, move) => plainName(board, move) + (move.replies?.some(Boolean) ? ` + ${move.replies.filter(Boolean).join(' + ')}` : '');
+const plainName = (board, move) => {
   if (move.type === 'summon') return `${move.how} ${move.card}`;
   if (move.type === 'turn') return `turn ${board.mine[move.zone].k}`;
   if (['end', 'next', 'draw'].includes(move.type)) return move.type;
@@ -44,6 +46,8 @@ function survivals(step, board, line = []) {
 
 // The move a step asks for.
 function wanted(step, board) {
+  if (step.respond) return { ...wanted({ ...step, respond: null }, board), replies: step.respond };
+  if (step.act === 'answer') return { type: 'answer', card: step.card };
   const foe = board.foe.findIndex(Boolean);
   if (step.act === 'end') {
     const answers = [];
@@ -82,7 +86,11 @@ test('every lesson can be played from start to finish', () => {
         if (step.act === 'phase') { const there = judge(step, board, { type: 'next' }); assert.equal(there.ok, true, at); board = there.board; return; }
         const verdict = judge(step, board, wanted(step, board));
         assert.equal(verdict.ok, true, at);
-        assert.ok(step.wrong && (!['summon', 'cast'].includes(step.act) || step.wrongHow) && (!step.target || step.wrongTarget), at);
+        if (step.respond) {
+          assert.ok(step.wrongReply, at);
+          assert.equal(judge(step, board, { ...wanted(step, board), replies: step.respond.map((k) => (k ? null : 'any')) }).ok, false, `${at}: another answer isn’t accepted`);
+        }
+        assert.ok((step.wrong || step.act === 'answer') && (!['summon', 'cast'].includes(step.act) || step.wrongHow) && (!step.target || step.wrongTarget), at);
         board = verdict.board;
       }
     });
@@ -380,4 +388,82 @@ test('the full duel: his Traps answer you, yours answer him, and an empty Deck l
 test('winning the full duel finishes only that lesson', () => {
   assert.deepEqual(afterLesson('first-duel', ['zero'], true), ['zero', 'first-duel']);
   assert.equal(lessonStatus('first-duel', []), 'open');
+});
+
+// Unit 5: Chains.
+const boardAt = (id, act, nth = 0) => {
+  const { steps } = LESSONS.find((l) => l.id === id);
+  const at = steps.map((s, i) => (s.act === act ? i : -1)).filter((i) => i >= 0)[nth];
+  return { step: steps[at], board: steps.slice(0, at + 1).findLast((s) => s.board).board };
+};
+const playAt = (id, act, nth) => { const { step, board } = boardAt(id, act, nth); return play(board, { ...wanted(step, board) }); };
+const statuses = (r) => r.steps.map((s) => `${r.chain[s.at].k} ${s.status}`);
+
+test('Spell Speeds', () => {
+  assert.deepEqual(['fissure', 'nuzzler', 'book', 'armor', 'gravity', 'jammer', 'tools'].map(speedOf), [1, 1, 2, 2, 2, 3, 3]);
+});
+
+test('Answer Back: the last card happens first, and ends the duel before Hinotama', () => {
+  const won = playAt('answer-back', 'answer', 0), lost = playAt('answer-back', 'answer', 1);
+  assert.deepEqual([won.board.vex, won.board.you, statuses(won)], [0, 500, ['desserts done']]);
+  assert.deepEqual([lost.board.vex, lost.board.you], [1000, 0]);
+});
+
+test('Last In, First Out: Book of Moon leaves Rush Recklessly nothing to work on', () => {
+  const won = playAt('last-in-first-out', 'attack', 0), lost = playAt('last-in-first-out', 'attack', 1);
+  assert.deepEqual(statuses(won), ['book done', 'rush nothing']);
+  assert.deepEqual([won.fought.foe[2].pos, won.board.foe[2], won.board.mine[2].k, won.board.you, won.board.vex], ['set', null, 'raider', 8000, 8000]);
+  assert.deepEqual([lost.board.mine[2], lost.board.foe[2].k, lost.board.you], [null, 'ox', 7500]);
+});
+
+test('Destroyed isn’t negated, except for a card that has to stay on the field', () => {
+  const typhoon = playAt('destroyed-isnt-cancelled', 'answer', 0), jammer = playAt('destroyed-isnt-cancelled', 'answer', 1), bind = playAt('destroyed-isnt-cancelled', 'answer', 2);
+  assert.deepEqual([typhoon.board.you, statuses(typhoon)], [0, ['typhoon done', 'hinotama done']]);
+  assert.deepEqual([jammer.board.you, jammer.board.hand, statuses(jammer)], [500, [], ['jammer done', 'hinotama negated']]);
+  assert.deepEqual([bind.board.foeBack[2], statuses(bind)], [null, ['typhoon done', 'gravity nothing']]);
+  const { board } = boardAt('destroyed-isnt-cancelled', 'answer', 2);
+  const bound = play(board, { type: 'answer', card: 'gravity', replies: [null] }).board;
+  assert.equal(refuse(bound, { type: 'attack', from: 2, to: null }), 'bound');
+});
+
+test('Speed Limits: only a Counter Trap answers a Counter Trap', () => {
+  const { board } = boardAt('speed-limits', 'cast');
+  let state = openChain(board, { type: 'cast', card: 'fissure', zone: 2 });
+  state = addLink(state, vexReply(state));
+  assert.deepEqual([state.chain.at(-1).k, state.board.foeHand], ['jammer', 0]);
+  const { can, slow } = repliesOf(state);
+  assert.deepEqual([can.map((l) => l.k), slow], [['tools'], ['desserts']]);
+  const r = playAt('speed-limits', 'cast');
+  assert.deepEqual([r.board.you, r.board.foe[2], statuses(r)], [500, null, ['tools done', 'jammer negated', 'fissure done']]);
+  assert.deepEqual(repliesOf({ ...state, board: { ...state.board, you: 1000 } }).can, [], '1000 Life Points can’t all be paid');
+  assert.deepEqual(r.board.back.map((m) => m && m.k), [null, 'desserts', null, null, null], 'used cards leave the field');
+});
+
+test('Take the Bait and Chain Reaction have one way to win', () => {
+  const lines = (id) => [...new Set(wins(boardAt(id, 'solve').board).map((line) => line.filter((m) => !m.startsWith('place')).join(', ')))];
+  assert.deepEqual(lines('take-the-bait'), ['cast hinotama, cast fissure, raider>vex']);
+  assert.deepEqual(lines('chain-reaction'), ['cast hinotama, cast fissure, raider>vex + tools']);
+});
+
+test('a losing order is called lost once the attack is over', () => {
+  const { step, board } = boardAt('chain-reaction', 'solve');
+  let b = play(board, { type: 'cast', card: 'fissure', zone: 0 }).board;
+  assert.ok(b.foe[2], 'Fissure was negated');
+  b = play(b, { type: 'cast', card: 'hinotama', zone: 0 }).board;
+  const over = judge(step, b, { type: 'attack', from: 2, to: 2, replies: ['tools'] });
+  assert.deepEqual([over.ok, over.stuck, over.board.vex], [false, true, 1200]);
+  const armor = judge(step, b, { type: 'attack', from: 2, to: 2, replies: [null] });
+  assert.deepEqual([armor.stuck, armor.lost, armor.board.mine[2]], [true, true, null]);
+});
+
+test('Chains keep every card: nothing appears twice or vanishes early', () => {
+  for (const lesson of UNITS.find((u) => u.id === 'chains').lessons) for (const step of lesson.steps.filter((s) => s.board)) {
+    for (const move of movesOn(step.board).filter((m) => m.replies)) {
+      const r = runChain(step.board, move, move.replies);
+      assert.equal(r.steps.at(-1)?.at ?? 0, 0, `${lesson.id}: every link resolves`);
+      assert.ok([...r.board.back, ...r.board.foeBack].every((m) => !m || !m.up || CARDS[m.k].kind === 'Continuous Trap'), `${lesson.id}: used cards leave`);
+      assert.ok(r.board.you >= 0 && r.board.vex >= 0);
+    }
+  }
+  assert.deepEqual(resolveChain(openChain(makeBoard({ chains: true, mine: { 0: 'fang' } }), { type: 'attack', from: 0, to: null })), []);
 });
