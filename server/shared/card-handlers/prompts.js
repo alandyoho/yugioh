@@ -68,6 +68,15 @@ export const ADDED = {
   // Part of its answer to a discard (activation-responses.js).
   'Gemini Imps': [[/^Then draw 1 card/, null]],
   'Artifact Caduceus': [[/^During your opponent's turn, each time/, { whenText: 'when an "Artifact" monster is Special Summoned' }]],
+  // Each waits for the moment its text names.
+  'Nimble Manta': [[/^When this card is sent from the field/, { cause: 'effect' }]],
+  'Green Baboon, Defender of the Forest': [[/^If this card is in your hand or Graveyard/, { whenText: 'when a face-up Beast-Type monster you control is destroyed, except by battle and sent to the Graveyard' }]],
+  'Morphtronic Cameran': [[/^While in Attack Position: When this card is destroyed/, { ...KILLED, cause: 'battle', wasAttack: true, whenText: null }]],
+  'Flyfang': [[/^At the end of the Battle Phase, if this card inflicted/, { trigger: 'phase', phase: 'battleEnd', turn: 'mine', hitNow: 'any', noResponse: true }]],
+  'Handcuffs Dragon': [[/^When it is destroyed and this card is sent/, { whenText: 'when this card is sent to the Graveyard because the equipped monster was destroyed' }]],
+  'Seven Swords Warrior': [[/^When an Equip Card equipped to this card is sent/, { from: ['monsters'], whenText: 'when an Equip Card equipped to this card is sent to the Graveyard' }]],
+  'Bujin Hirume': [[/^If this card, which was Summoned this way/, { ...KILLED, from: ['graveyard'], byOpponent: true, whenText: null, boardNeeds: [{ pile: 'hand', min: 1, filter: { kind: 'card' } }, { side: 'theirs', pile: 'hand', min: 1, filter: {} }] }]],
+  'Goblin Out of the Frying Pan': [[/^Pay 500 Life Points\.?$/, null]],
   // Effects used from the Graveyard, or from the field, as their own text says.
   'Volcanic Shell': [[/^Once per turn: You can pay 500 LP/, { from: ['graveyard'] }]],
   'Darklord Marie': [[/^Once per turn, during your Standby Phase/, { from: ['graveyard'] }]],

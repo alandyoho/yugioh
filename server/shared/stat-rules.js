@@ -335,5 +335,6 @@ Object.assign(STAT_RULES, {
   'Truckroid': { covers: [/^This card gains ATK equal to the combined ATK of the monsters equipped to it by this effect/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
   'Heroic Challenger - War Hammer': { covers: [/^(?:\(You can only equip 1 monster at a time to this card with this effect\.\) )?This card gains ATK equal to that equipped monster's ATK/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
   'Inzektor Exa-Stag': { covers: [/^This card gains ATK and DEF equal to half the original ATK and DEF of the monster/i], change: ({ isSelf, own, foe, m }) => (isSelf ? { atk: Math.floor(heldOriginal(own, foe, m, 'atk') / 2), def: Math.floor(heldOriginal(own, foe, m, 'def') / 2) } : null) },
+  'Inzektor Exa-Beetle': { covers: [/^This card gains ATK and DEF equal to half the original ATK and DEF of the monster/i], change: ({ isSelf, own, foe, m }) => (isSelf ? { atk: Math.floor(heldOriginal(own, foe, m, 'atk') / 2), def: Math.floor(heldOriginal(own, foe, m, 'def') / 2) } : null) },
   'Temple of the Sun': { covers: [/^Face-up monsters you control that were Special Summoned from the Graveyard gain 300 ATK/i], change: ({ side, m }) => (side === 'yours' && m.summonedFrom === 'graveyard' ? atk(300) : null) },
 });

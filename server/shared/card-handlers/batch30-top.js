@@ -6,6 +6,7 @@ const UP = { ...M, faceUp: true };
 const inHand = { ...SELF, from: ['hand'] };
 const MAIN = { timing: { turn: 'mine', phases: ['main1', 'main2'] } };
 const ATTACKER = { attacker: true, target: true, from: ['monsters'], side: 'theirs', filter: {}, n: 1, all: false, upTo: false };
+const ATTACKED = { battled: true, target: true, from: ['monsters'], side: 'mine', filter: {}, n: 1, all: false, upTo: false };
 const HOME = ['hand', 'monsters', 'graveyard'];
 const halts = [move(SELF, 'graveyard', { cost: true }), { do: 'negateAttack' }, { do: 'endBattle' }];
 
@@ -16,9 +17,9 @@ export default {
   'Mind Trust': some('Tribute 1 Level 2 or higher monster', [spell("Tribute 1 Level 2 or higher monster; add 1 Tuner Monster from your Graveyard to your hand whose Level is less than or equal to half of the Tributed monster's.", [
     move(pick('monsters', 'mine', { ...M, levelMin: 2 }), 'graveyard', { cost: true, tribute: true }), move(pick('graveyard', 'mine', { ...M, frame: 'tuner' }, { levelHalfOfLast: true }), 'hand')])]),
   'Clay Charge': some('When an "Elemental HERO Clayman" you control', [spell('When an "Elemental HERO Clayman" you control is targeted for an attack: Destroy the attacking monster and that "Elemental HERO Clayman", and inflict 800 damage to your opponent.', [
-    destroy(ATTACKER), destroy(pick('monsters', 'mine', { ...M, names: ['Elemental HERO Clayman'] })), lp('opponent', -800)], { whenText: 'when an "Elemental HERO Clayman" you control is targeted for an attack' })]),
+    destroy(ATTACKER), destroy(ATTACKED), lp('opponent', -800)], { whenText: 'when an "Elemental HERO Clayman" you control is targeted for an attack' })]),
   'Hate Buster': some('When a Fiend-Type monster you control is targeted', [spell("When a Fiend-Type monster you control is targeted for an attack: Target the opponent's attacking monster and that monster you control; destroy both targets, and if you do, inflict damage to your opponent equal to the original ATK of the opponent's destroyed monster.", [
-    destroy(pick('monsters', 'mine', { ...M, race: 'Fiend' }, { target: true })), destroy(ATTACKER), lp('opponent', 0, { equalTo: 'atk', original: true, sign: -1, needsPick: true, ifDone: true })], { whenText: 'when a Fiend-Type monster you control is targeted for an attack' })]),
+    destroy(ATTACKED), destroy(ATTACKER), lp('opponent', 0, { equalTo: 'atk', original: true, sign: -1, needsPick: true, ifDone: true })], { whenText: 'when a Fiend-Type monster you control is targeted for an attack' })]),
   'Absolute Crusader': some('If a Level 5 or higher monster is Special Summoned', [effect('If a Level 5 or higher monster is Special Summoned: Tribute this face-up card; destroy that Level 5 or higher monster.', [
     move(SELF, 'graveyard', { cost: true, tribute: true }), destroy(battled())], { trigger: 'otherSummoned', watched: { how: ['special'], filter: { ...M, levelMin: 5 } } })]),
   'Shiny Black "C"': some("During either player's turn, when exactly 1 Synchro", [effect("During either player's turn, when exactly 1 Synchro Monster is Special Summoned to your opponent's side of the field: You can banish this card from your Graveyard to target that face-up Synchro Monster; destroy that target.", [

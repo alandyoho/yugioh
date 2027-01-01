@@ -19,7 +19,7 @@ export default {
     lp('opponent', -1000, { per: { places: [{ zone: 'monsters', side: 'mine' }], filter: { ...UP, names: ['Mine Golem'] }, text: 'face-up "Mine Golem" you control' } }), destroy(all('monsters', 'mine', { ...UP, names: ['Mine Golem'] }))])]),
   'Fabled Ragin': some('When this card is Synchro Summoned', [effect('When this card is Synchro Summoned: You can draw until you have 2 cards in your hand.', [{ do: 'draw', n: 2, upToHand: 2, say: 'Draw until you have 2 cards in your hand' }], { trigger: 'summoned', how: 'synchro' })]),
   'Burning Algae': some('When this card is sent to the Graveyard', [effect("When this card is sent to the Graveyard, increase your opponent's Life Points by 1000 points.", [lp('opponent', 1000)], { from: ['graveyard'], trigger: 'graveyard' })]),
-  'Vampiric Koala': some('If this card inflicts battle damage to your opponent by battle', [effect('If this card inflicts battle damage to your opponent by battle with a monster: Gain LP equal to the battle damage inflicted.', [lp('me', 0, { ofDamage: 1 })], { trigger: 'battleDamage' })]),
+  'Vampiric Koala': some('If this card inflicts battle damage to your opponent by battle', [effect('If this card inflicts battle damage to your opponent by battle with a monster: Gain LP equal to the battle damage inflicted.', [lp('me', 0, { ofDamage: 1 })], { trigger: 'battleDamage', notDirect: true })]),
   "Fruits of Kozaky's Studies": some('Look at the top 3 cards of your Deck', [spell('Look at the top 3 cards of your Deck and return those cards to the top of the Deck in any order.', [{ do: 'orderTop', n: 3, say: 'Put the top 3 cards of your Deck back in any order' }])]),
   'Mythic Tree Dragon': some('Once per turn', [effect("Once per turn: You can target 1 WATER Dragon-Type monster you control; this card's Level becomes the current Level of that monster.", [
     { do: 'choose', pick: target('mine', { attribute: 'WATER', race: 'Dragon' }) }, { do: 'level', pick: SELF, set: 1, levelOfLast: true }], { ...once(), ...MAIN })]),
@@ -46,7 +46,7 @@ export default {
   'Naturia Marron': some('Once per turn', [effect('Once per turn: You can target 2 "Naturia" monsters in your Graveyard; shuffle both those targets into the Deck, then draw 1 card.', [
     move(pick('graveyard', 'mine', { ...M, named: 'Naturia' }, { n: 2, target: true }), 'deck'), { do: 'draw', n: 1, ifDone: true }], { ...once(1), ...MAIN })]),
   'Lightray Daedalus': some('Once per turn', [effect('Once per turn: You can target 1 Field Spell Card and 2 other cards on the field; destroy them.', [
-    destroy(pick('spelltraps', 'either', { kind: 'spell', sub: 'Field' }, { target: true })), destroy(pick(FIELD, 'either', { kind: 'card' }, { n: 2, target: true, notLast: true }))], { ...once(1), ...MAIN })]),
+    destroy(pick('spelltraps', 'either', { kind: 'spell', sub: 'Field' }, { target: true })), destroy(pick(FIELD, 'either', { kind: 'card' }, { n: 2, target: true, notLast: true }))], { ...once(1), ...MAIN, boardNeeds: [{ fieldHas: { kind: 'spell', sub: 'Field' } }] })]),
   'Catnipped Kitty': some('Once per turn, you can make the DEF', [effect("Once per turn, you can make the DEF of 1 monster on your opponent's side of the field 0 until the end of this turn.", [
     { do: 'stats', pick: pick('monsters', 'theirs', UP), set: { def: 0 }, until: 'turn' }], { ...once(), ...MAIN })]),
   'Scrubbed Raid': some('During the Battle Phase, you can send', [spell('During the Battle Phase, you can send 1 card you control to the Graveyard, except this card, to end the Battle Phase.', [

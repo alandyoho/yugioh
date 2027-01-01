@@ -22,7 +22,7 @@ export default {
     move(pick('monsters', 'mine', { ...UP, frame: 'fusion' }), 'deck'), summon(pick('banished', 'mine', M, { n: 2, upTo: true }), null, { ifDone: true }),
     { do: 'theirStep', step: summon(pick('banished', 'mine', M, { n: 2, upTo: true }), null), say: 'Your opponent Special Summons up to 2 of their banished monsters' }])] },
   'Synchro Change': { effects: [spell('Banish 1 face-up Synchro Monster you control. Special Summon 1 Synchro Monster from your Extra Deck whose Level is the same as the banished monster\'s. Its effects are negated.', [
-    move(pick('monsters', 'mine', { ...UP, frame: 'synchro' }), 'banished'), summon(pick('extraDeck', 'mine', { ...M, frame: 'synchro' }, { sameLevelAsLast: true }), null, { negated: true })])] },
+    move(pick('monsters', 'mine', { ...UP, frame: 'synchro' }), 'banished'), summon(pick('extraDeck', 'mine', { ...M, frame: 'synchro' }, { sameLevelAsLast: true }), null, { negateSummoned: true })])] },
   'Memory Crusher': some('If this card successfully attacks directly', [effect("If this card successfully attacks directly, inflict 100 damage to your opponent for each card in their Extra Deck.", [
     lp('opponent', -100, { per: { extraDeck: 'theirs', text: "card in your opponent's Extra Deck" } })], { trigger: 'battleDamage', direct: true })]),
   'Grapple Blocker': some(['When this card is Normal Summoned', 'The selected monster cannot attack or be Tributed'], [effect('When this card is Normal Summoned: You can select 1 monster your opponent controls. It cannot attack or be Tributed while this card remains face-up on the field.', [

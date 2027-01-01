@@ -553,6 +553,8 @@ const OTHERS = [
   [/^this card is destroyed while equipped and sent to the (?:GY|Graveyard)$/i, (m, x) => { const l = equippedWas(x) && x.zone === 'graveyard' && x.f.left.find((y) => sameCopy(y.card, x.card)); return l && l.destroyed ? goneAbout(l) : null; }],
   // The monster this card is equipped to.
   [/^(?:the equipped monster|it) destroys (?:an opponent's|your opponent's|a) monster(?: your opponent controls)? by battle(?: and sends it to the (?:GY|Graveyard))?$/i, (m, x) => { const to = x.card.equippedTo, i = to && to.index; const l = to && killedBy(x.f, to, i); return l ? goneAbout(l) : null; }],
+  // Seven Swords Warrior (not during the Damage Step).
+  [/^an Equip Card equipped to this card is sent to the (?:GY|Graveyard)$/i, (m, x) => (x.zone === 'monsters' && !x.f.finished && x.f.left.some((y) => y.zone === 'graveyard' && y.field && y.field.row === 'st' && y.field.c.equippedTo && sameCopy(y.field.c.equippedTo, x.card)) ? x : null)],
   [/^the equipped monster (?:attacks or is attacked, after damage calculation)$/i, (m, x) => { const to = x.card.equippedTo, a = x.f.finished; return to && a && hasIt([a.attackerId, a.targetId], to) ? true : null; }],
   [/^a face-up (Level 4 or lower Toon|Attack Position) monster you control is targeted for an attack$/i, (m, x) => { const d = x.f.declared, t = d && !d.mine && d.targetId != null && monstersOf(x.f.now.mine).find((y) => isIt(y.c, d.targetId) && !y.c.set); return t && (/Toon/.test(m[1]) ? /Toon/.test(t.c.type || '') && Number(t.c.level) <= 4 : !t.c.defensePosition) ? { side: 'mine', zone: 'monsters', index: d.targetIndex, card: t.c } : null; }],
   [/^1 or more of your (Spell|Trap) Cards are destroyed and sent from the field to the (?:GY|Graveyard) by a card effect your opponent controls$/i, (m, x) => { const l = x.f.left.find((y) => y.side === 'mine' && y.zone === 'graveyard' && y.field && y.field.row === 'st' && y.byOpponent && new RegExp(m[1]).test(y.card.type || '')); return l ? true : null; }],
@@ -628,7 +630,7 @@ const OTHERS = [
   // Gamushara: face-down ones too.
   [/^a face-up Defense Position monster you control is targeted for an attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && !a.target.set && a.target.defensePosition ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   [/^a Defense Position monster you control is targeted for an attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && (a.target.set || a.target.defensePosition) ? { side: 'mine', zone: 'monsters', index: a.targetIndex } : null; }],
-  [/^an "([^"]+)" you control is targeted for an attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && a.target.name === m[1] ? true : null; }],
+  [/^an "([^"]+)" you control is targeted for an attack$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && a.target && a.target.name === m[1] ? { side: 'mine', zone: 'monsters', index: a.targetIndex, card: a.target } : null; }],
   [/^your opponent's monster declares an attack if you have (\d+) or more "([^"]+)" in your Graveyard$/i, (m, x) => { const a = x.f.declared; return a && !a.mine && (x.f.now.mine.graveyard || []).filter((c) => c && c.name === m[2]).length >= Number(m[1]) ? true : null; }],
   [/^you take battle damage from an opponent's direct attack while this card is in your Graveyard$/i, (m, x) => { const a = x.f.finished; return a && !a.mine && a.direct && x.f.lp.mine < 0 ? true : null; }],
   // Blackwing - Etesian of Two Swords.
