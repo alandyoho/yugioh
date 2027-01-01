@@ -355,7 +355,9 @@ export function findTriggers(before, after, { me, board }) {
     const old = on((was.m1 || [])[i]);
     if (old && sameCopy(old, card)) {
       if (old.set) {
-        if (!card.flipSilenced) add(card, 'flip', { zone: 'monsters', index: i }, 'was flipped face-up');
+        // Goblin Fan: "Its effects do not activate at that time" (a Flip Summoned Level 2 or lower monster).
+        const fanned = card.flipSummoned != null && (Number(card.level) || 0) >= 1 && Number(card.level) <= 2 && [now, after[other]].some((b) => ((b && b.st) || []).some((s) => { const c = on(s); return c && !c.set && !c.negated && c.name === 'Goblin Fan'; }));
+        if (!card.flipSilenced && !fanned) add(card, 'flip', { zone: 'monsters', index: i }, 'was flipped face-up');
         add(card, 'summoned', { zone: 'monsters', index: i }, 'was Flip Summoned', (e) => ['flip', 'normalOrFlip', 'all'].includes(e.how)
           // The Arcana Forces: "When this card is Summoned", in any way.
           || (e.how === 'any' && /^(?:When|If) this card is Summoned\b/i.test(e.text || '')));
