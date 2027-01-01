@@ -144,3 +144,21 @@ test("flipping a monster you took offers its FLIP effect; taking a face-up one d
   taken.hostBoard.m1[2] = { ...bug, set: false, defensePosition: false };
   assert.deepEqual(findTriggers(given, taken, { me: 'ann', board: 'hostBoard' }), []);
 });
+
+test('destroying a monster your opponent took from you by battle counts, though it goes to your own graveyard (Nova Master)', () => {
+  const nova = { ...mon('Elemental HERO Nova Master', 'bob', { type: 'Fusion Monster', frameType: 'fusion', atk: 2600 }), uid: 'nova', desc: "Must be Fusion Summoned. If this card destroys an opponent's monster by battle: Draw 1 card." };
+  const kills = (owner) => {
+    const bubble = { ...mon('Elemental HERO Bubbleman', owner, { atk: 800, ...(owner === 'bob' ? { controlTaken: true } : {}) }), uid: 'bubble' };
+    const before = { host: 'ann', opponent: 'bob', hostBoard: board(), guestBoard: board(), duel: { startedAt: 1, turn: 29, turnPlayer: 'bob', phase: 'battle', log: [], pendingAttack: { by: 'bob', board: 'guestBoard', attackerIndex: 3, attackerId: 'nova', targetIndex: 1, targetId: 'bubble' } } };
+    before.hostBoard.m1[1] = bubble;
+    before.guestBoard.m1[3] = nova;
+    const after = structuredClone(before);
+    after.duel.pendingAttack = null;
+    after.hostBoard.m1[1] = blank();
+    after[owner === 'bob' ? 'guestBoard' : 'hostBoard'].graveyard = [{ ...bubble, exists: false, controlTaken: undefined }];
+    return findTriggers(before, after, { me: 'bob', board: 'guestBoard' }).map((f) => [f.card.name, f.what, f.self.battled && f.self.battled.side]);
+  };
+  const what = 'destroyed Elemental HERO Bubbleman by battle';
+  assert.deepEqual(kills('ann'), [['Elemental HERO Nova Master', what, 'theirs']]);
+  assert.deepEqual(kills('bob'), [['Elemental HERO Nova Master', what, 'mine']]);
+});
