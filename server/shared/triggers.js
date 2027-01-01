@@ -111,6 +111,8 @@ export function battleNegator(foe, foeBoard, destroyed = null, otherBoard = null
   // Harpie Lady 2: only a Flip monster's.
   if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_BATTLED_FLIPS.test(String(foe.desc || ''))) return foe;
   // Dark Lucius LV6: only when LV4's effect Summoned it.
+  // Dark Lucius LV8: the same, from LV6.
+  if (!foe.negated && foe.name === 'Dark Lucius LV8' && foe.summonedBy && foe.summonedBy.name === 'Dark Lucius LV6') return foe;
   if (!foe.negated && NEGATE_BATTLED.test(String(foe.desc || '')) && !(foe.name === 'Dark Lucius LV6' && !(foe.summonedBy && foe.summonedBy.name === 'Dark Lucius LV4'))) return foe;
   for (const slot of [...((foeBoard && foeBoard.m1) || []), ...((foeBoard && foeBoard.st) || [])]) {
     const c = on(slot);
@@ -235,7 +237,8 @@ export function findTriggers(before, after, { me, board }) {
   for (const { card, index } of arrivals(was.graveyard, now.graveyard)) {
     if (!mine(card)) continue;
     // It left the field: your zones, or your opponent's (a monster of yours they had taken).
-    const fromField = (onField(was, card) && !onField(now, card)) || (onField(before[other], card) && !onField(after[other], card));
+    const heldByFoe = onField(before[other], card) && !onField(after[other], card);
+    const fromField = (onField(was, card) && !onField(now, card)) || heldByFoe;
     // How: by battle (it was in the attack this update finished), or else by a card effect; and
     // whether it was the opponent's doing (a battle, or a move they made).
     const cause = inBattle(before, after, card) ? 'battle' : 'effect';
@@ -260,7 +263,9 @@ export function findTriggers(before, after, { me, board }) {
     // Dragunity Arma Leyvaten: the monsters that were equipped to it (self.wore).
     const wore = fromField ? (was.st || []).map(on).filter((c) => c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card)).map(copyKey) : [];
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}), ...(wore.length ? { wore } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
-      (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (e.cause === 'notBattle' ? cause !== 'battle' : fromField ? e.cause === cause : e.cause === 'effect' && !missed && !!card.sentBy && card.sentBy.turn === (after.duel && after.duel.turn))) && (!e.byOpponent || byOpponent)
+      (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField)
+        // heldBy: whose side it was on when it left (the Dustons, Giant Kozaky: about its controller).
+        && (!e.heldBy || (e.heldBy === 'theirs') === heldByFoe) && (!e.destroyed || destroyed) && (!e.cause || (e.cause === 'notBattle' ? cause !== 'battle' : fromField ? e.cause === cause : e.cause === 'effect' && !missed && !!card.sentBy && card.sentBy.turn === (after.duel && after.duel.turn))) && (!e.byOpponent || byOpponent)
         // Dark Mimic LV3: Summoned by the effect of "Dark Mimic LV1", or not.
         && (!(e.onlySummonedBy || e.notSummonedBy) || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && (e.onlySummonedBy ? c.summonedBy && c.summonedBy.name === e.onlySummonedBy : !(c.summonedBy && c.summonedBy.name === e.notSummonedBy)))))
         // Vampire Vamp: it had a monster equipped by its effect.

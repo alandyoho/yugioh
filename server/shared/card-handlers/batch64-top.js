@@ -35,7 +35,7 @@ export default {
   'Genex Ally Remote': { effects: [effect('Once per turn: You can select 1 face-up Tuner monster on the field; its name is treated as "Genex Controller" until the End Phase.', [
     named(pick('monsters', 'either', { ...UP, sub: 'Tuner' }), 'Genex Controller', 'Its name is treated as "Genex Controller" until the End Phase')], { ...once(), ...MAIN })] },
   'Genex Recycled': { effects: [effect('Once per turn: You can select 1 "Genex" monster in your Graveyard; until the End Phase, this card\'s name is treated as that monster\'s name.', [
-    choose(pick(GY, 'mine', { ...M, named: 'Genex' })), named('self', 'nameOfLast', "This card takes that monster's name until the End Phase")], { ...once(), ...MAIN })] },
+    choose(pick(GY, 'mine', { ...M, named: 'Genex' }, { target: true })), named('self', 'nameOfLast', "This card takes that monster's name until the End Phase")], { ...once(), ...MAIN })] },
   'Hero Mask': { effects: [spell('Target 1 face-up monster you control; send 1 "Elemental HERO" monster from your Deck to the Graveyard, and if you do, that target\'s name becomes the sent monster\'s name, until the End Phase.', [
     move(pick('deck', 'mine', { ...M, named: 'Elemental HERO' }), GY), named(pick('monsters', 'mine', UP), 'nameOfLast', "1 face-up monster you control takes the sent monster's name until the End Phase", { ifDone: true })], { boardNeeds: [control('mine', UP)] })] },
   'Genex Ally Changer': { effects: [effect('Once per turn: You can declare 1 Attribute, then select 1 face-up monster on the field; it becomes that Attribute until the End Phase.', [

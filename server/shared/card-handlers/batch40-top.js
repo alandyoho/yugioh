@@ -108,7 +108,7 @@ export default {
   'Hero Heart': { effects: [spell("Target 1 face-up \"Elemental HERO\" monster you control; halve its ATK until the end of this turn, but it can attack twice during this turn's Battle Phase.", [
     stats(target('mine', { named: 'Elemental HERO' }), 0, 0, 'turn', { set: { atk: 'half' } }), { do: 'attackTwice', pick: target('mine', { named: 'Elemental HERO' }), sameTarget: true }])] },
   'Shadow Delver': some(['Once per turn, you can select 1 face-up Level 4', 'It can attack your opponent directly'], [effect('Once per turn, you can select 1 face-up Level 4 or lower DARK monster you control. It can attack your opponent directly this turn.', [
-    { do: 'attackDirect', pick: pick('monsters', 'mine', { ...UP, attribute: 'DARK', levelMax: 4 }) }], { ...once(), ...MAIN })]),
+    { do: 'attackDirect', pick: pick('monsters', 'mine', { ...UP, attribute: 'DARK', levelMax: 4 }, { target: true }) }], { ...once(), ...MAIN })]),
   'Ape Magician': some(['Once per turn, if this card is in face-up', 'It cannot change its battle position this turn'], [effect('Once per turn, if this card is in face-up Attack Position: You can send 1 monster from your hand to the Graveyard to target 1 face-up Defense Position monster your opponent controls; take control of it until the End Phase. It cannot change its battle position this turn.', [
     move(pick('hand', 'mine', M), GY, cost), { do: 'mark', pick: target('theirs', { defensePosition: true }), set: { noPositionTurn: 'turn' }, say: "It can't change its battle position this turn" },
     move(target('theirs', { defensePosition: true }), 'field', { control: true, position: 'keep', untilEndPhase: true, sameTarget: true })], { ...once(), ...MAIN, ownNeeds: { faceUpAttack: true } })]),

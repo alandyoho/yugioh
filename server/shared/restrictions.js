@@ -1384,7 +1384,7 @@ export function monsterEffectsBlocked(card, boards) {
 export function materialBlock(card, kind, summoning) {
   if (!card) return null;
   if (card.noUseTurn != null) return `${card.name} can't be used as a material this turn.`; // Duston Roller
-  if (kind === 'synchro' && card.name === 'Steelswarm Cell' && !card.negated) return `${card.name} can't be used as a Synchro Material.`;
+  if (kind === 'synchro' && ['Steelswarm Cell', 'Steelswarm Scout'].includes(card.name) && !card.negated) return `${card.name} can't be used as a Synchro Material.`;
   if (kind === 'synchro' && card.noSynchroMaterial) return `${card.name} can't be used as a Synchro Material.`;
   // Blackwing - Kochi the Daybreak.
   if (kind === 'synchro' && card.specialSummoned && /If this card was Special Summoned, it cannot be used as a Synchro Material/i.test(card.desc || '')) return `${card.name} was Special Summoned, so it can't be used as a Synchro Material.`;

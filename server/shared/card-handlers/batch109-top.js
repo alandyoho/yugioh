@@ -41,8 +41,8 @@ export default {
     effect('You can send 1 face-up "Trap Reactor Y FI", 1 face-up "Spell Reactor RE" and this face-up card you control to the Graveyard; Special Summon 1 "Flying Fortress SKY FIRE" from your hand, Deck, or Graveyard.', [
       move(pick('monsters', 'mine', { ...UP, names: ['Trap Reactor Y FI'] }), GY, { cost: true }), move(pick('monsters', 'mine', { ...UP, names: ['Spell Reactor RE'] }), GY, { cost: true }), move(SELF, GY, { cost: true }),
       summon(pick(['hand', 'deck', GY], 'mine', { ...M, names: ['Flying Fortress SKY FIRE'] }))], MAIN)]),
-  'Storm Caller': some(['When this card is destroyed by a card effect'], [
-    effect("When this card is destroyed by a card effect: You take damage equal to its original ATK.", [lp('me', 0, { equalTo: 'atk', ofSelf: true, sign: -1 })], { from: [GY], trigger: GY, fromField: true, destroyed: true, cause: 'effect', noResponse: true })]),
+  'Storm Caller': some(['When this card is destroyed by a card effect'], ['mine', 'theirs'].map((heldBy) =>
+    effect("When this card is destroyed by a card effect: Its controller takes damage equal to its original ATK.", [lp(heldBy === 'mine' ? 'me' : 'opponent', 0, { equalTo: 'atk', ofSelf: true, sign: -1 })], { from: [GY], trigger: GY, fromField: true, destroyed: true, cause: 'effect', noResponse: true, heldBy }))),
   'Zeta Reticulant': some(['You can Tribute 1 "Eva Token" to Special Summon this card'], [
     effect('You can Tribute 1 "Eva Token" to Special Summon this card from your hand.', [
       move(pick('monsters', 'mine', { ...M, names: ['Eva Token'] }), GY, { cost: true, tribute: true }), summon({ ...SELF, from: ['hand'] })], { from: ['hand'], ...MAIN })]),

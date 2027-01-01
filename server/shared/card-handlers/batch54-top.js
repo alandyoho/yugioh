@@ -32,9 +32,9 @@ export default {
   'Automatic Laser': { effects: [spell('When your opponent Normal or Special Summons a monster with 1000 or more ATK: Reveal 1 "Iron Core of Koa\'ki Meiru" in your hand; destroy that Summoned monster.', [
     choose(pick('hand', 'mine', IRON), { cost: true, reveal: true }), destroy(battled())], { whenText: 'when your opponent Normal or Special Summons a monster with 1000 or more ATK' })] },
   'Neo Flamvell Hedgehog': { effects: [
-    effect("If this card is destroyed by battle: Banish 1 card in your opponent's Graveyard.", [move(pick(GY, 'theirs', CARD), 'banished')], { from: [GY], trigger: 'graveyard', fromField: true, cause: 'battle' }),
+    effect("If this card is destroyed by battle: Banish 1 card in your opponent's Graveyard.", [move(pick(GY, 'theirs', CARD, { target: true }), 'banished')], { from: [GY], trigger: 'graveyard', fromField: true, cause: 'battle' }),
     effect('If this card on the field is destroyed by a card effect: Add 1 FIRE monster with 200 or less DEF from your Graveyard to your hand, except "Neo Flamvell Hedgehog".', [
-      move(pick(GY, 'mine', { ...M, attribute: 'FIRE', defMax: 200, except: 'Neo Flamvell Hedgehog' }), 'hand')], { from: [GY], trigger: 'graveyard', fromField: true, cause: 'effect', destroyed: true })] },
+      move(pick(GY, 'mine', { ...M, attribute: 'FIRE', defMax: 200, except: 'Neo Flamvell Hedgehog' }, { target: true }), 'hand')], { from: [GY], trigger: 'graveyard', fromField: true, cause: 'effect', destroyed: true })] },
   'Woodland Archer': some(['This card cannot be Special Summoned except by having', 'You can Tribute this card to add 1 Gemini'], [
     effect('If you have 2 or more Normal Monsters in your Graveyard: Special Summon this card from your hand.', [summon({ ...SELF, from: ['hand'] })], { from: ['hand'], ...MAIN, boardNeeds: [{ pile: GY, min: 2, filter: { ...M, frame: 'normal' } }] }),
     effect('You can Tribute this card to add 1 Gemini monster from your Deck to your hand.', [move(SELF, GY, tribute), move(pick('deck', 'mine', { ...M, sub: 'Gemini' }), 'hand')], MAIN)]),
