@@ -1,5 +1,6 @@
 // Synchro and Xyz Summon requirements, read from an Extra Deck monster's first line of text.
 // Shared by the duel screen (src/utils/synchro.js, src/utils/xyz.js) and the practice bot.
+import { inGroup } from './card-actions.js';
 
 export const isSynchroMonster = (card) => !!card && (String(card.frameType || '').startsWith('synchro') || /\bSynchro\b/.test(card.type || ''));
 
@@ -82,7 +83,7 @@ export function xyzOnXyzProblem(target, alt, { phase } = {}) {
   const rank = Number(target.level ?? target.rank);
   if (alt.rankMax != null && !(rank <= alt.rankMax && (alt.rankMin == null || rank >= alt.rankMin))) return alt.rankMin != null ? `is not Rank ${alt.rankMin} or ${alt.rankMax}` : `is not Rank ${alt.rankMax} or lower`;
   if (alt.name && target.name !== alt.name) return `is not "${alt.name}"`;
-  if (alt.archetype && !String(target.name || '').includes(alt.archetype)) return `is not a "${alt.archetype}" Xyz Monster`;
+  if (alt.archetype && !inGroup(target, alt.archetype)) return `is not a "${alt.archetype}" Xyz Monster`;
   if (alt.except && target.name === alt.except) return `can't be "${alt.except}"`;
   return null;
 }
@@ -122,7 +123,7 @@ export function contactMaterials(card, board) {
     taken.add(hit.i); picks.push(hit.i);
   }
   for (const p of cf.parts.filter((x) => x.archetype)) {
-    const hits = mons.filter(({ c, i }) => !taken.has(i) && !c.set && String(c.name || '').includes(p.archetype) && /Monster/.test(c.type || '')).slice(0, p.n);
+    const hits = mons.filter(({ c, i }) => !taken.has(i) && !c.set && inGroup(c, p.archetype) && /Monster/.test(c.type || '')).slice(0, p.n);
     if (hits.length < p.n) return { missing: `${p.n} "${p.archetype}" monster${p.n === 1 ? '' : 's'}` };
     for (const h of hits) { taken.add(h.i); picks.push(h.i); }
   }
