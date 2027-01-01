@@ -457,7 +457,8 @@ export function findTriggers(before, after, { me, board }) {
   if (attack && attack.by === me && attack.targetId != null && !after.duel.pendingAttack) {
     const target = on((before[other].m1 || [])[attack.targetIndex]);
     const stillThere = on((after[other].m1 || [])[attack.targetIndex]);
-    const toGraveyard = arrivals(before[other].graveyard, after[other].graveyard).some((a) => isIt(a.card, attack.targetId));
+    // Its owner's: yours, for a monster your opponent had taken from you (Creature Swap).
+    const toGraveyard = [other, board].some((b) => arrivals((before[b] || {}).graveyard, (after[b] || {}).graveyard).some((a) => isIt(a.card, attack.targetId)));
     const attacker = on((now.m1 || [])[attack.attackerIndex]);
     if (target && !(stillThere && sameCopy(stillThere, target)) && toGraveyard && isIt(attacker, attack.attackerId)) {
       // Red-Eyes Zombie Dragon: only for a monster of its Type (effect.battledRace).
