@@ -1481,6 +1481,14 @@ class DraggableDuelingRoomPage extends Component {
                         const back = await this.askChoice(card.name, `You excavated ${top[0].name}. Put it back where?`, ["On the top", "On the bottom"])
                         if (back !== 1) { done.push(`Excavate ${top[0].name}; put it back on top of the Deck`); continue }
                     }
+                    // Shooting Star Dragon: counted, then shuffled back in.
+                    if (step.shuffleBack) {
+                        await this.deckOp("shuffle")
+                        lastMoved = options.length
+                        lastPicks = options
+                        done.push(`Excavate ${top.map(c => c.name).join(", ")} (${options.length} Tuner${options.length === 1 ? "" : "s"}) and shuffle them back in`)
+                        continue
+                    }
                     let now = mine
                     const back = []
                     for (const [i, c] of top.entries()) {

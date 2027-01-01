@@ -4314,6 +4314,17 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
       }
     }
   }
+  // Soul Exchange: "if you Tribute a monster, you must Tribute that target, as if you controlled it" (card.soulExchange
+  // "player:turn", taken off at the end of the turn by top-rules.js).
+  if (step.tribute && (pick.from || []).includes('monsters') && pick.side === 'mine' && !pick.all && source) {
+    const row = (theirs && theirs.m1) || [], index = row.findIndex((z) => { const c = cardIn(z); return exists(c) && String(c.soulExchange || '').startsWith(`${source.user}:`); });
+    const card = index >= 0 ? cardIn(row[index]) : null;
+    if (card && ok(card) && !tributeBlock(card, 'effect')) {
+      const option = { key: `theirs:monsters:${index}`, card, side: 'theirs', zone: 'monsters', index };
+      if ((pick.n || 1) === 1 && !pick.upTo) return [option];
+      out.unshift(option);
+    }
+  }
   // Targets are marked, for "after resolving a card effect that targets this face-up card" (Spirit Reaper).
   if (pick.target) out.forEach((o) => { o.targeted = true; });
   // "the 1 ... that has the lowest ATK": only the cards with it (ties stay, for the player to pick).
@@ -5769,7 +5780,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'distribute' && step.per) step = { ...step, per: undefined, n: countOf(step.per, { mine, theirs, self: self && self.card }) };
   // Feather Shot: an attack for each monster you control.
   if (step && step.extraMonsters) step = { ...step, extraMonsters: undefined, extraSet: Math.max(0, ((mine && mine.m1) || []).map(cardIn).filter(exists).length - 1) };
-  if (step && step.attacksOfMoved) step = { ...step, attacksOfMoved: undefined, extraOfLast: undefined, extraSet: Math.max(0, (Number(lastMoved) || 0) - 1) };
+  if (step && step.attacksOfMoved) step = { ...step, attacksOfMoved: undefined, extraOfLast: undefined, orNone: undefined, extraSet: Math.max(step.orNone ? -1 : 0, (Number(lastMoved) || 0) - 1) };
   // Number 62: "ATK equal to the combined Ranks of all Xyz Monsters on the field x 200".
   if (step && step.do === 'stats' && step.rankSum) {
     const ranks = [mine, theirs].flatMap((b) => ((b && b.m1) || []).map(cardIn)).filter((c) => exists(c) && !c.set && /xyz/i.test(`${c.frameType || ''} ${c.type || ''}`))

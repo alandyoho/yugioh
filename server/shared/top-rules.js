@@ -1125,6 +1125,8 @@ export function applyTopRules(previous, next, writer) {
     out = { ...out, [x.board]: { ...r.mine, m1: r.mine.m1.map((z, i) => (i === x.index ? { ...on(z), nagaTurn: null } : z)) } };
     say(`Reptilianne Naga: the ATK of ${x.c.name} became 0.`);
   }
+  // Soul Exchange: only for that turn.
+  if (turn !== was.turn) for (const b of ['hostBoard', 'guestBoard']) for (const x of fieldOf(out, b)) if (x.row === 'm1' && x.c.soulExchange) { const { soulExchange, ...rest } = x.c; out = setSlot(out, b, 'm1', x.index, rest); }
   // Silent Swordsman LV5: it inflicted battle damage by a direct attack.
   if (battle && battle.targetId == null) {
     const at = boardOf(next, battle.by), foe = at && other(at), hitter = at && fieldOf(out, at).find((x) => x.row === 'm1' && up(x.c) && x.c.name === 'Silent Swordsman LV5' && sameCopy(x.c, { id: battle.attackerId, uid: battle.attackerUid }));

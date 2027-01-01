@@ -135,7 +135,7 @@ export function damageStepOptions(room, role) {
   return [...out, ...damageCalcOptions(room, role, battle, selfCard, foeCard, used)];
 }
 // Used during damage calculation (card-actions.js triggerOf 'damageCalc'): Number 62 and Fabled
-// Ashenveil (the battling monster), Hedge Guard and Shien's Squire (in your hand), Shield Warrior (in
+// Ashenveil (the battling monster), Armored Kappa (any battle of yours), Hedge Guard and Shien's Squire (in your hand), Shield Warrior (in
 // your graveyard), Advanced Dark (a face-up card on your field). The card has to be where its cost
 // takes it from; self.battling is your monster in the battle, self.battled the other one.
 const ZONE_NOTE = { monsters: 'On your field', spelltraps: 'On your field', hand: 'In your hand', graveyard: 'In your graveyard' };
@@ -161,7 +161,7 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
   const out = [];
   for (const place of places) {
     const card = place.card;
-    if (card.name !== 'Ancient City - Rainbow Ruins' && !/damage (?:calculation|step)|Battle Step, if a |would be destroyed by battle, you can send 1 /i.test(card.desc || '')) continue;
+    if (card.name !== 'Ancient City - Rainbow Ruins' && !/damage (?:calculation|step)|Battle Step, (?:if a|while an) |would be destroyed by battle, you can send 1 /i.test(card.desc || '')) continue;
     parseActions(card).effects.forEach((e, i) => {
       if (e.trigger !== 'damageCalc') return;
       // dcZones, dcMatch: a handler's own zones, and which of your monsters it helps (Gem-Merchant).
@@ -179,7 +179,7 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
       if (f && f.race && String(mineCard.race || '').toLowerCase() !== f.race.toLowerCase()) return;
       if (f && f.named && !String(mineCard.name || '').includes(f.named)) return;
       if (e.dcWouldTakeDamage && !iTakeDamage) return;
-      if (card.name === 'Ancient City - Rainbow Ruins' && boardNeedsProblem(e, board, room[battle.otherBoard], card)) return;
+      if ((card.name === 'Ancient City - Rainbow Ruins' || e.boardNeeds) && boardNeedsProblem(e, board, room[battle.otherBoard], card)) return;
       // Ancient City - Rainbow Ruins: "Once per turn".
       if (e.limit && usedAlready(room.duel, battle.board === 'hostBoard' ? room.host : room.opponent, card, e, { zone: place.zone, index: place.index })) return;
       const usedKey = `${battle.board}:dc:${place.zone}:${place.index}:${card.id}:${i}`;

@@ -20,7 +20,7 @@ export const STEPS = {
   attach: { attachToLast: 'boolean', attachSelf: 'boolean' },
   attachThis: {},
   attackDirect: {},
-  attackTwice: { monstersOnly: 'boolean', attacksOfMoved: 'boolean', extraOfLast: 'boolean', extraMonsters: 'boolean' },
+  attackTwice: { orNone: 'boolean', monstersOnly: 'boolean', attacksOfMoved: 'boolean', extraOfLast: 'boolean', extraMonsters: 'boolean' },
   battleMod: { mod: 'string', revives: 'boolean', summons: 'boolean' },
   blockZones: { side: 'string', rows: 'array', until: 'string', of: 'string', named: 'string' },
   bottomCard: {},
@@ -53,7 +53,7 @@ export const STEPS = {
   equipHere: { host: 'boolean', toLast: 'boolean' },
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
   equipTo: { max1: 'boolean', onLast: 'boolean', union: 'boolean' },
-  excavateTop: { dude: 'boolean', declaredNames: 'boolean', filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', tally: 'boolean', shuffle: 'boolean', look: 'boolean', perTheirs: 'boolean', askRest: 'boolean', same: 'boolean' },
+  excavateTop: { shuffleBack: 'boolean', dude: 'boolean', declaredNames: 'boolean', filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', tally: 'boolean', shuffle: 'boolean', look: 'boolean', perTheirs: 'boolean', askRest: 'boolean', same: 'boolean' },
   fieldSpell: { ifLastIs: 'object' },
   fusion: {
     filter: 'object', materials: 'object', endPhase: 'string', powerBond: 'boolean', untargetable: 'boolean', effectProof: 'boolean',
