@@ -55,6 +55,6 @@ export default {
   'Bujin Regalia - The Mirror': some('At the start of your Main Phase 1', [
     spell("At the start of your Main Phase 1, if your opponent controls more monsters than you do and you control a Beast-Warrior-Type \"Bujin\" monster: Until the end of your opponent's next turn, Spell/Trap Cards and their effects cannot be activated.", [
       { do: 'lockBoth', kind: 'noSpellTrap', turns: [0, 1], extra: { activateOnly: true }, say: "Until the end of your opponent's next turn, Spells and Traps can't be activated" }], {
-      timing: { turn: 'mine', phases: ['main1'] }, boardNeeds: [{ more: true }, { side: 'mine', min: 1, filter: { ...UP, race: 'Beast-Warrior', named: 'Bujin' } }] })]),
+      ownNeeds: { startOfMain: true }, timing: { turn: 'mine', phases: ['main1'] }, boardNeeds: [{ more: true }, { side: 'mine', min: 1, filter: { ...UP, race: 'Beast-Warrior', named: 'Bujin' } }] })]),
   'Last Resort': some(["When your opponent's monster declares an attack", 'If your opponent had an active Field Spell'], [resort(true), resort(false)]),
 };

@@ -52,7 +52,7 @@ export default {
   'Doom Shaman': { effects: [[['hand', GY], 'mine', 'your hand or Graveyard'], [[GY], 'theirs', "your opponent's Graveyard"]].map(([from, side, words]) => effect(`Once per turn: You can Special Summon 1 Fiend-Type monster from ${words}. When this card leaves the field, destroy it.`, [
     summon(pick(from, side, { ...M, race: 'Fiend' }), null, { tiedTo: 'destroy' })], { ...once(), ...MAIN, choice: 'doom' })) },
   'Meklord Emperor Skiel': some('You can send 1 monster you control that is equipped', [effect('You can send 1 monster you control that is equipped to this card to the Graveyard; this card can attack your opponent directly this turn.', [
-    move(held, GY, cost), { do: 'attackDirect', pick: SELF }], { timing: { turn: 'mine', phases: ['main1'] } })]),
+    move({ ...held, filter: { ...held.filter, heldMonster: true } }, GY, cost), { do: 'attackDirect', pick: SELF }], { timing: { turn: 'mine', phases: ['main1'] } })]),
   'Meklord Astro Mekanikle': some(['Once per turn, during your Standby Phase: You can send', 'You cannot conduct your Battle Phase'], [effect("Once per turn, during your Standby Phase: You can send 1 of these equipped monsters you control to the Graveyard; inflict damage to your opponent equal to that monster's original ATK. You cannot conduct your Battle Phase the turn you activate this effect.", [
     move(held, GY, cost), lp('opponent', 0, { equalTo: 'atk', original: true, sign: -1 }), { do: 'turnLock', kind: 'noBattlePhase', say: "You can't conduct your Battle Phase this turn" }], { ...once(3), trigger: 'phase', phase: 'standby', turn: 'mine' })]),
 };

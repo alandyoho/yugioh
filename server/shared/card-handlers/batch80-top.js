@@ -17,7 +17,7 @@ export default {
     { do: 'token', n: 1, side: 'mine', token: { name: 'Siphon Token', race: 'Spellcaster', attribute: 'DARK', level: 1, atk: 0, def: 0 }, position: null, levelOfLast: true, say: 'Special Summon 1 "Siphon Token" with the current Level of that monster' },
     { do: 'level', pick: pick('monsters', 'either', { ...UP, frame: 'synchro' }), sameTarget: true, set: 1, ifDone: true, say: "That monster's Level becomes 1" }], { whenText: 'when a Synchro monster is Special Summoned' })] },
   'Illusory Snatcher': { effects: [effect('When you Tribute Summon a monster: You can Special Summon this card from your hand, and if you do, the Type, Attribute, and Level of this card become the same as that face-up Tribute Summoned monster.', [
-    summon({ ...SELF, from: ['hand'] }), { do: 'choose', pick: pick('monsters', 'mine', { ...UP, gained: true }), ifDone: true },
+    summon({ ...SELF, from: ['hand'] }), { do: 'choose', pick: { battled: true, from: ['monsters'], side: 'mine', filter: UP, n: 1, all: false, upTo: false }, ifDone: true },
     { do: 'mark', self: true, set: { kindNow: { race: 'last', attribute: 'last' } }, ifDone: true, say: 'Its Type and Attribute become those of that monster' }, { do: 'level', pick: SELF, set: 1, levelOfLast: true, say: 'Its Level becomes the Level of that monster' }],
   { from: ['hand'], whenText: 'when a monster is Tribute Summoned to your side of the field' })] },
   'Broken Blocker': { effects: [spell('When a Defense Position monster you control, whose DEF is higher than its ATK, is destroyed by battle: Special Summon up to 2 monsters with the same name as that monster from your Deck in face-up Defense Position.', [

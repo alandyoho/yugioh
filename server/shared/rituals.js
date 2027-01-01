@@ -53,13 +53,13 @@ export const levelSum = (cards) => cards.reduce((sum, c) => sum + levelOf(c), 0)
 // What's wrong with the chosen Tributes, as sentences (empty when they fit).
 // Ritual Raven: "If you Ritual Summon a DARK Ritual Monster, this 1 card can be used as the entire
 // Tribute." The Attribute it stands in for, or null.
-export const WHOLE_TRIBUTE = /If you Ritual Summon (?:an? )?([A-Z]+) Ritual Monster, this 1 card can be used as the entire Tribute/
+export const WHOLE_TRIBUTE = /If you Ritual Summon (?:an? )?([A-Z]+) Ritual Monster, this 1 card can be used as the entire Tribute|If you Ritual Summon exactly 1 ([A-Z]+) Ritual Monster with a card effect that requires use of monsters, this card can be used as the entire requirement/
 export function ritualProblems(tributes, requirement) {
     const total = levelSum(tributes)
     if (!tributes.length) return ["No monsters are chosen to Tribute."]
     if (tributes.length === 1 && requirement && requirement.attribute) {
         const m = String(tributes[0].desc || "").match(WHOLE_TRIBUTE)
-        if (m && !tributes[0].negated && m[1] === String(requirement.attribute).toUpperCase()) return []
+        if (m && !tributes[0].negated && (m[1] || m[2]) === String(requirement.attribute).toUpperCase()) return []
     }
     if (requirement.exact && total !== requirement.level) return [`Their Levels add up to ${total}, and the Spell asks for exactly ${requirement.level}.`]
     if (!requirement.exact && total < requirement.level) return [`Their Levels add up to ${total}, and the Spell asks for ${requirement.level} or more.`]

@@ -492,6 +492,8 @@ const OTHERS = [
   [/^a face-up "([^"]+)" monster you control is sent to the Graveyard$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.zone === 'graveyard' && y.field.s === 'mine' && !y.field.c.set && matchesFilter(y.card, { named: m[1] })); return l ? goneAbout(l) : null; }],
   // Evilswarm Coppelia: it was on your field, and their battle or their change took it off.
   [/^this card leaves the field because of your opponent's card$/i, (m, x) => { if (x.backInExtra) return x.backInExtra.byOpponent ? x.backInExtra : null; const l = x.f.left.find((y) => y.field && y.field.s === 'mine' && y.field.row === 'm1' && sameCopy(y.card, x.card)), w = l && l.card.left; return w && (w.battle || (w.by && w.by !== x.f.me)) ? goneAbout(l) : null; }],
+  // Summon Breaker.
+  [/^the turn player conducts their third Summon of a monster this turn$/i, (m, x) => { const n = (r) => { const d = r.did, u = r.turnPlayer; return d && d.turn === r.turn && d[u] ? Number(d[u].times) || 0 : 0; }; return x.f.duel.phase === 'main1' && n(x.f.duel) === 3 && n(x.f.duelWas) === 2 ? true : null; }],
   // Resonant Destruction.
   [/^a "([^"]+)" monster is sent to the (?:Graveyard|GY) as a Synchro Material$/i, (m, x) => (x.f.left.some((y) => y.zone === 'graveyard' && matchesFilter(y.card, { kind: 'monster', named: m[1], usedAsMaterial: 'synchro' })) ? true : null)],
   [/^a face-up (.*?)monster you control leaves the field$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && !y.field.c.set && fits({ ...y.field.c }, f)); return l ? goneAbout(l) : null; }],

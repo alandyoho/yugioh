@@ -103,7 +103,7 @@ test('Picks: 0 ATK monsters, this card\'s ATK, counters and the destroyed monste
   const zero = mon('Zero', 0), big = mon('Big', 2600, 0, theirs), wall = mon('Wall', 100, 2500, theirs), small = mon('Small', 900, 900, theirs);
   assert.deepEqual(live({ do: 'move', pick: { zeroAtkNow: true, filter: {} } }, board({ m: [zero] }), board({ m: [big] })).pick.filter.places, ['mine:1']);
   const laser = mon('Cyber Laser Dragon', 2400);
-  assert.deepEqual(live({ do: 'move', pick: { atLeastSelf: true, filter: {} } }, board({ m: [laser] }), board({ m: [big, wall, small] }), { self: at(laser, 'monsters', 1) }).pick.filter.places, ['theirs:1', 'theirs:2']);
+  assert.deepEqual(live({ do: 'move', pick: { atLeastSelf: true, filter: {} } }, board({ m: [laser] }), board({ m: [big, wall, small] }), { self: at(laser, 'monsters', 1) }).pick.filter.places, ['mine:1', 'theirs:1', 'theirs:2']);
   assert.equal(live({ do: 'move', pick: { levelUpToCounters: true, filter: {} } }, board(), board(), { last: [P(st('Machine Assembly Line', { counters: 5 }), 'mine', 1, 'spelltraps')] }).pick.filter.levelMax, 5);
   const dead = off(mon('Amazoness Paladin', 1700, 300, { level: 4 }));
   assert.equal(live({ do: 'move', pick: { levelUpToBattled: true, filter: {} } }, board({ graveyard: [dead] }), board(), { self: { battled: { side: 'mine', zone: 'graveyard', index: 0, id: dead.id } } }).pick.filter.levelMax, 4);

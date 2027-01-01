@@ -472,6 +472,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notIds && hasIt(filter.notIds, card)) return false;
   // Monster Recovery: "a monster you control that is owned by you" (not one you took control of).
   if (filter.notTaken && card.controlTaken) return false;
+  if (filter.heldMonster && !card.equipMonster) return false; // Meklord Emperor Skiel
   if (filter.taken && !card.controlTaken) return false; // Rescue Warrior: "that you own"
   // Oath of Companionship: a Fusion, Synchro or Xyz Monster Special Summoned, and not from anywhere else (card.summonedFrom).
   if (filter.fromExtra && !(card.specialSummoned && /Fusion|Synchro|XYZ/i.test(card.type || '') && (!card.summonedFrom || card.summonedFrom === 'extraDeck'))) return false;
@@ -2042,6 +2043,10 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   // Maharaghi: marked on your own turn, or on the turn before this one.
   if (n.dezardKills && !(card && Number(card.dezardKills) >= n.dezardKills)) return `${card ? card.name : 'This card'} must have destroyed ${n.dezardKills} monsters by battle.`; // Great Dezard
   if (n.markBefore && !(card && duel && card[n.markBefore] != null && duel.turn > card[n.markBefore] && duel.turn - card[n.markBefore] <= 2)) return `${card ? card.name : 'This card'} wasn't Normal Summoned or flipped face-up since your last Draw Phase.`;
+  if (n.inDefense && !(card && card.defensePosition)) return `${card ? card.name : 'This card'} must be in Defense Position.`;
+  if (n.atkMin && !(card && statNow(card, 'atk', duel && duel.turn) >= n.atkMin)) return `${card ? card.name : 'This card'} needs ${n.atkMin} or more ATK.`;
+  // "At the start of Main Phase 1": nothing on the field changed since it began but this card itself.
+  if (n.startOfMain && duel && duel.did && duel.did.turn === duel.turn && (duel.did.main1 || []).some((k) => !card || k !== copyKey(card))) return `${card ? card.name : 'This card'} can only be used at the start of Main Phase 1.`;
   if (n.markNow && !(card && duel && card[n.markNow] === duel.turn)) return `${card ? card.name : 'This card'} wasn't activated this turn.`;
   if (n.hostNamed || n.hostKilled || n.hostAttacked) {
     const to = card && card.equippedTo, host = to && [mine, theirs].flatMap((b) => ((b && b.m1) || []).map(cardIn)).find((c) => exists(c) && sameCopy(c, to));
@@ -5552,7 +5557,7 @@ function pickNow(step, { mine, theirs, self, lastPicks, turn }) {
   // Reptilianne Vaskii: monsters whose ATK is 0 now.
   if (p.zeroAtkNow) extra.places = liveMonsters(mine, theirs).filter((m) => !m.card.set && m.atk === 0).map((m) => `${m.side}:${m.index}`);
   // Cyber Laser Dragon: ATK or DEF at least this card's ATK.
-  if (p.atLeastSelf) { const all = liveMonsters(mine, theirs), own = all.find((m) => m.side === 'mine' && self && self.zone === 'monsters' && m.index === self.index); extra.places = own ? all.filter((m) => !m.card.set && m !== own && (m.atk >= own.atk || m.def >= own.atk)).map((m) => `${m.side}:${m.index}`) : []; }
+  if (p.atLeastSelf) { const all = liveMonsters(mine, theirs), own = all.find((m) => m.side === 'mine' && self && self.zone === 'monsters' && m.index === self.index); extra.places = own ? all.filter((m) => !m.card.set && (m.atk >= own.atk || m.def >= own.atk)).map((m) => `${m.side}:${m.index}`) : []; }
   // Machine Assembly Line: up to the counters that were on the card just sent.
   if (p.levelUpToCounters) { extra.levelMin = 1; extra.levelMax = Number(before && before.counters) || -1; }
   // Amazoness Village: up to the Level of the monster this is about, now in a graveyard.

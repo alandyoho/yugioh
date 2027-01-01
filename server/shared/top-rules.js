@@ -1214,13 +1214,15 @@ export function applyTopRules(previous, next, writer) {
     out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) } };
     say(`${userOf(out, board)} takes no damage from it this turn.`);
   }
+  // Hero Spirit: the battle that just ended was with that monster.
+  const struck = (doc, id) => { const p = doc.duel && doc.duel.pendingAttack; return !!p && id != null && [p.attackerId, p.targetId].includes(id); };
   // Relay Soul: no damage while the monster it Summoned is face-up. Mistral: the next battle damage this turn.
   for (const board of BOARDS) {
     if (!(lp(out[board]) < lp(previous[board])) || !(battle || writerBoard === other(board))) continue;
     const relay = fieldOf(out, board).find((x) => x.row === 'm1' && !x.c.set && x.c.relaySoul);
-    const shield = !relay && battle && (out.duel.locks || []).find((l) => l && l.kind === 'nextBattleZero' && l.turn === turn && l.by === userOf(next, board));
+    const shield = !relay && battle && (out.duel.locks || []).find((l) => l && ((l.kind === 'nextBattleZero') || (l.kind === 'battleZeroFrom' && struck(previous, l.id))) && l.turn === turn && l.by === userOf(next, board));
     if (!relay && !shield) continue;
-    out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) }, ...(shield ? { duel: { ...out.duel, locks: out.duel.locks.filter((l) => l !== shield) } } : {}) };
+    out = { ...out, [board]: { ...out[board], lifePoints: Number(previous[board].lifePoints) }, ...(shield ? { duel: { ...out.duel, locks: out.duel.locks.filter((l) => l !== shield || l.kind === 'battleZeroFrom') } } : {}) };
     say(`${relay ? 'Relay Soul' : shield.source}: ${userOf(out, board)} takes no damage.`);
   }
   // Galactic Charity: any damage the other player takes this turn is halved. Butterspy Protection: that you take.
