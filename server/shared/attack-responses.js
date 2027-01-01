@@ -41,7 +41,8 @@ export const RESPONSES = {
   'Scrap-Iron Scarecrow': { from: 'st', stop: true, after: 'setAgain' },
   'Widespread Ruin': { from: 'st', destroy: 'highestAtk' },
   'Compulsory Evacuation Device': { from: 'st', returnAttacker: true },
-  'Threatening Roar': { from: 'st', stop: true, endBattle: true },
+  // This attack goes on; no more attacks are declared this turn.
+  'Threatening Roar': { from: 'st', then: { do: 'lockOpponent', kind: 'noAttack', when: 'thisTurn', say: 'Your opponent cannot declare an attack this turn' } },
   'Waboku': { from: 'st', modifiers: { noBattleDamage: true, noDestroy: true } },
   'Defense Draw': { from: 'st', modifiers: { noBattleDamage: true }, draw: 1 },
   // The monster comes back with a normal effect step, once the response is written (result.after).
@@ -87,11 +88,12 @@ export function describeResponse(entry) {
   if (entry.modifiers?.noDestroy) parts.push("your monsters aren't destroyed by battle");
   if (entry.modifiers?.afterBattle) parts.push('neither is the attacker, and after the battle you Special Summon 1 "Summon Reactor SK" from your hand or graveyard');
   if (entry.modifiers?.nutrientZ) parts.push('you gain 4000 LP first if you would take 2000 or more');
-  if (entry.then) parts.push('then you can add 1 Warrior Tuner with 1500 or less DEF from your graveyard to your hand');
+  if (entry.then && entry.then.do === 'lockOpponent') parts.push('the attacker can\'t declare another attack this turn');
+  else if (entry.then) parts.push('then you can add 1 Warrior Tuner with 1500 or less DEF from your graveyard to your hand');
   if (entry.draw) parts.push(`you draw ${entry.draw} card${entry.draw === 1 ? '' : 's'}`);
   if (entry.after === 'setAgain') parts.push('then it is set again');
   if (entry.detach) parts.unshift(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
-  if (entry.after === 'summonDefense') parts.push('it is Special Summoned in Defense Position');
+  if (entry.after === 'summonDefense') parts.push('it is Special Summoned');
   const text = parts.join(', ');
   return text.charAt(0).toUpperCase() + text.slice(1) + '.';
 }
@@ -218,7 +220,7 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
     const zone = SLOTS.find((i) => !exists(d.m1[i]));
     if (handIndex >= 0 && (discard || (summon && zone))) d.hand.splice(handIndex, 1);
     if (handIndex >= 0 && discard) owner(card).graveyard.push(leaving(card));
-    else if (handIndex >= 0 && summon && zone) d.m1[zone] = { ...card, exists: true, set: false, defensePosition: true, user: card.user || defenderName };
+    else if (handIndex >= 0 && summon && zone) d.m1[zone] = { ...card, exists: true, set: false, defensePosition: option.position !== 'attack', user: card.user || defenderName, banishWhenLeaves: true };
   } else if (option.from === 'm1' && entry && entry.detach) {
     detach({ board: d, other: a, index: option.index, n: entry.detach, owner: defenderName });
   } else if (option.from === 'graveyard') {

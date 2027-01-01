@@ -40,7 +40,7 @@ import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lasti
 import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions, turnedUp } from "../server/shared/summon-responses"
-import { lockProblems, xyzLevelLock, effectActions, damageTurned, NAME_LOCK } from "../server/shared/turn-locks"
+import { attackStaysFree, lockProblems, xyzLevelLock, effectActions, damageTurned, NAME_LOCK } from "../server/shared/turn-locks"
 import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
@@ -63,7 +63,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, ownsNow, copyableEffects, fusionProblem, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { targetsNeeded, prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, ownsNow, copyableEffects, fusionProblem, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -928,6 +928,11 @@ class DraggableDuelingRoomPage extends Component {
                 && !candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: aimed, self, source: card }).length) {
                 throw stop(`There's nothing to target for "${describeStep(firstTarget)}".`)
             }
+            // "Target 3 monsters in your Graveyard": not with only 1 or 2 there (Daigusto Emeral, Speed Bird).
+            const needed = firstTarget ? targetsNeeded(effect, firstTarget) : 1
+            if (needed > 1 && candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: aimed, self, source: card }).length < needed) {
+                throw stop(`You need ${needed} targets for "${describeStep(firstTarget)}".`)
+            }
             // A Chain link resolving (Book of Moon chained to Sakuretsu Armor) was answered already.
             let asked = chained || !!effect.noResponse
             // Barrel Behind the Door: your effect's damage is yours (times this). Shift: your opponent moves its target.
@@ -985,7 +990,7 @@ class DraggableDuelingRoomPage extends Component {
                     asked = true
                     // Trap Reclamation, Spell Reclamation, Serial Spell: chained to your own card.
                     if (await this.chainOwn(card, effect, self)) { mine = this.state[thisBoard]; theirs = this.state[thatBoard]; start.mine = mine; start.theirs = theirs }
-                    const answer = await this.askActivation(card, self, null, !!effect.monstersOnlyRespond || monstersOnlyAnswer(card), summonsByEffect(effect), shutTargets(effect, self && self.card) ? lastPicks.map(p => copyKey(p.card)) : null)
+                    const answer = await this.askActivation(card, self, null, !!effect.monstersOnlyRespond || monstersOnlyAnswer(card), summonsByEffect(effect), shutTargets(effect, self && self.card) ? lastPicks.map(p => copyKey(p.card)) : null, attackStaysFree(card, effect))
                     if (answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
                     reflect = Number(answer.reflect) || turned
                     absorb = answer.reflect === "absorb"
@@ -3903,11 +3908,11 @@ class DraggableDuelingRoomPage extends Component {
             if (option.name === "Serial Spell") this.serialSpell = { card: { ...option.card, set: false }, effect: withoutCosts(effect) }
         }
     }
-    askActivation = async (card, self, target, monstersOnly = false, summons = null, shut = null) => {
+    askActivation = async (card, self, target, monstersOnly = false, summons = null, shut = null, mayAttack = false) => {
         const { duel, thisBoard, opponent } = this.state
         if (!duel || duel.result || !opponent || unanswerable(card) || sealedBy(card, [this.state[thisBoard], this.state[this.state.thatBoard]])) return { negated: false }
         const at = Date.now()
-        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}), ...(summons == null ? {} : { summons }), ...(shut && shut.length ? { shut } : {}) }
+        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}), ...(summons == null ? {} : { summons }), ...(shut && shut.length ? { shut } : {}), ...(mayAttack ? { mayAttack: true } : {}) }
         try { await this.updateDuel({ "duel.pendingActivation": pending, "duel.activationAnswer": null }) } catch (e) { return { negated: false } }
         const answered = s => !!(s.duel && s.duel.activationAnswer && s.duel.activationAnswer.at === at)
         for (;;) {
@@ -4549,6 +4554,8 @@ class DraggableDuelingRoomPage extends Component {
         // (costs, targets, "until the End Phase", and a Quick-Play Spell to the graveyard after).
         const zone = option.from === "st" ? "spelltraps" : option.from === "m1" ? "monsters" : null
         const runsEffect = !option.entry && !option.trick && zone && effectsUsableFrom(option.card, zone).length > 0
+        // Battle Fader: its text doesn't name a position, so you choose.
+        if (option.entry && option.entry.after === "summonDefense") option = { ...option, position: (await this.askChoice(option.card.name, "Special Summon it in:", ["Defense Position", "Attack Position"])) === 1 ? "attack" : "defense" }
         const r = applyResponse({ option, defender: this.state[defenderBoard], attacker: this.state[attackerBoard], pending, defenderName: me, attackerName: pending.by, turn: duel.turn })
         const fields = {}
         for (const [name, board] of [[defenderBoard, r.defender], [attackerBoard, r.attacker]]) {
