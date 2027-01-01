@@ -45,7 +45,7 @@ export default {
   'The Little Swordsman of Aile': { text: 'You can Tribute 1 monster; this card gains 700 ATK until the end of this turn.' },
   'Adhesion Trap Hole': { effects: [effect("When your opponent Summons a monster: Halve that monster's original ATK.", [{ do: 'stats', pick: target('theirs'), set: { atk: 'halfOriginal' }, until: null }], { from: ['spelltraps'], whenText: 'when your opponent Summons a monster (choose that monster)' })] },
   'Rope of Life': { effects: [effect('When a monster is destroyed by battle and sent to your GY: Discard your entire hand, then target 1 of those monsters; Special Summon it, and it gains 800 ATK.',
-    [{ do: 'move', pick: pick('hand', 'mine', { kind: 'card' }, { all: true }), to: 'graveyard', cost: true }, { do: 'move', pick: pick('graveyard', 'mine', { kind: 'monster' }, { target: true }), to: 'field', position: null, gainOnSummon: { atk: 800, def: 0 } }],
+    [{ do: 'move', pick: pick('hand', 'mine', { kind: 'card' }, { all: true }), to: 'graveyard', cost: true }, { do: 'move', pick: pick('graveyard', 'mine', { kind: 'monster', killedNow: true }, { target: true }), to: 'field', position: null, gainOnSummon: { atk: 800, def: 0 } }],
     { from: ['spelltraps'], whenText: 'when a monster was destroyed by battle and sent to your graveyard (choose that monster)' })] },
   'Energy Drain': { text: "Target 1 face-up monster you control; it gains 200 ATK/DEF for each card in your opponent's hand, until the end of this turn." },
   'Deal of Phantom': { text: 'Target 1 face-up monster on the field; it gains 100 ATK for each monster in your Graveyard, until the end of this turn.' },

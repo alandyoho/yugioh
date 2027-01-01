@@ -71,7 +71,7 @@ export default {
     destroy(target('mine')), move(pick('deck', 'mine', CARD, { nameOfLast: true }), 'hand', { ifDone: true, say: 'Add 1 card with the same name from your Deck to your hand' })])]),
   'Time Passage': some('Increase the Level of 1 face-up "Fortune Lady"', [spell('Increase the Level of 1 face-up "Fortune Lady" monster you control by 3, until the End Phase.', [{ do: 'level', pick: target('mine', { named: 'Fortune Lady' }), by: 3, untilEndPhase: true }])]),
   'Faustian Bargain': some('Target 1 Special Summoned monster', [spell('Target 1 Special Summoned monster on either field; send it to the GY, and if you do, Special Summon 1 Level 4 or lower Normal Monster from your hand.', [
-    move(target('either', { specialSummoned: true }), 'graveyard'), summon(pick('hand', 'mine', { ...M, frame: 'normal', levelMax: 4 }), null, { ifDone: true })])]),
+    move(pick('monsters', 'either', { ...M, specialSummoned: true }, { target: true }), 'graveyard'), summon(pick('hand', 'mine', { ...M, frame: 'normal', levelMax: 4 }), null, { ifDone: true })])]),
   'Dark-Piercing Light': some('Flip all face-down monsters', [spell("Flip all face-down monsters on your opponent's side of the field face-up.", [{ do: 'position', pick: all('monsters', 'theirs', { ...M, faceDown: true }), to: 'defense' }])]),
   'Rigorous Reaver': some('FLIP: Each player discards 1 card', [effect('FLIP: Each player discards 1 card.', [
     move(pick('hand', 'mine', CARD), 'graveyard', { discard: true }), { do: 'theirStep', step: move(pick('hand', 'mine', CARD), 'graveyard', { discard: true }), say: 'Your opponent discards 1 card' }], { trigger: 'flip' })]),

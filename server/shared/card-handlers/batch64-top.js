@@ -75,8 +75,8 @@ export default {
     { do: 'negate', pick: target('mine', { ...UP, named: 'Aesir' }), untilEndOfTurn: true }, { do: 'unaffected', pick: target('mine', { ...UP, named: 'Aesir' }), kinds: ['spell', 'trap'], sameTarget: true }])] },
 
   // ---- after a battle ----
-  'Ally of Justice Unknown Crusher': { effects: [effect('When this card battles a LIGHT monster: Banish that monster after damage calculation.', [move(battled({ ...M, attribute: 'LIGHT' }), 'banished')], { trigger: 'battled' })] },
-  'Ally of Justice Nullfier': { effects: [effect('A LIGHT monster that has battled this card has its effects negated.', [{ do: 'negate', pick: battled({ ...UP, attribute: 'LIGHT' }) }], { trigger: 'battled' })] },
+  'Ally of Justice Unknown Crusher': { effects: [effect('When this card battles a LIGHT monster: Banish that monster after damage calculation.', [move(battled({ ...M, attribute: 'LIGHT' }), 'banished')], { trigger: 'battled', foeAttribute: 'LIGHT' })] },
+  'Ally of Justice Nullfier': { effects: [effect('A LIGHT monster that has battled this card has its effects negated.', [{ do: 'negate', pick: battled({ ...UP, attribute: 'LIGHT' }) }], { trigger: 'battled', foeAttribute: 'LIGHT' })] },
   'Rai Rider': { effects: [effect("If this card battles an opponent's monster: That monster cannot attack while it is face-up on the field.", [
     mark(battled(UP), { cannotAttack: true }, "It can't attack while it is face-up on the field")], { trigger: 'battled' })] },
   'Light Laser': { effects: [spell('At the end of the Damage Step, if the equipped monster battled a monster: Banish that monster.', [move(battled(), 'banished')], { trigger: 'equippedBattled', eitherRole: true })] },

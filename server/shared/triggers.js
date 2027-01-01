@@ -110,7 +110,8 @@ export function battleNegator(foe, foeBoard, destroyed = null, otherBoard = null
   if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_FLIPS_ALONE.test(String(foe.desc || '')) && ((foeBoard && foeBoard.m1) || []).filter(on).length === 1) return foe;
   // Harpie Lady 2: only a Flip monster's.
   if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_BATTLED_FLIPS.test(String(foe.desc || ''))) return foe;
-  if (!foe.negated && NEGATE_BATTLED.test(String(foe.desc || ''))) return foe;
+  // Dark Lucius LV6: only when LV4's effect Summoned it.
+  if (!foe.negated && NEGATE_BATTLED.test(String(foe.desc || '')) && !(foe.name === 'Dark Lucius LV6' && !(foe.summonedBy && foe.summonedBy.name === 'Dark Lucius LV4'))) return foe;
   for (const slot of [...((foeBoard && foeBoard.m1) || []), ...((foeBoard && foeBoard.st) || [])]) {
     const c = on(slot);
     if (!c || c.set || c.negated) continue;
@@ -267,6 +268,10 @@ export function findTriggers(before, after, { me, board }) {
         // Esper Girl: with a card it banished; House Duston: face-up when it was destroyed.
         && (!e.tuckedCard || (now.banishedZone || []).some((c) => c && isIt(card, c.tuckedBy)))
         && (!e.wasUp || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && !on(s).set))
+        // A "Scrap" card's effect: another card that is known to have destroyed it this turn isn't one.
+        && (!e.causeNamed || !(card.sentBy && card.sentBy.turn === (after.duel && after.duel.turn)) || String(card.sentBy.name || '').includes(e.causeNamed))
+        && (!e.wasFlipped || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && (c.flippedTurn != null || c.flipSummoned != null || (c.set && cause === 'battle')))))
+        && (!e.wasAttack || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && !c.set && !c.defensePosition)))
         && (!e.leftUp || [was, before[other]].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).some((s) => on(s) && sameCopy(on(s), card) && !on(s).set))))
         && (!e.fromSet || (was.st || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set))
         // Dragunity Javelin: from a Monster Zone, face-up.
@@ -556,7 +561,7 @@ export function findTriggers(before, after, { me, board }) {
       add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled',
         (e) => (!e.foeDefense || (id === finished.attackerId && !!(on(((before[other] || {}).m1 || [])[finished.targetIndex]) || {}).defensePosition)) && (!e.attacked || id === finished.targetId) && (!e.attacker || id === finished.attackerId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
           && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || isEffectMonster(foe))
-          && (!e.survived || (battled && battled.zone === 'monsters'))
+          && (!e.survived || (battled && battled.zone === 'monsters')) && (!e.stands || at.zone === 'monsters')
           && (!e.lost || at.zone === 'graveyard') // Ally Salvo: destroyed by that battle
           // Marshmallon: it was face-down when it was attacked.
           && (!e.wasFaceDown || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set))
@@ -656,6 +661,8 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.lostInBattle || (card.killedBy && card.killedBy.turn >= nsDuel.turn - 2))
       && !(e.ownNeeds && e.ownNeeds.levelBelow && (Number(card.levelNow || card.level) || 0) >= e.ownNeeds.levelBelow)
       && (!e.marked || !!card[e.marked])
+      // Skystarray: it hit directly this turn. Dark Lucius: in your next turn after it destroyed a monster by battle.
+      && (!e.hitNow || card.hitDirect === nsDuel.turn) && (!e.slewLast || (card.slewTurn != null && nsDuel.turn > card.slewTurn && nsDuel.turn <= card.slewTurn + 2))
       // Poison Chain: "if you did not attack" (in your own turn, every battle is one of your attacks).
       && (!e.noAttacksNow || !battledIds.length)
       && (!e.lastTurnSummoned || (card.summonedTurn != null && card.summonedTurn === nsDuel.turn - 1))

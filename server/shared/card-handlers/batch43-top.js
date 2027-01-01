@@ -62,7 +62,9 @@ export default {
   'Akz, the Pumer': some(['Once per turn, you can discard 1 Beast-Warrior', "Double this card's ATK until", 'This card can attack your opponent directly this turn'], [
     effect("Double this card's ATK until the End Phase.", [move(pick('hand', 'mine', { ...M, race: 'Beast-Warrior' }), GY, toss), stats('self', 0, 0, 'turn', { set: { atk: 'double' } })], { ...once(), ...MAIN, choice: 'You can discard 1 Beast-Warrior-Type monster to activate 1 of these effects;' }),
     effect('This card can attack your opponent directly this turn.', [move(pick('hand', 'mine', { ...M, race: 'Beast-Warrior' }), GY, toss), { do: 'attackDirect', pick: SELF }], { ...once(), ...MAIN, choice: 'You can discard 1 Beast-Warrior-Type monster to activate 1 of these effects;' })]),
-  'Cranium Fish': some('You can discard 1 WATER monster', [effect('You can discard 1 WATER monster to the Graveyard to destroy 1 face-down card.', [move(pick('hand', 'mine', { ...M, attribute: 'WATER' }), GY, toss), destroy(pick(FIELD, 'either', { ...CARD, faceDown: true }))], MAIN)]),
+  'Cranium Fish': some(['You can discard 1 WATER monster', 'You can Special Summon this card by Tributing'], [
+    effect('You can Special Summon this card (from your hand) by Tributing 1 "Ocean\'s Keeper".', [move(pick('monsters', 'mine', { ...M, faceUp: true, names: ["Ocean's Keeper"] }), GY, { cost: true, tribute: true }), summon({ ...SELF, from: ['hand'] })], { from: ['hand'] }),
+    effect('You can discard 1 WATER monster to the Graveyard to destroy 1 face-down card.', [move(pick('hand', 'mine', { ...M, attribute: 'WATER' }), GY, toss), destroy(pick(FIELD, 'either', { ...CARD, faceDown: true }))], MAIN)]),
   'Mind Pollutant': { effects: [spell('Discard 1 monster to target 1 monster of that Level your opponent controls; take control of that target until the End Phase.', [
     move(pick('hand', 'mine', M), GY, toss), move(target('theirs', {}, { sameLevelAsLast: true }), 'field', { control: true, position: 'keep', untilEndPhase: true })])] },
   // ---- "up to twice per turn", one restriction for the turn ----

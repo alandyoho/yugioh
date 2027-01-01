@@ -223,7 +223,7 @@ const FILTER = {
   cocoonMin: 'number', column: 'number', destroyedNow: 'boolean', usedAsMaterial: 'string', madeWith: 'string', killedNow: 'boolean', leftNow: 'boolean', limitNow: 'boolean', mothered: 'boolean', ribboned: 'boolean', seedsNow: 'boolean', lvBelow: 'object', bannedNow: 'boolean', notDefenseUp: 'boolean', leftByFoe: 'boolean',
   aCounter: 'boolean', levels: 'array', nameHas: 'string', extreme: 'object', defMin: 'number',
   notAnyOf: 'array', effectMonster: 'boolean', notNames: 'array', exceptNamed: 'string', atkMin: 'number',
-  hasMaterial: 'boolean', bannedBySelf: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
+  hasMaterial: 'boolean', materialFrame: 'string', levelChanged: 'boolean', bannedBySelf: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
   killedBySelf: 'boolean', numbers: 'array', arrived: 'boolean', battledNow: 'boolean', rank: 'number',
   nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', spellCounters: 'boolean', notTuner: 'boolean',
   noMaterial: 'boolean', normalSummoned: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean', taken: 'boolean', fromExtra: 'boolean',

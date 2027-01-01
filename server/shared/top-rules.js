@@ -1158,6 +1158,9 @@ export function applyTopRules(previous, next, writer) {
       const inGrave = BOARDS.some((b) => (ids(out[b].graveyard).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0));
       const by = find(out, killer);
       if (inGrave && by) for (const b of BOARDS) { const g = out[b].graveyard || [], k = g.map((c) => c && c.id).lastIndexOf(dead); if (k >= (previous[b].graveyard || []).length || (k >= 0 && (ids(g).get(dead) || 0) > (ids(previous[b].graveyard).get(dead) || 0))) out = { ...out, [b]: { ...out[b], graveyard: g.map((c, i) => (i === k ? { ...c, killedBy: { id: killer.id, ...uidOf(killer), turn } } : c)) } }; }
+      // Dark Lucius LV4 and LV6: in the Standby Phase of its player's next turn (card.slewTurn).
+      const slayer = inGrave && by && /^Dark Lucius LV[46]$/.test(by.c.name) && gone.board !== by.board ? find(out, killer) : null;
+      if (slayer) out = setSlot(out, slayer.board, 'm1', slayer.index, { ...slayer.c, slewTurn: turn });
       // Light Barrier: its player gains the original ATK of what their "Arcana Force" monster destroyed.
       if (by && !by.c.set && String(by.c.name || '').includes('Arcana Force') && gone.board !== by.board) for (const x of upNamed(out, 'Light Barrier')) {
         const n = Number(gone.c.originalAtk ?? gone.c.atk) || 0;

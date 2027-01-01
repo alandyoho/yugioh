@@ -40,3 +40,27 @@ export function withPrompts(card, read) {
   if (!done.has(read)) done.set(read, { ...read, effects: read.effects.map((e) => (!e.trigger && p[0].test(e.text || '') ? { ...e, whenText: null, ...p[1] } : e)) });
   return done.get(read);
 }
+
+// Conditions the reader drops, for effects of any kind: name -> [[the start of the effect's text, what to add]].
+const KILLED = { trigger: 'graveyard', fromField: true, destroyed: true };
+const NEXT_STANDBY = { trigger: 'phase', phase: 'standby', turn: 'mine', slewLast: true };
+const UP = { kind: 'monster', faceUp: true };
+export const ADDED = {
+  'Bountiful Artemis': [[/^Each time a Counter Trap Card is activated/, { trigger: 'counterTrap' }]],
+  'Backup Soldier': [[/^While there are 5 or more monsters/, { boardNeeds: [{ pile: 'graveyard', min: 5, filter: { kind: 'monster' } }] }]],
+  'Number C32: Shark Drake Veiss': [[/^During either player's turn, if your Life Points/, { boardNeeds: [{ lpMax: 1000 }] }]],
+  'Black and White Wave': [[/^If there is a face-up Xyz Monster/, { boardNeeds: [{ side: 'either', min: 1, filter: { ...UP, frame: 'xyz', materialFrame: 'synchro' } }] }]],
+  Turnabout: [[/^If there is a face-up monster on the field whose/, { boardNeeds: [{ side: 'either', min: 1, filter: { ...UP, levelChanged: true } }] }]],
+  'Zombie Mammoth': [[/^When this face-up card is destroyed/, { ...KILLED, leftUp: true, noResponse: true, whenText: null }]],
+  "Umbral Horror Will o' the Wisp": [[/^When this Attack Position card is destroyed/, { ...KILLED, cause: 'battle', wasAttack: true, whenText: null }]],
+  Skystarray: [[/^At the end of the Battle Phase, if this card attacked directly/, { trigger: 'phase', phase: 'battleEnd', turn: 'mine', hitNow: true, noResponse: true }]],
+  'Dark Lucius LV4': [[/^Once per turn, during the Standby Phase/, NEXT_STANDBY]],
+  'Dark Lucius LV6': [[/^Once per turn, during the Standby Phase/, { ...NEXT_STANDBY, ownNeeds: { summonedByNamed: 'Dark Lucius LV4' } }]],
+};
+const conditioned = new WeakMap();
+export function withConditions(card, read) {
+  const list = card && ADDED[card.name];
+  if (!list || !read || !read.effects) return read;
+  if (!conditioned.has(read)) conditioned.set(read, { ...read, effects: read.effects.map((e) => list.reduce((x, [re, more]) => (re.test(x.text || '') ? { ...x, ...more } : x), e)) });
+  return conditioned.get(read);
+}

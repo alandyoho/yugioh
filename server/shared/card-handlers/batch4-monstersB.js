@@ -7,7 +7,7 @@ export default {
     text: 'FLIP: Destroy all face-up "Dragon Capture Jar" cards on the field, and if you do, change all face-up Dragon monsters on the field to Attack Position.',
   },
   'Bountiful Artemis': {
-    // No trigger the duel checks for a Counter Trap resolving: the player uses it when it happens.
+    // (Its moment: prompts.js ADDED.)
     text: 'Each time a Counter Trap Card is activated, immediately after it resolves: Draw 1 card.',
   },
   'Fire Princess': {
