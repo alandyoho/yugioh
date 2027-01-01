@@ -336,7 +336,7 @@ export function findTriggers(before, after, { me, board }) {
   const handNow = counts(now.hand);
   (now.m1 || []).forEach((slot, i) => {
     const card = on(slot);
-    if (!card || card.set || !mine(card) || card.controlTaken) return;
+    if (!card || card.set || !mine(card)) return;
     const old = on((was.m1 || [])[i]);
     if (old && sameCopy(old, card)) {
       if (old.set) {
@@ -345,6 +345,7 @@ export function findTriggers(before, after, { me, board }) {
       }
       return;
     }
+    if (card.controlTaken) return; // its control changed: it wasn't Summoned
     // Only moved from another of your zones: nothing happened to it.
     if ((was.m1 || []).some((s, k) => k !== i && on(s) && sameCopy(on(s), card) && !(sameCopy(on((now.m1 || [])[k]), card)))) return;
     if (switchedSides(before, board, card)) return; // back under your control
@@ -386,9 +387,10 @@ export function findTriggers(before, after, { me, board }) {
     const hand0 = counts(b0.hand), hand1 = counts(b1.hand);
     (b1.m1 || []).forEach((slot, i) => {
       const card = on(slot);
-      if (!card || card.set || card.controlTaken || switchedSides(before, key, card)) return;
+      if (!card || card.set) return;
       const old = on((b0.m1 || [])[i]);
       if (old && sameCopy(old, card)) { if (old.set) summonedNow.push({ card, side, index: i, how: 'flip' }); return; }
+      if (card.controlTaken || switchedSides(before, key, card)) return;
       if ((b0.m1 || []).some((s) => on(s) && sameCopy(on(s), card))) return; // moved between zones
       const fromHand = (hand0.get(copyKey(card)) || 0) > (hand1.get(copyKey(card)) || 0);
       summonedNow.push({ card, side, index: i, how: card.specialSummoned || !fromHand ? 'special' : 'normal' });

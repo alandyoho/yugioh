@@ -6445,7 +6445,8 @@ class DraggableDuelingRoomPage extends Component {
     changeMonsterPosition = async (index) => {
         const { thisBoard, duel } = this.state
         const current = this.state[thisBoard].m1[index]
-        if (!current || !current.exists || current.user !== this.props.user.username) return
+        // Any monster on your side: one you took control of (Creature Swap) is yours to change too.
+        if (!current || !current.exists) return
         const problems = positionProblems(current, index, duel, this.props.user.username, [this.state[thisBoard], this.state[this.state.thatBoard]])
         // A Flip Summon is a Summon: Summon Limit, Rivalry of Warlords and Gozen Match count it.
         if (current.set) problems.push(...fieldRuleProblems(this.roomNow(), this.props.user.username, { kind: "flip", card: current }), ...simpleLockProblems(this.roomNow(), this.props.user.username, { kind: "flip", card: current }))
@@ -6493,12 +6494,10 @@ class DraggableDuelingRoomPage extends Component {
         } else {
             pertinentCard = boardCopy[cardZone][cardZoneIndex]
         }
+        if (cardZone === "m1") return this.changeMonsterPosition(cardZoneIndex)
         if (pertinentCard.user !== this.props.user.username) {
             return
         }
-
-
-        if (cardZone === "m1") return this.changeMonsterPosition(cardZoneIndex)
         if (cardZone !== "st") {
             if (pertinentCard.set) {
                 pertinentCard.set = !pertinentCard.set
