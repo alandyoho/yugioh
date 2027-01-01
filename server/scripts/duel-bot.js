@@ -33,6 +33,7 @@ import { markSaved } from '../shared/shields.js';
 import { lockProblems, effectActions, damageTurned, NAME_LOCK, phaseAfter } from '../shared/turn-locks.js';
 import { HAND_TRAPS, handTrapEffect, handTrapProblem, handTrapLock, maxxDraws } from '../shared/hand-traps.js';
 import { choiceFor, swappable } from '../shared/creature-swap.js';
+import { choosingInstead } from '../shared/saving.js';
 import { namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, skipNextDraw } from '../shared/special-flips.js';
 import { SLOTS, atk, battle, chooseSummon, chooseExtraSummon, chooseRitual, effectsNow, choosePassive, planEffect, runEffect, chooseAttack, choosePositionChanges } from './bot-brain.js';
 import { withCurrentStats, battleStats } from '../shared/stats.js';
@@ -276,6 +277,8 @@ async function waitForTheirEffect() {
     // Last Turn: the attack it makes the bot's monster declare is answered first.
     const forced = duel && duel.pendingAttack && duel.pendingAttack.by === BOT && (duel.locks || []).some((l) => l && l.kind === 'lastTurn' && l.turn === duel.turn);
     if (forced && !over() && !roomGone) { waited = true; await sleep(1000); continue; }
+    // What goes instead of your monster (saving.js): the bot waits for your choice.
+    if (!over() && !roomGone && choosingInstead(latest, HOST)) { waited = true; await sleep(1000); continue; }
     if (!r || r.by !== HOST || Date.now() - (Number(r.at) || 0) > RESOLVING_LIMIT || over()) break;
     if (!waited) { waited = true; log(`Waiting for you to finish ${r.name || 'your effect'}...`); }
     const activation = duel.pendingActivation;
@@ -490,6 +493,13 @@ async function answerChoice() {
     const pick = [...keep.options].sort((a, b) => total(b) - total(a))[0];
     await api.update('rooms', ROOM, { 'duel.keepAnswer.guestBoard': pick });
     log(`${keep.name}: kept ${pick} monsters.`);
+  }
+  // What goes instead of the bot's monster (saving.js): its weakest card.
+  const saving = choosingInstead(latest, BOT);
+  if (saving && saving.options.length) {
+    const pick = [...saving.options].sort((a, b) => (Number(a.card.atk) || 0) - (Number(b.card.atk) || 0))[0];
+    await patch({ 'duel.savingAnswer': { key: saving.key, uid: copyKey(pick.card) } });
+    log(`${pick.card.name} goes instead of ${saving.card.name}.`);
   }
   const p = latest.duel && latest.duel.pendingChoice;
   if (!p || choiceFor(latest.duel) !== BOT) return;
@@ -1559,6 +1569,13 @@ async function answerAttack(pending) {
     modifiers = r.modifiers;
     defender = r.defender;
     attackerBoard = r.attacker;
+    // Your monster would be destroyed, and you choose what goes instead: the attack waits for it.
+    if (choosingInstead({ ...latest, hostBoard: attackerBoard }, HOST)) {
+      do { await sleep(1000); latest = (await getDoc(api, 'rooms', ROOM)) || latest; } while (!over() && !roomGone && choosingInstead(latest, HOST));
+      if (over() || roomGone || !latest.duel || !latest.duel.pendingAttack) return;
+      defender = latest.guestBoard;
+      attackerBoard = latest.hostBoard;
+    }
   }
 
   // A trick of the bot's own (from the hand or a set card), when it changes the battle.

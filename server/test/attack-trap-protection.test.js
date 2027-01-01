@@ -24,7 +24,7 @@ function scene(attacker, trap) {
 const answer = ({ atk, def, pending }) => applyResponse({ option: findResponses({ board: def, duel: { turn: 18 }, pending })[0], defender: def, attacker: atk, pending, defenderName: 'kaiba', attackerName: 'yugi', turn: 18 });
 const frog = (lancer) => card('Poison Draw Frog', { equipMonster: true, equippedTo: { index: 5, id: lancer.id, uid: lancer.uid } });
 
-test('Sea Lancer loses an equipped monster instead, and its attack goes on', () => {
+test('Sea Lancer stays while its controller chooses which equipped monster goes instead (saving.test.js)', () => {
   for (const trap of ['Sakuretsu Armor', 'Mirror Force', 'Widespread Ruin']) {
     const lancer = card('Sea Lancer', { atk: 1300, def: 1000, desc: LANCER });
     const s = scene(lancer, trap);
@@ -34,10 +34,11 @@ test('Sea Lancer loses an equipped monster instead, and its attack goes on', () 
     assert.equal(r.attackerGone, false, trap);
     assert.equal(r.stop, false, trap);
     assert.equal(r.attacker.m1[5].name, 'Sea Lancer');
-    assert.equal(r.attacker.st.filter((c) => c.exists).length, 1, 'only one of them goes');
-    assert.deepEqual(r.attacker.graveyard.map((c) => c.name), ['Poison Draw Frog']);
+    assert.ok(r.attacker.m1[5].saving);
+    assert.equal(r.attacker.st.filter((c) => c.exists).length, 2, 'none has gone yet');
+    assert.deepEqual(r.attacker.graveyard, []);
     assert.deepEqual(r.defender.graveyard.map((c) => c.name), [trap]);
-    assert.deepEqual(r.replaced, ['Poison Draw Frog was destroyed instead of Sea Lancer.']);
+    assert.deepEqual(r.replaced, ['Sea Lancer would be destroyed: its controller chooses what goes instead.']);
   }
 });
 

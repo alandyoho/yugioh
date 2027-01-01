@@ -43,6 +43,7 @@ import { lockProblems, xyzLevelLock, effectActions, damageTurned, NAME_LOCK } fr
 import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
 import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swap"
+import { savingIn, choosingInstead } from "../server/shared/saving"
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
 import { activatesFromHand, placeFromHand } from "../server/shared/from-hand"
 import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
@@ -350,6 +351,7 @@ class DraggableDuelingRoomPage extends Component {
                     if (thisBoard) this.refreshDeckIfChanged(room)
                     if (seenBefore && sameDuel && !undone) this.watchForHandTraps(seenBefore, room)
                     if (thisBoard && room.duel && room.duel.pendingChoice) this.answerChoice(room)
+                    if (thisBoard) this.answerSaving(room)
                     if (thisBoard && sameDuel) this.watchChain(room)
                     if (thisBoard && sameDuel) this.runMandatoryBattleEffects(room)
                     if (thisBoard) this.syncAlwaysAsk(room)
@@ -3241,6 +3243,21 @@ class DraggableDuelingRoomPage extends Component {
         await this.updateDuel({ "duel.pendingChoice": null }).catch(() => { })
         return answer // none in time: the server chooses at random
     }
+    // Sea Lancer, Power Tool Dragon: "you can destroy 1 of those cards, instead" (server/shared/saving.js).
+    answerSaving = async (room) => {
+        const me = this.props.user.username
+        for (const s of savingIn(room).filter(s => s.chooser === me && s.options.length)) {
+            const asked = `${s.key} ${s.at}`
+            if (this.askedSaving === asked) continue
+            this.askedSaving = asked
+            // Copies of a card are one answer.
+            const options = s.options.filter((o, i) => s.options.findIndex(x => x.card.name === o.card.name) === i)
+            const i = await this.askChoiceNow(`${s.card.name} would be destroyed`, `You can destroy 1 card equipped to it instead. Which one?`, [...options.map(o => o.card.name), `Let ${s.card.name} Be Destroyed`], { cancel: false })
+            // Not answered in time: the first one, as the server would.
+            const pick = options[i == null ? 0 : i]
+            await this.updateDuel({ "duel.savingAnswer": { key: s.key, uid: pick ? copyKey(pick.card) : null } }).catch(error => { this.askedSaving = null; Alert.alert("Couldn't send your choice", error.message) })
+        }
+    }
     answerChoice = async (room) => {
         const p = room.duel && room.duel.pendingChoice
         const me = this.props.user.username
@@ -3969,6 +3986,12 @@ class DraggableDuelingRoomPage extends Component {
     // screen; a mark older than 2 minutes is ignored): you move on once they're done.
     waitingOnOpponent = () => {
         const duel = this.state.duel
+        const rival = this.state.host === this.props.user.username ? this.state.opponent : this.state.host
+        const saving = duel && !duel.result && choosingInstead(this.roomNow(), rival)
+        if (saving) {
+            this.showNotice(`Waiting for ${rival} to choose what goes instead of ${saving.card.name}`)
+            return true
+        }
         const r = duel && !duel.result && duel.resolving
         if (!r || r.by === this.props.user.username || Date.now() - (Number(r.at) || 0) > 120000) return false
         this.showNotice(r.deciding ? `Waiting for ${r.by} to decide on ${r.name || "an effect"}` : `Waiting for ${r.by} to finish ${r.name || "their effect"}`)
@@ -4518,6 +4541,8 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username
         const { pending, attackerBoard, defenderBoard, attacker, target } = this.pendingAttackCards()
         if (!pending || this.state.answeringAttack) return
+        // Their monster would be destroyed, and they're choosing what goes instead: the attack waits.
+        if (choosingInstead(this.roomNow(), pending.by === me ? this.pendingAttackCards().defenderName : pending.by)) return this.waitingOnOpponent()
         if (kind === "again") return this.waitingOnOpponent() ? null : this.setState({ battle: { attackerIndex: pending.attackerIndex, replay: true } })
         const done = (eventKind) => ({ "duel.pendingAttack": null, "duel.event": { by: me, kind: eventKind } })
         // You have a monster now that you didn't when they attacked directly: they choose again.

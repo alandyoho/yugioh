@@ -8,6 +8,7 @@
 // TestFlight and App Store builds use the production service; set "production": false only
 // for a build run straight from Xcode. Without the file, pushes are off and invites still
 // show up in the app. The file is read when a push is sent, so changes need no restart.
+import { savingIn } from '../shared/saving.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import http2 from 'node:http2';
@@ -191,6 +192,10 @@ export function responseNotification(previous, next, { botName, roomId = next &&
 
   const choice = duel.pendingChoice;
   if (fresh('pendingChoice') && choice.chooser && choice.chooser !== choice.by) return say(choice.by, 'You have a choice to make', `${choice.by} used ${choice.name || 'a card'}. You have about a minute to answer before it's picked for you.`);
+
+  // What goes instead of a monster that would be destroyed (saving.js).
+  const saving = savingIn(next).find((s) => !savingIn(previous).some((w) => w.key === s.key && w.at === s.at));
+  if (saving) return say(saving.chooser === next.host ? next.opponent : next.host, 'You have a choice to make', `${saving.card.name} would be destroyed. Choose what goes instead.`);
 
   if (fresh('drawOffer')) return say(duel.drawOffer.by, 'Draw offer', `${duel.drawOffer.by} offers you a draw.`);
 

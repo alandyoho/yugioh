@@ -136,6 +136,15 @@ export function applyBattleSubstitutes(previous, next) {
       lines.push(sub.kind === 'detach' ? `${before.name} detached ${before.xyzMaterials.slice(0, sub.n || 1).map((m) => m.name).join(' and ')} instead of being destroyed.` : `${before.name} removed a counter instead of being destroyed.`);
       continue;
     }
+    // Which one goes is its controller's choice (saving.js): the monster back, waiting for it.
+    if (sub.choose) {
+      out = { ...out, [graveBoard]: { ...out[graveBoard], graveyard: out[graveBoard].graveyard.filter((c) => !(c && sameCopy(c, before))) } };
+      const m1 = [...out[board].m1];
+      m1[index] = { ...before, saving: { at: Date.now(), turn: previous.duel.turn } };
+      out = { ...out, [board]: { ...out[board], m1 } };
+      lines.push(`${before.name} would be destroyed: its controller chooses what goes instead.`);
+      continue;
+    }
     // The substitute (an equip, or another monster you control): still in its zone in this room?
     const subRow = sub.kind === 'destroyOther' ? 'm1' : 'st';
     const subNow = cardIn(((out[sub.board] || {})[subRow] || [])[sub.index]);
