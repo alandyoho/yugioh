@@ -81,6 +81,12 @@ export default class DraggableCardInHand extends Component {
     closestSpot = (gesture) => {
         return zoneUnderFinger(this.props.coords, gesture.moveX, gesture.moveY)
     }
+    // A tap opens the card, like holding it; letting go of a dragged card isn't a tap.
+    openCard = () => {
+        if (this.dragging) { this.dragging = false; return }
+        Haptics.selectionAsync()
+        this.props.examineCard(this.props.item)
+    }
     examineCard = () => {
         Haptics.impactAsync("heavy")
         this.props.examineCard(this.props.item)
@@ -90,7 +96,7 @@ export default class DraggableCardInHand extends Component {
             <Animated.View
                 {...this.panResponder.panHandlers}
                 style={[{ flex: 1, flexDirection: "column", justifyContent: "flex-end", alignItems: "center", opacity: this.state.selectedCard ? 0.25 : 1 }]}>
-                <TouchableOpacity onLongPress={this.examineCard} activeOpacity={1} style={{ flexDirection: "column", justifyContent: "flex-start", alignItems: "center", width: 100, height: 200 }}>
+                <TouchableOpacity onPress={this.openCard} onLongPress={this.examineCard} activeOpacity={1} style={{ flexDirection: "column", justifyContent: "flex-start", alignItems: "center", width: 100, height: 200 }}>
                     <FadeScaleImage
                         source={{ uri: this.props.storedCards[this.props.item.id] ? this.props.storedCards[this.props.item.id] : this.props.item.card_images[0].image_url_small }}
                         resizeMode={"contain"} style={{ width: 100, height: 200, alignSelf: "center" }} />
