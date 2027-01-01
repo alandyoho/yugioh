@@ -328,6 +328,11 @@ export async function duelDeck(body) {
 export async function requestRematch({ host, username, first }) {
   return request('POST', '/duel/rematch', { body: { host, username, ...(first ? { first } : {}) } });
 }
+// Offers a draw, takes the offer back, or answers the other player's (the server's drawOffer.js).
+// action: 'offer' | 'withdraw' | 'accept' | 'decline'
+export async function requestDraw({ host, username, action }) {
+  return request('POST', '/duel/draw', { body: { host, username, action } });
+}
 export async function registerPushToken(token, username) {
   return request('POST', '/push/register', { body: { token, username } });
 }

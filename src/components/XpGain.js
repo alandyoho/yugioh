@@ -103,7 +103,7 @@ export default function XpGain({ gain, imageURL, badges }) {
           <Text style={[styles.note, isNew && { color: RANK_LOOKS[id].text, fontWeight: '800' }]} numberOfLines={1}>
             {isNew ? `You reached ${rank.name}!` : next ? `${(next.at - xp).toLocaleString()} XP to ${next.name}` : 'The highest rank there is'}
           </Text>
-          {!total && <Text style={styles.note}>Surrendered too early to count</Text>}
+          {!total && <Text style={styles.note}>Ended too early to count</Text>}
         </View>
       </View>
       {parts.length > 1 && (

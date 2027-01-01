@@ -15,6 +15,7 @@
 //   bigHit     the most damage they did at once
 //   bigTurn    the most damage they did in one turn
 //   lowest     their lowest Life Points
+import { AGREED } from './duel.js';
 import { linksOf } from '../shared/chain-links.js';
 import { sameCopy } from '../shared/copies.js';
 
@@ -101,7 +102,7 @@ export function addFacts(all, previous, next, lines, { writer = null, pending = 
 // How it was won, in one word.
 export function howItEnded(duel) {
   const { result } = duel;
-  if (!result.winner) return 'draw';
+  if (!result.winner) return result.reason === AGREED ? 'agreed' : 'draw';
   if (duel.surrender) return 'surrender';
   if (duel.deckOut) return 'deck';
   if (/Exodia/.test(result.reason)) return 'exodia';
