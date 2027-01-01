@@ -44,3 +44,17 @@ test('every canvas sits in the holder view that keeps it from being moved', { sk
     assert.deepEqual(wrong, []);
     assert.match(readFileSync(join(root, 'src/ui/skia/Backdrop.tsx'), 'utf8'), /<View collapsable=\{false\}[^>]*>\s*<Canvas/);
 });
+
+// Numbers from before a restart are closed for good, and drawings sent to them are lost (see canvasNumbers.ts).
+test('each start of the app gives its canvases new numbers', { skip }, async () => {
+    const { firstCanvasNumber } = await import('../../src/utils/canvasNumbers.js');
+    const now = Date.UTC(2027, 0, 1, 9);
+    assert.ok(firstCanvasNumber(now + 1000) >= firstCanvasNumber(now) + 1000);
+    for (let day = 0; day < 60; day += 1) {
+        const first = firstCanvasNumber(now + day * 86400000);
+        assert.ok(Number.isInteger(first) && first >= 1000 && first + 1000 < 2 ** 31);
+    }
+    const backdrop = readFileSync(join(root, 'src/ui/skia/Backdrop.tsx'), 'utf8');
+    assert.match(backdrop, /^import '\.\/canvasNumbers';$/m);
+    assert.match(readFileSync(join(root, 'src/ui/skia/canvasNumbers.ts'), 'utf8'), /SkiaViewNativeId\.current = firstCanvasNumber\(/);
+});
