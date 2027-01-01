@@ -26,6 +26,8 @@ const berserk = (timing) => spell("Once per turn, during your Main Phase or your
   stats(pick('monsters', 'either', { ...UP, race: 'Beast' }, { notLast: true }), 0, 0, 'turn', { atkOfLastNow: true, say: 'Another Beast monster gains that much ATK until the end of this turn' })], { timing, ...once() });
 
 export default {
+  'Mark of the Rose': some('Activate this card by banishing 1 Plant', [spell('Activate this card by banishing 1 Plant monster from your Graveyard, then target 1 face-up monster your opponent controls; equip this card to it.', [
+    move(pick(GY, 'mine', { ...M, race: 'Plant' }), 'banished', cost), { do: 'equipSelf', pick: target('theirs') }])]),
   'Triangle Power': surge(1, 2000),
   'Thousand Energy': surge(2, 1000),
   'Half or Nothing': { effects: [spell("During your opponent's Battle Phase: Your opponent chooses 1; halve the ATK of all monsters they control until the end of the Battle Phase, or end the Battle Phase.", [
@@ -36,7 +38,9 @@ export default {
     { do: 'theyChoose', options: ['You gain LP equal to half its ATK', 'Your opponent takes damage equal to half its ATK'], steps: [
       lp('opponent', 0, { equalTo: 'atk', half: true, sign: 1 }), lp('me', 0, { equalTo: 'atk', half: true, sign: -1 })], say: 'Your opponent chooses: they gain half its ATK as LP, or you take it as damage' }], { trigger: 'attackDeclared' })] },
   'Armed Changer': some('Send 1 Equip Spell Card from your hand', [spell('If the equipped monster destroys a monster by battle: You can add 1 monster with ATK less than or equal to its ATK from your Graveyard to your hand.', [
-    choose(equipped), move(pick(GY, 'mine', M, { atkOfLast: true }), 'hand')], { trigger: 'equippedKill' })]),
+    choose(equipped), move(pick(GY, 'mine', M, { atkOfLast: true }), 'hand')], { trigger: 'equippedKill' }),
+    spell('Send 1 Equip Spell Card from your hand to the Graveyard; equip this card to a monster.', [
+    move(pick('hand', 'mine', { kind: 'spell', sub: 'Equip' }, { notSelf: true }), GY, cost), { do: 'equipSelf', pick: pick('monsters', 'either', UP) }])]),
   'Gravity Blaster': some('Once per turn: You can activate this effect', [spell('Once per turn: The equipped monster permanently gains 400 ATK.', [stats(equipped, 400, 0)], { ...once(), ...MAIN })]),
   'Temtempo the Percussion Djinn': some("Once per turn, during either player's turn", [effect("Once per turn, during either player's turn: You can detach 1 material, then target 1 Xyz Monster your opponent controls; detach 1 material from it, and if you do, all \"Djinn\" Xyz Monsters you control gain 500 ATK.", [
     detach(), { do: 'detach', n: 1, pick: target('theirs', { frame: 'xyz', hasMaterial: true }) }, stats(all('monsters', 'mine', { ...UP, frame: 'xyz', named: 'Djinn' }), 500, 0, null, { ifDone: true })], { ...ANY, ...once() })]),

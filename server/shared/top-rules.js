@@ -2244,11 +2244,13 @@ function applyShared(previous, room, { starts, say }) {
     out = toGrave(out, x, { destroyed: true });
     say(`${x.c.name} was destroyed: ${dead.name} was destroyed.`);
   }
+  // Blazing Hiita and the like: "removed from your side of the field", so also when the other player takes it.
+  const CHARMERS = new Set(['Blazing Hiita', 'Raging Eria', 'Storming Wynn', 'Avalanching Aussa']);
   // Brought back by a card that has left the field since (Gladiator Beast Darius: into the Deck; Kinka-byo: banished).
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
     // Set before this too: versions of the app up to January 2027 didn't turn a Trap up when it answered a Summon.
     const stillSet = (y) => y.c.set && BOARDS.some((b) => fieldOf(previous, b).some((z) => z.c.set && sameCopy(z.c, y.c)));
-    if (!x.c.tiedTo || BOARDS.some((b) => fieldOf(out, b).some((y) => sameCopy(y.c, x.c.tiedTo) && (!y.c.set || stillSet(y))))) continue;
+    if (!x.c.tiedTo || BOARDS.some((b) => fieldOf(out, b).some((y) => sameCopy(y.c, x.c.tiedTo) && (!y.c.set || stillSet(y)) && !(CHARMERS.has(y.c.name) && b !== ownerBoard(out, x.c, x.board))))) continue;
     const home = ownerBoard(out, x.c, x.board);
     const { tiedTo, xyzMaterials, equippedTo, ...rest } = x.c;
     out = setSlot(out, x.board, x.row, x.index, empty());

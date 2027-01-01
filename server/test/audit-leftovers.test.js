@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { loadLibrary } from './support/library.js';
 import { parseActions, ownNeedsProblem, applyStep } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
+import { applyTopRules } from '../shared/top-rules.js';
 import { battleStats } from '../shared/stats.js';
 import { equipStopsAttack } from '../shared/restrictions.js';
 
@@ -84,4 +85,29 @@ test('Vampire Kingdom: 500 more ATK for Zombies, in damage calculation only', { 
   const { attacker, target } = battleStats(r, { attackerBoard: 'hostBoard', attackerIndex: 1, defenderBoard: 'guestBoard', targetIndex: 1 });
   assert.deepEqual([attacker.atk, target.atk], [Number(z.atk) + 500, Number(foe.atk)]);
   assert.ok(!effects('Vampire Kingdom').some((e) => e.steps.some((s) => s.do === 'stats')));
+});
+
+test('the cost of Armed Changer and Mark of the Rose is paid before they are equipped', { skip }, () => {
+  for (const [name, from, filter] of [['Armed Changer', 'hand', { sub: 'Equip' }], ['Mark of the Rose', 'graveyard', { race: 'Plant' }]]) {
+    const [pay, equip] = effects(name).find((e) => e.steps.some((x) => x.do === 'equipSelf')).steps;
+    assert.ok(pay.cost && pay.pick.from[0] === from && Object.entries(filter).every(([k, v]) => pay.pick.filter[k] === v), name);
+    assert.equal(equip.do, 'equipSelf', name);
+  }
+});
+
+test('Marina waits for 1 Plant and nothing else; Goblin Fan silences a Flip Summon', { skip }, () => {
+  const ma = card('Marina, Princess of Sunflowers'), p = card('Lonefire Blossom'), other = card('Messenger of Peace');
+  const was = (more) => room(board({ m1: row(ma, p), ...more })), now = (...gone) => room(board({ m1: row(ma), graveyard: gone }));
+  assert.equal(offered(was({}), now(dead(p)), ma.name).length, 1);
+  assert.equal(offered(was({ st: row(other) }), now(dead(p), dead(other)), ma.name).length, 0);
+  const bug = card('Man-Eater Bug'), flip = (st) => offered(room(board({ m1: row({ ...bug, set: true, defensePosition: true, setTurn: 1 }) }), board({ st })), room(board({ m1: row({ ...bug, flipSummoned: 3 }) }), board({ st })), bug.name).length;
+  assert.deepEqual([flip(row()), flip(row(card('Goblin Fan', { user: 'kaiba' })))], [1, 0]);
+});
+
+test("Blazing Hiita's monster goes when the other player takes Hiita", { skip }, () => {
+  const h = card('Blazing Hiita'), m = card('Solar Flare Dragon', { tiedTo: { id: h.id, to: 'destroy' }, summonedTurn: 2, specialSummoned: true });
+  const was = room(board({ m1: row(h, m) })), keep = applyTopRules(was, room(board({ m1: row(h, m) })), 'yugi');
+  assert.ok(keep.hostBoard.m1[2].exists);
+  const taken = applyTopRules(was, room(board({ m1: [empty(), empty(), { ...m, exists: true }, empty(), empty(), empty(), empty()] }), board({ m1: row({ ...h, controlTaken: true }) })), 'kaiba');
+  assert.deepEqual([!!taken.hostBoard.m1[2].exists, taken.hostBoard.graveyard.map((c) => c.name)], [false, [m.name]]);
 });

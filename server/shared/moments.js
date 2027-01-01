@@ -449,6 +449,8 @@ const OTHERS = [
     return about(hits[0]);
   }],
   [/^a Token is Special Summoned( to your side of the field)?$/i, (m, x) => { const s = x.f.summons.find((y) => y.token && (!m[1] || y.side === 'mine')); return s ? about(s) : null; }],
+  // Marina, Princess of Sunflowers: that Plant, and no other card with it.
+  [/^exactly 1 other Plant-Type monster you control is destroyed by battle or by card effect and sent to the (?:GY|Graveyard)$/i, (m, x) => { const all = x.f.left.filter((y) => y.destroyed || y.battle), l = all[0]; return all.length === 1 && l.field && l.field.s === 'mine' && lostMonster(l) && l.card.race === 'Plant' && l.zone === 'graveyard' ? goneAbout(l) : null; }],
   // Destroyed, or sent to a graveyard.
   [/^(?:an?|another|exactly 1|your) (.*?)monster(?:,? except "([^"]+)",?)?( you control| on the field)?(?:,? except "([^"]+)",?)? (?:is|was) destroyed( by battle(?! or)| by (?:a )?card effect| by battle or (?:by )?(?:a )?card effect|,? except by battle)?( by an opponent's card effect)?( and sent to (?:the|your) (?:GY|Graveyard))?( while this card is (?:face-up on the field|in the (?:GY|Graveyard)))?$/i, (m, x) => {
     const f = filterOf(m[1]);

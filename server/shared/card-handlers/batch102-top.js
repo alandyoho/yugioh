@@ -21,7 +21,7 @@ export default {
       summon(all('banished', 'theirs', { ...CARD, bannedBySelf: true }), 'set', { toTheirs: true })], { from: [GY, 'banished', 'hand'], whenText: 'when this card leaves the field', noResponse: true })] },
   Monoceros: some('When you Synchro Summon using this card', [
     effect('When you Synchro Summon using this card and a Beast-Type Tuner monster: You can Special Summon 1 Beast-Type Tuner monster used for the Synchro Summon from the Graveyard.', [
-      summon(pick(GY, 'mine', { ...M, race: 'Beast', sub: 'Tuner', leftNow: true }))], { from: [GY], whenText: 'if this card is sent to the Graveyard for a Synchro Summon' })]),
+      summon(pick(GY, 'mine', { ...M, race: 'Beast', sub: 'Tuner', leftNow: true, usedAsMaterial: 'synchro' }))], { from: [GY], whenText: 'if this card is sent to the Graveyard for a Synchro Summon', boardNeeds: [{ pile: GY, min: 1, filter: { ...M, race: 'Beast', sub: 'Tuner', usedAsMaterial: 'synchro' } }] })]),
   'Cyber Network': some(['When this card is sent from the field to the GY', 'Monsters that were Special Summoned by this effect'], [
     effect('When this card is sent from the field to the Graveyard: Special Summon as many of your banished LIGHT Machine monsters as possible, and if you do, destroy all Spells and Traps you control. The Summoned monsters cannot activate their effects.', [
       summon(all('banished', 'mine', LIGHT_MACHINE), null, { negateSummoned: true }), destroy(all('spelltraps', 'mine', CARD), { ifDone: true, say: 'Destroy all Spells and Traps you control' })], leaves)]),
