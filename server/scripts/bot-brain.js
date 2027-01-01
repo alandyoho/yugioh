@@ -18,7 +18,7 @@ import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
 import { picksArcana } from '../shared/top-rules.js';
-import { prisonerOf, parseActions, candidates, applyStep, movedNone, countOf, levelOf, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange, notePaid, controlsNow } from '../shared/card-actions.js';
+import { prisonerOf, parseActions, candidates, applyStep, movedNone, countOf, levelOf, fusionTerms, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange, notePaid, controlsNow } from '../shared/card-actions.js';
 import { xyzLevelLock } from '../shared/turn-locks.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement, xyzLevelFits } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
@@ -150,25 +150,6 @@ export function materialSets(card, faceUp, me) {
 }
 
 // ---- Fusion Summons ----
-// A Fusion Monster's materials, one term each: '"Blue-Eyes White Dragon" + "Blue-Eyes White Dragon"'
-// gives two named terms; '1 Dragon-Type monster' or '2 "Elemental HERO" monsters' are read with
-// parseWhich. null if a term can't be read, so the bot leaves that Fusion Monster alone.
-export function fusionTerms(card) {
-  const line = String((card && card.desc) || '').split(/\r?\n/)[0].trim();
-  if (!/\s\+\s/.test(line)) return null;
-  const terms = [];
-  for (const raw of line.split(/\s+\+\s+/)) {
-    const t = raw.trim();
-    const named = t.match(/^(?:(\d+) )?"([^"]+)"$/);
-    if (named) { for (let k = 0; k < Number(named[1] || 1); k++) terms.push({ name: named[2] }); continue; }
-    if (/\d\+|or more|\bor\b/i.test(t)) return null;
-    const which = parseWhich(/^\d/.test(t) ? t : `1 ${t}`);
-    if (!which || !which.n || which.all || which.upTo) return null;
-    for (let k = 0; k < which.n; k++) terms.push({ filter: { ...which.filter, kind: 'monster' } });
-  }
-  return terms;
-}
-
 // The Fusion Monster to make and the materials (in the shape candidates() gives) for it: the
 // strongest one it can, with each term filled by its weakest fitting card (hand first, since
 // monsters on the field are already doing something). null if none fits.
@@ -193,17 +174,17 @@ export function chooseFusion({ mine, extra = [], filter = {}, from = ['hand', 'm
     if (!/Fusion/.test(card.type || '') || !matchesFilter(card, filter)) continue;
     if (summonProblems(card, { how: 'special', from: 'extraDeck', boards: [mine] }).length) continue;
     const terms = fusionTerms(card);
-    if (!terms) continue;
+    if (!terms || terms.more || terms.sameName) continue;
     const used = new Set();
     const materials = [];
     // Named terms first, so a generic one doesn't take a card a name needs.
-    for (const term of [...terms].sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1))) {
-      const fit = pool.find((o) => !used.has(o.key) && (term.name ? (o.card.name === term.name || o.card.nameAs === term.name) : matchesFilter(o.card, term.filter)));
+    for (const term of [...terms.terms].sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1))) {
+      const fit = pool.find((o) => !used.has(o.key) && (term.name ? (o.card.name === term.name || o.card.nameAs === term.name) : matchesFilter(o.card, term.filter) && !term.nonEffect));
       if (!fit) break;
       used.add(fit.key);
       materials.push(fit);
     }
-    if (materials.length === terms.length) options.push({ card, materials });
+    if (materials.length === terms.terms.length) options.push({ card, materials });
   }
   options.sort((a, b) => atk(b.card) - atk(a.card));
   return options[0] || null;

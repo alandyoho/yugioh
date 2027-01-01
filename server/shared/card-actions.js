@@ -1721,8 +1721,62 @@ export function fusionMaterials(card) {
 // "Neos" or "Neo Space" monster, 1 "Neo-Spacian" monster, and 1 "HERO" monster": what's wrong with these, or null.
 // One monster counts for one of the three only.
 const DIVINE = [['Neos', 'Neo Space'], ['Neo-Spacian'], ['HERO']];
+// Old spellings on a Fusion Monster's first line.
+const MATERIAL_NAMES = { 'Elemental Hero Neos': 'Elemental HERO Neos' };
+// Its materials, one term each: { name } or { filter }; more: the term that may be used any number of times ("1+");
+// sameName: they share a name (Pair Cycroid). null if the line can't be read, so nothing is stopped.
+export function fusionTerms(card) {
+  const line = String((card && card.desc) || '').split(/\r?\n/)[0].trim();
+  if (!/\s\+\s|^\d/.test(line)) return null;
+  const terms = [];
+  let more = null, sameName = false;
+  for (const raw of line.split(/\s+\+\s+/)) {
+    let t = raw.trim();
+    const named = t.match(/^(?:(\d+) )?"([^"]+)"$/);
+    if (named) { for (let k = 0; k < Number(named[1] || 1); k++) terms.push({ name: MATERIAL_NAMES[named[2]] || named[2] }); continue; }
+    const many = /^\d+(?:\+| or more)/i.test(t), nonEffect = /\bnon-Effect\b/i.test(t);
+    if (/ with the same name$/i.test(t)) { sameName = true; t = t.replace(/ with the same name$/i, ''); }
+    const which = parseWhich(t.replace(/^(\d+)(?:\+| or more)/i, '$1').replace(/\bnon-Effect /i, '').replace(/^(?!\d)/, '1 '));
+    if (!which || !which.n || which.all || which.upTo) return null;
+    const term = { filter: { ...which.filter, kind: 'monster' }, ...(nonEffect ? { nonEffect: true } : {}) };
+    for (let k = 0; k < which.n; k++) terms.push(term);
+    if (many) more = term;
+  }
+  return { terms, more, sameName };
+}
+const fitsTerm = (m, t) => (t.name ? matchesFilter(m, { named: t.name, exactName: true, kind: 'monster' }) : matchesFilter(m, t.filter) && !(t.nonEffect && isEffectMonster(m)));
+// King of the Swamp: "a substitute for any 1 Fusion Material whose name is specifically listed on the Fusion Monster
+// Card, but the other Fusion Material(s) must be correct." Older cards: "You can substitute this card for any 1 Fusion
+// Material Monster", which also only stands in for a named one.
+const SUBSTITUTE = /\bsubstitute (?:this card )?for any 1 Fusion[ -]Material\b/i;
+const isSubstitute = (m) => SUBSTITUTE.test((m && m.desc) || '');
+// Whether these materials fill every term, each monster counted once. exact: none may be left over.
+function fillsTerms({ terms, more, sameName }, materials, exact) {
+  if (sameName) return materials.some((m) => { const same = materials.filter((x) => x.name === m.name && fitsTerm(x, terms[0])); return same.length >= terms.length && (!exact || same.length === materials.length); });
+  const go = (k, left, spare) => {
+    if (k === terms.length) return !exact || !left.length || (!!more && left.every((m) => fitsTerm(m, more)));
+    return left.some((m, i) => (fitsTerm(m, terms[k]) && go(k + 1, left.filter((_, j) => j !== i), spare))
+      || (spare && !!terms[k].name && isSubstitute(m) && go(k + 1, left.filter((_, j) => j !== i), false)));
+  };
+  return go(0, materials, true);
+}
+// The monsters that could be one of its materials (all of them if its line can't be read).
+export function mayBeMaterial(card, m) {
+  if (card && card.name === 'Elemental HERO Divine Neos') return DIVINE.flat().some((named) => matchesFilter(m, { named }));
+  const read = fusionTerms(card);
+  return !read || read.terms.some((t) => fitsTerm(m, t) || (!!t.name && isSubstitute(m)));
+}
+// Whether its materials can be found among these monsters.
+export function canFuse(card, pool) {
+  const read = card && card.name !== 'Elemental HERO Divine Neos' ? fusionTerms(card) : null;
+  return !read || fillsTerms(read, pool.filter((m) => mayBeMaterial(card, m)), false);
+}
 export function fusionProblem(card, materials) {
-  if (!card || card.name !== 'Elemental HERO Divine Neos') return null;
+  if (!card) return null;
+  if (card.name !== 'Elemental HERO Divine Neos') {
+    const read = fusionTerms(card);
+    return !read || fillsTerms(read, materials, true) ? null : `${card.name}'s Fusion Materials are ${fusionMaterials(card).text}.`;
+  }
   const is = (m, names) => names.some((named) => matchesFilter(m, { named }));
   if (materials.length !== 5 || materials.some((m) => !is(m, DIVINE.flat()))) return `${card.name} needs 5 "Neos", "Neo Space", "Neo-Spacian" or "HERO" monsters.`;
   const fits = (k, left) => k === DIVINE.length || left.some((m, i) => is(m, DIVINE[k]) && fits(k + 1, left.filter((_, j) => j !== i)));
