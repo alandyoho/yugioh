@@ -25,6 +25,7 @@
 //                            during the Battle Phase), Invader of Darkness (Quick-Play Spells).
 //   noSet                    Dark Simorgh: its controller's opponent can't Set cards.
 
+import { isEffectMonster } from './card-actions.js';
 import { sameCopy, copyKey } from './copies.js';
 import { applyLastingRules } from './lasting-rules.js';
 
@@ -154,7 +155,7 @@ function limitProblem(limit, r, user, mineBoard, action, duel) {
   const hit = (c) => (limit.exceptName ? c.name !== limit.exceptName : false) || (limit.attributes && limit.attributes.includes(c.attribute))
     || (limit.atkAtLeast != null && (Number(c.atk) || 0) >= limit.atkAtLeast)
     || (limit.fusion && /Fusion/.test(c.type || ''))
-    || (limit.effect && /Effect|Flip|Fusion|Synchro|Xyz|Ritual|Tuner/.test(c.type || '') && !/Normal Monster/.test(c.type || ''))
+    || (limit.effect && isEffectMonster(c))
     || (limit.fromExtra && isExtra(c) && (!action.from || action.from === 'extraDeck'))
     || (limit.atkAtMost != null && (Number(c.atk) || 0) <= limit.atkAtMost)
     || (limit.levelAtLeast != null && (Number(c.level) || 0) >= limit.levelAtLeast && !/Xyz|Link/.test(c.type || ''))

@@ -16,7 +16,7 @@
 //   card.left (revivals.js).
 import { vassalHit } from './restrictions.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
-import { boardNeedsProblem, parseActions, parseWhich, matchesFilter } from './card-actions.js';
+import { boardNeedsProblem, parseActions, parseWhich, matchesFilter, isEffectMonster } from './card-actions.js';
 import { revivalOf } from './revivals.js';
 import { newDraw } from './drew.js';
 import { currentStats } from './stats.js';
@@ -681,7 +681,7 @@ function whileHolds(words, x) {
 // ---- conditions on the board, not moments ----
 const HOLDS = [
   [/^(?:an? )?(?:"([^"]+)"(?: or "([^"]+)")?|(.+?)) is on the field$/i, (m, b) => { const all = [b.mine, b.theirs].flatMap(fieldCards); if (m[1] && !/monster$/i.test(m[0])) return all.some((y) => !y.c.set && matchesFilter(y.c, { names: [m[1], m[2]].filter(Boolean) })); const w = (m[3] || '').match(/^(?:face-up )?(.*?)\s*monster$/i); const f = w && filterOf(w[1] ? `face-up ${w[1]}` : 'face-up'); return f ? all.some((y) => y.row === 'm1' && !y.c.set && fits(y.c, f)) : null; }],
-  [/^a face-down Defense Position monster or an Effect Monster is on the field$/i, (m, b) => [b.mine, b.theirs].flatMap(monstersOf).some((y) => y.c.set || /Effect/.test(y.c.type || ''))],
+  [/^a face-down Defense Position monster or an Effect Monster is on the field$/i, (m, b) => [b.mine, b.theirs].flatMap(monstersOf).some((y) => y.c.set || isEffectMonster(y.c))],
   [/^there are (\d+) or more monsters on the field$/i, (m, b) => [b.mine, b.theirs].flatMap(monstersOf).length >= Number(m[1])],
   [/^your opponent's Life Points are (?:higher than (\d+)|at least (\d+) higher than yours)$/i, (m, b) => (m[1] ? Number(b.theirs.lifePoints) > Number(m[1]) : Number(b.theirs.lifePoints) - Number(b.mine.lifePoints) >= Number(m[2]))],
   [/^you have (\d+) or less cards in your hand$/i, (m, b) => (b.mine.hand || []).filter(Boolean).length <= Number(m[1])],

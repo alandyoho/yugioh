@@ -13,7 +13,7 @@
 import { vassalHit } from './restrictions.js';
 import { grantedOnSummon } from './xyz-grants.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy, switchedSides } from './copies.js';
-import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem, paidLastTurn } from './card-actions.js';
+import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem, paidLastTurn, isEffectMonster } from './card-actions.js';
 import { RESPONSES, firstDirect, firstDirectNow } from './attack-responses.js';
 import { currentStats } from './stats.js';
 import { findMoments } from './moments.js';
@@ -102,7 +102,7 @@ export function battleNegator(foe, foeBoard, destroyed = null, otherBoard = null
   // Element Soldier: an Effect Monster's, while an EARTH monster is on the field.
   if (!foe.negated && foe.name === 'Element Soldier' && destroyed && [foeBoard, otherBoard].some((b) => ((b && b.m1) || []).map(on).some((c) => c && !c.set && c.attribute === 'EARTH'))) return foe;
   // Element Saurus: the same, Effect Monsters only. Ultimate Obedient Fiend: any Effect Monster.
-  const effectMonster = destroyed && /Effect|Flip|Tuner|Gemini|Spirit|Union|Toon/.test(destroyed.type || '') && !/^Normal/.test(destroyed.type || '');
+  const effectMonster = isEffectMonster(destroyed);
   if (!foe.negated && effectMonster && (foe.name === 'Ultimate Obedient Fiend' || (['Element Saurus', 'Element Doom'].includes(foe.name) && [foeBoard, otherBoard].some((b) => ((b && b.m1) || []).map(on).some((c) => c && !c.set && c.attribute === 'EARTH'))))) return foe;
   // Twin-Headed Wolf, with another Fiend: only a Flip monster's.
   if (!foe.negated && foe.name === 'Twin-Headed Wolf' && destroyed && /Flip/i.test(destroyed.type || '') && ((foeBoard && foeBoard.m1) || []).map(on).some((c) => c && !c.set && c.race === 'Fiend' && !sameCopy(c, foe))) return foe;
@@ -527,7 +527,7 @@ export function findTriggers(before, after, { me, board }) {
       const race = String((foe && foe.race) || '').toLowerCase();
       add(card, 'battled', { zone: at.zone, index: at.index, ...(battled ? { battled } : {}) }, 'battled',
         (e) => (!e.foeDefense || (id === finished.attackerId && !!(on(((before[other] || {}).m1 || [])[finished.targetIndex]) || {}).defensePosition)) && (!e.attacked || id === finished.targetId) && (!e.attacker || id === finished.attackerId) && (!e.races || e.races.some((r) => r.toLowerCase() === race))
-          && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || (foe && /Effect/.test(foe.type || '')))
+          && (!e.defense || (at.zone === 'monsters' && !!card.defensePosition)) && (!e.foeEffect || isEffectMonster(foe))
           && (!e.survived || (battled && battled.zone === 'monsters'))
           && (!e.lost || at.zone === 'graveyard') // Ally Salvo: destroyed by that battle
           // Marshmallon: it was face-down when it was attacked.
