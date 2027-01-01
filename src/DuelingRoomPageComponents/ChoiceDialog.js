@@ -8,7 +8,7 @@ import { DuelButton, DuelWindow } from '../ui/terminal';
 // A question with a few answers (Dupe Frog's "Its effect: ...", which position to Summon in). Drawn by
 // the app, not as an iOS alert: iOS drops an alert opened while another window is closing, without a
 // word, and the question was never seen.
-export default function ChoiceDialog({ pick, onAnswer }) {
+export default function ChoiceDialog({ pick, onAnswer, onMinimize }) {
     if (!pick) return null
     const { title, message, answers, cancel = true } = pick
     return (
@@ -22,6 +22,7 @@ export default function ChoiceDialog({ pick, onAnswer }) {
                             <DuelButton key={i} variant="secondary" sentence title={text} onPress={() => onAnswer(i)} style={styles.button} />
                         ))}
                     </ScrollView>
+                    {onMinimize ? <DuelButton variant="text" title="View the Board" onPress={onMinimize} style={styles.button} /> : null}
                     {cancel && (
                         <DuelButton variant="text" title="Cancel" onPress={() => onAnswer(null)} style={styles.button} />
                     )}

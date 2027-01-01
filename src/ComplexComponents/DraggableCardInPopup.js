@@ -71,7 +71,7 @@ export default class DraggableCardInPopup extends Component {
                 this.setState({ selectedCard: false, overReturnToHand: false })
                 const closestSpot = (Math.abs(gestureState.dx) > 1 || Math.abs(gestureState.dy) > 1) ? this.closestSpot(gestureState) : null
                 console.log("popup drag: let go", this.props.location, "->", closestSpot ? closestSpot.location : "nowhere")
-                if (closestSpot && !this.staysPut(closestSpot.location[0])) {
+                if (closestSpot && !this.staysPut(closestSpot.location[0]) && !(this.props.refuseMove && this.props.refuseMove())) {
                     Animated.timing(this.state.opacity, {
                         toValue: 0,
                         duration: 500,

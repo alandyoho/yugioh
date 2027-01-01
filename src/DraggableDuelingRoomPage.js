@@ -7,6 +7,7 @@ import { DuelText as Text } from './components/NameText';
 import { setDuelPlayers } from './utils/playerNames';
 import Alert, { showMenu } from './components/duelAlert';
 import { legalZones } from './utils/legalZones';
+import { openPrompt } from './utils/openPrompt';
 import { playOptions, isTokenCard } from './utils/playOptions';
 import { setDoubleSwipe } from './utils/doubleSwipe';
 import { FadeScaleImage, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
@@ -218,6 +219,7 @@ class DraggableDuelingRoomPage extends Component {
             examinePopupVisible: false,
             // An Xyz Summon in progress: { card, anchor, chosen: [zone indexes], requirement }
             xyzSummon: null,
+            minimizedPrompt: null, // the prompt put aside with "View the Board" (utils/openPrompt.js)
             choicePick: null, // askChoiceNow: { title, message, answers, resolve }
             tributeSummon: null,
             promptsQueued: 0,
@@ -473,6 +475,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     undoLastMove = async () => {
+        if (this.reviewing()) return
         const move = this.lastMove
         const { thisBoard, thatBoard, duel } = this.state
         if (!thisBoard || !duel || this.currentMove || this.undoing) return
@@ -3538,6 +3541,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     nextPhase = async () => {
+        if (this.reviewing()) return
         if (this.waitingOnSummon() || this.waitingOnOpponent()) return
         const { duel, advancingPhase, host, opponent } = this.state
         const me = this.props.user.username
@@ -3588,7 +3592,7 @@ class DraggableDuelingRoomPage extends Component {
             this.setState({ ranks: { ...Object.fromEntries(players.map(p => [p.username, p.rank])), [me]: mine } })
         } catch { /* offline: pictures without rings */ }
     }
-    openLifePoints = (target) => this.setState({ lifePointsCalculator: target })
+    openLifePoints = (target) => this.reviewing() ? null : this.setState({ lifePointsCalculator: target })
     applyLifePoints = (target, lifePoints) => {
         const board = target === "me" ? this.state.thisBoard : this.state.thatBoard
         this.setState({ lifePointsCalculator: null })
@@ -4003,6 +4007,7 @@ class DraggableDuelingRoomPage extends Component {
     // Your monster can declare an attack: your turn, your Battle Phase, face-up Attack Position.
     canDeclareAttack = (zoneLocation) => {
         const { duel, thisBoard } = this.state
+        if (this.promptMinimized()) return false
         if (!duel || duel.result || duel.pendingAttack || duel.pendingSummon || duel.turnPlayer !== this.props.user.username || duel.phase !== "battle") return false
         if (!zoneLocation || zoneLocation[0] !== "m1") return false
         return canAttack(this.state[thisBoard].m1[zoneLocation[1]])
@@ -4038,6 +4043,23 @@ class DraggableDuelingRoomPage extends Component {
         if (host !== prevState.host || opponent !== prevState.opponent) setDuelPlayers(this, [host, opponent, this.props.user.username])
         if (this.dialogShown(prevState) && !this.dialogShown(this.state)) this.dialogClosedAt = Date.now()
         if (!prevState.promptsQueued && this.state.promptsQueued && this.dialogShown(this.state)) this.responseHiddenAt = Date.now()
+        if (this.state.minimizedPrompt && !this.promptMinimized()) this.setState({ minimizedPrompt: null })
+    }
+    // ---- "View the Board": a prompt put aside while you look around ----
+    // The amber button in the turn box opens it again, and the next prompt opens by itself. Until you
+    // answer you can read cards and piles but not move: the prompt is about the board as it is now.
+    openPrompt = (s = this.state) => openPrompt({ duel: s.duel, me: this.props.user.username, choicePick: s.choicePick, queued: s.promptsQueued })
+    promptMinimized = () => !!this.state.minimizedPrompt && this.state.minimizedPrompt === this.openPrompt()
+    minimizePrompt = () => {
+        this.setState({ minimizedPrompt: this.openPrompt() })
+        this.showNotice(`Tap ${this.state.choicePick ? "Answer" : "Respond"} in the turn box to go back`)
+    }
+    restorePrompt = () => this.setState({ minimizedPrompt: null, examinePopupVisible: false })
+    // For every way to make a move: true, and says why, while a prompt is put aside.
+    reviewing = () => {
+        if (!this.promptMinimized()) return false
+        this.showNotice(`${this.state.choicePick ? "Answer" : "Respond"} first, then make your move`)
+        return true
     }
     // ---- one window at a time: the card reveal and the response questions ----
     // On iOS, closing a window also closes any window opened on top of it, and React isn't told: a
@@ -4749,6 +4771,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // tapped: { set, askPosition } when it was chosen in the card's window instead of dragged there.
     manageCardInPopup = async (startLocation, endLocation, card, tapped = {}) => {
+        if (this.reviewing()) return
         let { thisBoard, thatBoard } = this.state
         let boardCopy = { ...this.state[thisBoard] }
 
@@ -4958,6 +4981,7 @@ class DraggableDuelingRoomPage extends Component {
         }
     }
     manageCardOnField = async (startLocation, endLocation, card) => {
+        if (this.reviewing()) return
         let { thisBoard } = this.state
         let [startCardZone, startCardIndex] = startLocation
         let [endCardZone, endCardIndex] = endLocation
@@ -5153,6 +5177,7 @@ class DraggableDuelingRoomPage extends Component {
         return (await this.askChoice(`Replace ${name}?`, `${name} is already in that zone. Replacing it ${token ? "removes the Token" : `sends ${name} to the graveyard`}.`, ["Replace"])) === 0
     }
     manageCardInHand = async (type, location, card) => {
+        if (this.reviewing()) return
         if (this.waitingOnSummon()) return
         if (type === "Activate" && isTrapCard(card) && !trapActivatesFromHand(card, this.state[this.state.thisBoard]) && this.trapFromHand()) {
             const { duel } = this.state
@@ -5256,6 +5281,7 @@ class DraggableDuelingRoomPage extends Component {
         return !!duel && (duel.locks || []).some(l => l && l.kind === "trapFromHand" && l.turn === duel.turn && l.by === this.props.user.username)
     }
     presentHandOptions = async (location, card) => {
+        if (this.reviewing()) return
         await this.cardDetailGone()
         let options = {
             m1: ["Cancel", "Special Summon", "Normal Summon", "Set"],
@@ -6057,7 +6083,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // The card window (CardDetail), with what you can do with the card. It closes before the choice
     // runs, so the questions an effect asks don't open underneath it.
-    openCardDetail = (actions) => this.setState({ examinePopupVisible: true, examineActions: actions })
+    openCardDetail = (actions) => this.setState({ examinePopupVisible: true, examineActions: this.promptMinimized() ? [] : actions })
     closeCardDetail = () => this.setState({ examinePopupVisible: false })
     runCardAction = async (action) => {
         this.closeCardDetail()
@@ -6236,7 +6262,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     presentDeckOptions = () => {
         if (this.state.mainDeck.length > 0) {
-            let options = ["Cancel", "Draw", "Shuffle", "Mill", "View", ...((this.state[this.state.thisBoard] || {}).deckTop ? ["See Top Card"] : [])]
+            let options = ["Cancel", ...(this.promptMinimized() ? [] : ["Draw", "Shuffle", "Mill"]), "View", ...((this.state[this.state.thisBoard] || {}).deckTop ? ["See Top Card"] : [])]
             showMenu(
                 {
                     title: "Your Deck",
@@ -6353,6 +6379,7 @@ class DraggableDuelingRoomPage extends Component {
         // Its FLIP effect is offered by the flip trigger (server/shared/triggers.js), like any other flip.
     }
     flipCardPosition = async (location) => {
+        if (this.reviewing()) return
 
 
         let [cardZone, cardZoneIndex] = location
@@ -6671,6 +6698,7 @@ class DraggableDuelingRoomPage extends Component {
         const HALFWIDTH = Dimensions.get("window").width / 2
         const myBoard = boardsRetrieved ? this.state[thisBoard] : null
         const front = this.frontWindow()
+        const minimized = this.promptMinimized()
         const token = { "user": this.props.user.username, "id": "token", "desc": "This card can be used as any Token.", "card_images": [{ "image_url": boardTokenPicture(myBoard, TOKEN_IMAGE), "image_url_small": boardTokenPicture(myBoard, TOKEN_IMAGE, "small") }] }
 
         return (
@@ -6687,6 +6715,7 @@ class DraggableDuelingRoomPage extends Component {
                         const { pending, attacker, target, defenderName } = this.pendingAttackCards()
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
+                        if (minimized && (mine ? pending.status === "damageStep" : pending.status !== "responding")) return null
                         if (mine && pending.status === "damageStep") return <DamageStepDialog key={`DamageStepDialog${this.state.responseKey || 0}`}
                             attacker={attacker || { name: pending.attackerName, atk: pending.attackerAtk }}
                             target={target}
@@ -6696,6 +6725,7 @@ class DraggableDuelingRoomPage extends Component {
                             options={findBattleTricks(this.roomNow(), "attacker")}
                             busy={this.state.answeringAttack}
                             onUse={this.useTrick}
+                            onMinimize={this.minimizePrompt}
                             onDamage={() => this.answerAttack("damage")} />
                         return <AttackResponse key={`AttackResponse${this.state.responseKey || 0}`}
                             pending={pending}
@@ -6707,12 +6737,14 @@ class DraggableDuelingRoomPage extends Component {
                             busy={this.state.answeringAttack}
                             options={mine ? [] : [...findResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending, me: this.props.user.username }).filter(o => !lockedOut(this.roomNow(), o.card)).filter(o => !findBattleTricks(this.roomNow(), "defender").some(t => sameCopy(t.card, o.card) && t.from === o.from)), ...findBattleTricks(this.roomNow(), "defender")]}
                             onUse={option => (option.trick ? this.useTrick(option) : this.useResponse(option))}
+                            onMinimize={this.minimizePrompt}
                             onAnswer={this.answerAttack} />
                     })()}
                     {!this.state.promptsQueued && front === "response" && (() => {
                         const pending = this.state.duel && !this.state.duel.result && this.state.duel.pendingActivation
                         if (!pending) return null
                         const mine = pending.by === this.props.user.username
+                        if (minimized && !mine) return null
                         return <ActivationResponse key={`ActivationResponse${this.state.responseKey || 0}`}
                             pending={pending}
                             card={this.cardById(pending.id)}
@@ -6722,9 +6754,10 @@ class DraggableDuelingRoomPage extends Component {
                             busy={this.state.answeringActivation}
                             options={mine ? [] : findActivationResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending, room: this.roomNow() })}
                             onUse={this.useActivationResponse}
+                            onMinimize={this.minimizePrompt}
                             onPass={this.passActivation} />
                     })()}
-                    <ChoiceDialog pick={this.state.choicePick} onAnswer={this.endChoice} />
+                    <ChoiceDialog pick={minimized ? null : this.state.choicePick} onAnswer={this.endChoice} onMinimize={this.minimizePrompt} />
                     <CardReveal reveal={front === "reveal" ? this.state.reveal : null} card={this.state.reveal ? this.cardById(this.state.reveal.id) : null} onClose={() => this.setState({ reveal: null })} />
                     <SearchedCards searched={front === "searched" ? this.state.searched : null} cardById={this.cardById} onClose={() => this.setState({ searched: null })} />
                     {!this.state.promptsQueued && front === "response" && (() => {
@@ -6733,6 +6766,7 @@ class DraggableDuelingRoomPage extends Component {
                         const me = this.props.user.username
                         const mine = pending.by === me
                         const other = pending.by === this.state.host ? this.state.opponent : this.state.host
+                        if (minimized && !mine) return null
                         return <SummonResponse key={`SummonResponse${this.state.responseKey || 0}`}
                             pending={pending}
                             role={mine ? "summoner" : "responder"}
@@ -6741,6 +6775,7 @@ class DraggableDuelingRoomPage extends Component {
                             busy={this.state.answeringSummon}
                             options={mine ? [] : findSummonResponses({ board: this.state[this.state.thisBoard], duel: this.state.duel, pending, room: this.roomNow() })}
                             onUse={this.useSummonResponse}
+                            onMinimize={this.minimizePrompt}
                             onPass={this.passSummon} />
                     })()}
                     {boardsRetrieved && <EquipDialog
@@ -6802,7 +6837,7 @@ class DraggableDuelingRoomPage extends Component {
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
                     {this.state.sideDeckVisible && this.state.duel && this.state.duel.result ? <SideDeckDialog host={this.state.hostedBy || this.hostedBy} username={this.props.user.username} onClose={() => this.setState({ sideDeckVisible: false })} /> : null}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onShowQuestion={this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onShowResponse={this.responseForMe() && !this.state.promptsQueued ? this.reopenResponse : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} match={this.state.match} hosting={this.state.host === this.props.user.username} rematch={this.state.rematch || []} onRematch={this.requestRematch} onSideDeck={this.state.sideCount ? () => this.setState({ sideDeckVisible: true }) : null} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onShowQuestion={minimized && this.state.choicePick ? this.restorePrompt : this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onShowResponse={minimized && !this.state.choicePick ? this.restorePrompt : this.responseForMe() && !this.state.promptsQueued ? this.reopenResponse : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} match={this.state.match} hosting={this.state.host === this.props.user.username} rematch={this.state.rematch || []} onRematch={this.requestRematch} onSideDeck={this.state.sideCount ? () => this.setState({ sideDeckVisible: true }) : null} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: palette.baseDeep, opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         {!this.state.inviteDeclined && <ActivityIndicator color={colors.accent} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (
@@ -6945,7 +6980,7 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                {this.renderPileGrid([token, ...extraDeck], "ExtraDeckView", ({ item, size }) => <DraggableCardInPopup onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"ExtraDeckView"} inDreamState={this.state.inDreamState} toggleExtraDeckPopup={this.toggleExtraDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
+                                {this.renderPileGrid([token, ...extraDeck], "ExtraDeckView", ({ item, size }) => <DraggableCardInPopup refuseMove={this.reviewing} onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"ExtraDeckView"} inDreamState={this.state.inDreamState} toggleExtraDeckPopup={this.toggleExtraDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <Animated.View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.popupBackgroundColorOpacity, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.50, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderColor: "transparent", borderWidth: 1, borderBottomRightRadius: 20, borderBottomLeftRadius: 20 }}>
@@ -6993,7 +7028,7 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                {this.renderPileGrid((boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) ? thatGraveyard : thisGraveyard, "SendToGraveyard", ({ item, size }) => <DraggableCardInPopup onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
+                                {this.renderPileGrid((boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) ? thatGraveyard : thisGraveyard, "SendToGraveyard", ({ item, size }) => <DraggableCardInPopup refuseMove={this.reviewing} onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.state.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
@@ -7028,7 +7063,7 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                {this.renderPileGrid((boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) && thatGraveyard, "SendToGraveyard", ({ item, size }) => <DraggableCardInPopup onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
+                                {this.renderPileGrid((boardsRetrieved && this.state[thisBoard].requestingAccessToGraveyard.approved) && thatGraveyard, "SendToGraveyard", ({ item, size }) => <DraggableCardInPopup refuseMove={this.reviewing} onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"SendToGraveyard"} inDreamState={this.state.inDreamState} toggleGraveyardPopup={this.toggleGraveyardPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.state.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.40, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
@@ -7064,7 +7099,7 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                {this.renderPileGrid(thisBanishedZone, "SendToBanishedZone", ({ item, size }) => <DraggableCardInPopup onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"SendToBanishedZone"} inDreamState={this.state.inDreamState} toggleBanishedZonePopup={this.toggleBanishedZonePopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
+                                {this.renderPileGrid(thisBanishedZone, "SendToBanishedZone", ({ item, size }) => <DraggableCardInPopup refuseMove={this.reviewing} onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"SendToBanishedZone"} inDreamState={this.state.inDreamState} toggleBanishedZonePopup={this.toggleBanishedZonePopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.state.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
@@ -7093,7 +7128,7 @@ class DraggableDuelingRoomPage extends Component {
                     >
                         <DialogContent style={{ width: Dimensions.get("window").width, flexDirection: "row", justifyContent: "center", alignItems: "center", backgroundColor: "transparent", height: Dimensions.get("window").height * 0.50 + TOP_INSET, zIndex: 31 }}>
                             <View style={{ position: "absolute", left: 0, right: 0, top: 0, zIndex: 32, backgroundColor: "transparent", height: Dimensions.get("window").height, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center" }} >
-                                {this.renderPileGrid(mainDeck, "MainDeckView", ({ item, size }) => <DraggableCardInPopup onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"MainDeckView"} inDreamState={this.state.inDreamState} toggleMainDeckPopup={this.toggleMainDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
+                                {this.renderPileGrid(mainDeck, "MainDeckView", ({ item, size }) => <DraggableCardInPopup refuseMove={this.reviewing} onDragStart={this.startDrag} size={size} storedCards={this.props.storedCards} location={"MainDeckView"} inDreamState={this.state.inDreamState} toggleMainDeckPopup={this.toggleMainDeckPopup} dispelInfiniteTsukuyomi={this.dispelInfiniteTsukuyomi} createInfiniteTsukuyomi={this.createInfiniteTsukuyomi} manageCardInPopup={this.manageCardInPopup} clearPopupZoneBackgrounds={this.clearPopupZoneBackgrounds} popupZoneCoords={this.state.popupZoneCoords} item={item} toggleHandZone={this.toggleHandZone} coords={this.state.coords} dragBegin={dragBegin} presentHandOptions={this.presentHandOptions} examineCard={this.examineCard} dismissExaminePopup={() => this.setState({ examinePopupVisible: false })} highlightClosestZone={this.highlightClosestZone} clearZoneBackgrounds={this.clearZoneBackgrounds} />)}
                             </View>
                             <View style={{ height: Dimensions.get("window").height * 0.50 + TOP_INSET, paddingTop: TOP_INSET, width: Dimensions.get("window").width, flexDirection: "column", justifyContent: "center", alignItems: "center", backgroundColor: this.state.popupBackgroundColor, borderColor: this.state.inDreamState ? "transparent" : palette.cyan, borderBottomWidth: 1, opacity: this.state.popupOpacity }}>
                                 <View style={{ height: Dimensions.get("window").height * 0.30, width: Dimensions.get("window").width, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "transparent", borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
