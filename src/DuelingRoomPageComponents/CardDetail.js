@@ -9,7 +9,7 @@ import { DuelButton, DuelWindow, terminalText } from "../ui/terminal"
 //   stats         from currentStats(), for a monster on the field: what it has now
 //   place         where it is, "Your graveyard"
 //   restrictions  what its text stops right now (shared/restrictions.js)
-//   actions       [{ label, onPress }]; "Use Effect" is drawn as the main one
+//   actions       [{ label, onPress }]; "Use Effect", or else a primary one, is drawn as the main one
 //   smallImage(card) -> the uri this phone has stored, or the small picture's address
 const DRAG_TO_CLOSE = 90
 const isMonster = (card) => /Monster/.test(card.type || "")
@@ -65,7 +65,7 @@ export default class CardDetail extends Component {
         const materials = card.xyzMaterials || []
         const line = (monster ? [card.attribute, card.race, card.type] : [card.race, card.type]).filter(Boolean).join(" · ")
         const level = card.linkval ? ["LINK", card.linkval] : /XYZ/i.test(card.type || "") ? ["RANK", card.level] : ["LEVEL", card.level]
-        const main = actions.find(a => a.label === "Use Effect")
+        const main = actions.find(a => a.label === "Use Effect") || actions.find(a => a.primary)
         const rules = (
             <>
                 {restrictions.map(text => <Text key={text} style={styles.restriction}>{text}</Text>)}
@@ -110,7 +110,7 @@ export default class CardDetail extends Component {
                     {main ? <DuelButton title={main.label} onPress={main.onPress} style={styles.main} /> : null}
                     {actions.length > (main ? 1 : 0) ? (
                         <View style={styles.actions}>
-                            {actions.filter(a => a !== main).map(a => <DuelButton key={a.label} variant="secondary" title={a.label} onPress={a.onPress} style={styles.action} />)}
+                            {actions.filter(a => a !== main).map(a => <DuelButton key={a.label} variant="secondary" size="small" title={a.label} onPress={a.onPress} style={styles.action} />)}
                         </View>
                     ) : null}
                 </DuelWindow>
@@ -145,6 +145,6 @@ const styles = StyleSheet.create({
     material: { width: 44, height: 64, marginRight: 6 },
     main: { marginTop: 14 },
     actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-    action: { flexGrow: 1, flexBasis: "46%" },
+    action: { flexGrow: 1, flexBasis: "46%", minHeight: 48, paddingHorizontal: 6 },
     large: { alignItems: "center", justifyContent: "center" },
 })

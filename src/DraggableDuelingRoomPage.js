@@ -7,6 +7,7 @@ import { DuelText as Text } from './components/NameText';
 import { setDuelPlayers } from './utils/playerNames';
 import Alert, { showMenu } from './components/duelAlert';
 import { legalZones } from './utils/legalZones';
+import { playOptions, isTokenCard } from './utils/playOptions';
 import { setDoubleSwipe } from './utils/doubleSwipe';
 import { FadeScaleImage, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
 import { connect } from 'react-redux';
@@ -4745,7 +4746,8 @@ class DraggableDuelingRoomPage extends Component {
             backgroundColor: "transparent"
         })
     }
-    manageCardInPopup = async (startLocation, endLocation, card) => {
+    // tapped: { set, askPosition } when it was chosen in the card's window instead of dragged there.
+    manageCardInPopup = async (startLocation, endLocation, card, tapped = {}) => {
         let { thisBoard, thatBoard } = this.state
         let boardCopy = { ...this.state[thisBoard] }
 
@@ -4847,6 +4849,15 @@ class DraggableDuelingRoomPage extends Component {
             const position = await this.askPosition(card.name)
             if (!position) return this.toggleAppropriateZone(startCardZone)
             card.defensePosition = position === "defense"
+        } else if (tapped.askPosition && endCardZone === "m1") {
+            const position = await this.askPosition(card.name)
+            if (!position) return this.toggleAppropriateZone(startCardZone)
+            card.defensePosition = position === "defense"
+        }
+        if (tapped.set && endCardZone === "st") {
+            if (!(await this.confirmSetCard(card))) return this.toggleAppropriateZone(startCardZone)
+            card.set = true
+            if (this.state.duel) card.setTurn = this.state.duel.turn
         }
         if (startCardZone === "MainDeckView") {
             await this.deckOp("take", { pile: "mainDeck", id: card.id, uid: card.uid })
@@ -6085,6 +6096,45 @@ class DraggableDuelingRoomPage extends Component {
         const piles = { MainDeckView: "Your Deck", ExtraDeckView: "Your Extra Deck" }
         return { place: piles[this.state.examinedPopup] || null, stats: null }
     }
+    // Your Monster Zones an Xyz Summon of this card can start on: none when you don't have enough
+    // materials for it, so it's placed by a card effect instead.
+    xyzStarts = (card) => {
+        const m1 = this.state[this.state.thisBoard].m1
+        const phase = this.state.duel && this.state.duel.phase
+        const fitting = [1, 2, 3, 4, 5].map(i => {
+            const { requirement } = xyzRequirementFor(card, m1[i], { phase })
+            return { i, requirement, fits: !!(m1[i] && m1[i].exists) && !materialProblem(m1[i], requirement) }
+        }).filter(z => z.fits)
+        const onTop = fitting.filter(z => z.requirement.overlay)
+        const usual = fitting.filter(z => !z.requirement.overlay)
+        return (usual.length && usual.length >= usual[0].requirement.min ? usual : onTop).map(z => z.i)
+    }
+    // The ways to play the card being looked at (utils/playOptions.js), as its window's buttons: the
+    // app picks the zone, and the move is the one a drag to it makes.
+    playActions = (card, zoneLocation, popup) => {
+        const { thisBoard, thatBoard, duel } = this.state
+        const board = this.state[thisBoard]
+        if (!card || !board || zoneLocation || card.exists) return []
+        const mine = isTokenCard(card) || card.user === this.props.user.username
+        const from = popup || (mine && (board.hand || []).some(c => c && sameCopy(c, card)) ? "hand" : null)
+        // Your opponent's graveyard is the only pile of theirs you can take a card from.
+        const theirGraveyard = popup === "SendToGraveyard" && board.requestingAccessToGraveyard && board.requestingAccessToGraveyard.approved
+        if (!from || !duel || duel.result || (!mine && !theirGraveyard)) return []
+        const options = playOptions({
+            card, from, board, mine,
+            tributes: from === "hand" && /Monster/.test(card.type || "") && tributesNeeded(card) - fewerTributes(this.roomNow(), card, thisBoard) > 0,
+            materials: from === "ExtraDeckView" && isXyzMonster(card) ? this.xyzStarts(card) : [],
+            trapFromHand: from === "hand" && isTrapCard(card) && (trapActivatesFromHand(card, board) || this.trapFromHand(card)),
+        })
+        // The next thing you'd do from the hand or the Extra Deck is play it; from a pile it may not be.
+        const main = from === "hand" || from === "ExtraDeckView"
+        return options.map(({ label, type, zone }, i) => ({
+            label, primary: main && i === 0,
+            run: () => from === "hand"
+                ? this.manageCardInHand(type === "RitualSummon" ? "Ritual Summon" : type.replace(/([a-z])([A-Z])/g, "$1 $2"), zone, card)
+                : this.manageCardInPopup([from, 0], zone, card, { set: type === "Set", askPosition: type === "SpecialSummon" && !isTokenCard(card) }),
+        }))
+    }
     // popup: the pile popup the card was tapped in ("MainDeckView" for the Deck), if any.
     examineCard = (examinedCard, zoneLocation = null, popup = null) => {
         console.log("what we have to work with ...", zoneLocation)
@@ -6113,6 +6163,7 @@ class DraggableDuelingRoomPage extends Component {
             this.openCardDetail([{ label: "Use Effect", run: () => this.runEffect(examinedCard, parseActions(examinedCard).effects[0], null) }])
             return
         }
+        const play = this.playActions(examinedCard, zoneLocation, popup)
         const canUseEffect = isOwnedByRequester && !!where && !(isOnField && examinedCard.set)
             && (effectsUsableFrom(examinedCard, where.zone).length > 0 || (isOnField && zoneLocation && parseTemporaryBoosts(examinedCard).length > 0))
         // A card of yours in the Deck, graveyard or banished: move it with a tap instead of dragging it.
@@ -6169,9 +6220,9 @@ class DraggableDuelingRoomPage extends Component {
                     console.log("we wanna remove a counter")
                 }
             }
-            this.openCardDetail(options.map(label => ({ label, run: () => act(label) })))
+            this.openCardDetail([...play, ...options.map(label => ({ label, run: () => act(label) }))])
         } else {
-            this.openCardDetail([])
+            this.openCardDetail(play)
         }
 
     }
@@ -6911,7 +6962,7 @@ class DraggableDuelingRoomPage extends Component {
                             card={this.state.examinedCard}
                             {...this.examinedPlace()}
                             restrictions={this.examinedRestrictions()}
-                            actions={(this.state.examineActions || []).map(a => ({ label: a.label, onPress: () => this.runCardAction(a) }))}
+                            actions={(this.state.examineActions || []).map(a => ({ label: a.label, primary: a.primary, onPress: () => this.runCardAction(a) }))}
                             smallImage={m => this.props.storedCards[m.id] || m.card_images[0].image_url_small}
                             onClose={this.closeCardDetail}
                         />}
