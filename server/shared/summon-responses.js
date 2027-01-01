@@ -12,7 +12,7 @@ import { sameCopy, uidOf, copyKey, isIt, switchedSides } from './copies.js';
 import { materialsOf, detach } from './xyz.js';
 import { lockedOut } from './lockdown.js';
 import { summonEntryOf } from './negation-reader.js';
-import { matchesFilter, withoutOne, boardNeedsProblem } from './card-actions.js';
+import { matchesFilter, withoutOne, boardNeedsProblem, isEffectMonster } from './card-actions.js';
 import { NO_TRAPS } from './simple-rules.js';
 import { canChain } from './activation-responses.js';
 import { withHandCards, placeFromHand } from './from-hand.js';
@@ -97,7 +97,7 @@ export function summonsIn(previous, next) {
       if (!old) how = c.specialSummoned || c.isToken || /Fusion|Synchro|XYZ|Xyz|Ritual/.test(c.type || '') ? 'special' : 'normal';
       else if (old.set && !c.defensePosition) how = 'flip';
       if (!how) return;
-      out.push({ board, by: next[role], index: i, id: c.id, name: c.name, how, atk: Number(c.atk) || 0, def: Number(c.def) || 0, level: Number(c.levelNow || c.level) || 0, effect: /Effect|Flip|Tuner|Gemini|Spirit|Union|Toon/.test(c.type || '') && !/^Normal/.test(c.type || ''), ...(c.attribute ? { attribute: c.attribute } : {}) });
+      out.push({ board, by: next[role], index: i, id: c.id, name: c.name, how, atk: Number(c.atk) || 0, def: Number(c.def) || 0, level: Number(c.levelNow || c.level) || 0, effect: isEffectMonster(c), ...(c.attribute ? { attribute: c.attribute } : {}) });
     });
   }
   return out;

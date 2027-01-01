@@ -1,7 +1,7 @@
 import { madeWithDjinn, DISSERERE } from './ritual-grants.js';
 import { sameCopy, isIt, hasIt, copyKey } from './copies.js';
 import { simpleAttackProblems, simpleDirect, notTargeted, notTargetedBy, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
-import { matchesFilter } from './card-actions.js';
+import { matchesFilter, isEffectMonster } from './card-actions.js';
 import { shieldFor, vanishes, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
 export { mustAttack };
@@ -1163,7 +1163,7 @@ export function isUnaffected(monster, { by, own, other }) {
       const rule = inPlay(shield, { own: board, other: mine ? other : own }).shieldsMonsters;
       if (!rule || !rule.kinds.includes(kind)) continue;
       if (rule.whose === 'own' && !mine) continue;
-      if (rule.nonEffect && /Effect/.test(monster.type || '')) continue;
+      if (rule.nonEffect && isEffectMonster(monster)) continue;
       return true;
     }
   }

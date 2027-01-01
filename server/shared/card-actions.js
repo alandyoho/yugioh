@@ -421,7 +421,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.trapOrSet && !card.set && !new RegExp(filter.trapOrSet, 'i').test(type)) return false;
   // Exchange: not a card just taken from the other player.
   if (filter.notExchanged && card.exchanged) return false;
-  if (filter.effectMonster && !(monster && /Effect|Flip|Tuner|Toon|Union|Gemini|Spirit|Fusion|Synchro|XYZ|Ritual/i.test(type) && !/Normal/.test(type) && (/Effect/.test(type) || !/^(?:Fusion|Synchro|XYZ|Ritual) Monster$/i.test(type) || /[:;]/.test(String(card.desc || ''))))) return false;
+  if (filter.effectMonster && !(monster && isEffectMonster(card))) return false;
   if (filter.numbers && !(numberOf(card) >= filter.numbers[0] && numberOf(card) <= filter.numbers[1])) return false;
   if (filter.battledNow && !(card.battledTurn && (filter.battledNow === true || card.battledTurn === filter.battledNow))) return false;
   if (filter.defense && !card.defensePosition) return false;
@@ -509,6 +509,9 @@ export function matchesFilter(card, filter = {}) {
     const frame = normalNow ? 'normal' : (card.frameType || '').toLowerCase();
     if (filter.frame === 'tuner' || ['gemini', 'spirit', 'toon', 'union', 'flip'].includes(filter.frame)) {
       if (!new RegExp(filter.frame, 'i').test(type)) return false;
+    } else if (filter.frame === 'effect') {
+      // Breakthrough Skill: an Xyz, Synchro, Fusion or Ritual Monster with an effect is one too.
+      if (!isEffectMonster(card)) return false;
     } else if (!frame.startsWith(filter.frame)) return false;
   }
   // Its ATK was changed by an effect (card.gained, an ATK set by an effect).
@@ -516,7 +519,7 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notFrame) {
     const frame = normalNow ? 'normal' : (card.frameType || '').toLowerCase();
     // An Effect Monster: its type says so (Effect, Flip, Tuner with an effect...) or its frame is "effect".
-    const is = filter.notFrame === 'effect' ? !normalNow && (frame === 'effect' || /Effect/.test(type))
+    const is = filter.notFrame === 'effect' ? isEffectMonster(card)
       : filter.notFrame === 'tuner' ? /Tuner/.test(type) : frame.startsWith(filter.notFrame);
     if (is) return false;
   }
@@ -2874,6 +2877,18 @@ export const isGemini = (card) => /Gemini/.test((card && card.type) || '');
 // "Treated as a Normal Monster while face-up on the field or in the GY": anywhere else, face-down, or
 // once Gemini Summoned, it's an Effect Monster. inGrave: the card is being looked at in a graveyard.
 export const geminiIsNormal = (card) => isGemini(card) && !!card.user && (!!card.inGrave || (!!card.exists && !card.set && !card.geminiActive && !card.geminiBy));
+// An Effect Monster, whatever the colour of its card. The type of an Xyz, Synchro or Fusion Monster
+// doesn't say ("XYZ Monster"), so its typeline does; without one, its text has more than its materials.
+export function isEffectMonster(card) {
+  const type = String((card && card.type) || '');
+  const frame = String((card && card.frameType) || '').toLowerCase();
+  if (!card || geminiIsNormal(card) || /Normal|Token/.test(type) || /^(?:normal|token)/.test(frame)) return false;
+  if (frame.startsWith('effect') || /Effect|Flip|Tuner|Toon|Union|Gemini|Spirit/.test(type)) return true;
+  if (!/Fusion|Synchro|XYZ/i.test(type)) return false;
+  if (Array.isArray(card.typeline)) return card.typeline.includes('Effect');
+  const [materials, ...rest] = String(card.desc || '').replace(/\([^)]*always treated as[^)]*\)/gi, '').split(/\r?\n/);
+  return /\S/.test(rest.join('')) || /\b(?:must|this card|gains)\b/i.test(materials);
+}
 export const geminiAsleep = (card) => (isGemini(card) && !!card.user && !card.geminiActive && !(card.exists && !card.set && card.geminiBy)) || isNegated(card);
 // A face-up card whose effects are negated (card.negated: a turn number, "until the end of that
 // turn", cleared by the server's End Phase rule; true until it leaves the field; or the name of
