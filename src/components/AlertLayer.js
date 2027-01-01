@@ -49,7 +49,7 @@ function AlertWindow({ title, message, answers, menu, onAnswer, onBack, onOutsid
                         <Text style={styles.message}>{message}</Text>
                     </ScrollView>
                 ) : null}
-                <ScrollView style={styles.answers} alwaysBounceVertical={false}>{choices.map(button)}</ScrollView>
+                <ScrollView style={[styles.answers, menu && !message && styles.menu]} alwaysBounceVertical={false}>{choices.map(button)}</ScrollView>
                 {cancels.map(button)}
             </DuelWindow>
         </View>
@@ -66,5 +66,6 @@ const styles = StyleSheet.create({
     words: { paddingBottom: 2 },
     message: { fontSize: 15, lineHeight: 20, color: colors.text, textAlign: "center" },
     answers: { flexGrow: 0, maxHeight: height * 0.42 },
+    menu: { maxHeight: height * 0.6 },
     button: { marginTop: 12 },
 })

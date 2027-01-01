@@ -8,6 +8,7 @@ import { setDuelPlayers } from './utils/playerNames';
 import Alert, { showMenu } from './components/duelAlert';
 import { legalZones } from './utils/legalZones';
 import { openPrompt } from './utils/openPrompt';
+import { waitingFor } from '../server/shared/waiting';
 import { playOptions, isTokenCard } from './utils/playOptions';
 import { setDoubleSwipe } from './utils/doubleSwipe';
 import { FadeScaleImage, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
@@ -15,7 +16,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser, updateSelectedDeck } from "./actions"
 import { ROOM_HEARTBEAT_MS, keepRoomAlive, retrieveCardsFromDeck, retrieveDeckInfo, leaveDuel, alterBoard as saveZone, alterLinkZone, requestAccessToGraveyard, dismissRequestAccessToGraveyard, approveAccessToGraveyard, updateLifePoints as saveLifePoints, highlightCard, requestAccessToHand, dismissRequestAccessToHand, approveAccessToHand } from "../backend/methods"
-import { firestore, inviteBot, duelDeck, requestRematch, requestDraw, listPlayers, myRank } from "../backend/client"
+import { firestore, inviteBot, duelDeck, requestRematch, requestDraw, nudgeOpponent, listPlayers, myRank } from "../backend/client"
 import { TouchableOpacity, FlatList } from 'react-native-gesture-handler';
 import { GameLogic } from "./DuelingRoomPageComponents"
 import BotLevels from "./DuelingRoomPageComponents/BotLevels"
@@ -404,6 +405,30 @@ class DraggableDuelingRoomPage extends Component {
         } catch (error) {
             Alert.alert(this.state.match && !this.state.match.over ? "Couldn't start the next duel" : "Couldn't ask for a rematch", error.message)
         }
+    }
+    // ---- a nudge (the server's nudge.js): in the duel menu while the duel waits for the other player ----
+    rivalName = () => (this.state.host === this.props.user.username ? this.state.opponent : this.state.host)
+    canNudge = () => {
+        const { duel, match, rematch } = this.state
+        return !!duel && !duel.result && waitingFor({ duel, match, rematch }, this.rivalName())
+    }
+    nudge = async () => {
+        const rival = this.rivalName()
+        try {
+            const { sent } = await nudgeOpponent({ host: this.state.hostedBy || this.hostedBy, username: this.props.user.username })
+            if (sent) this.showNotice(`You nudged ${rival}`)
+            else Alert.alert(`${rival} doesn't get notifications`, "They haven't turned them on, so they'll only see your nudge if they have the duel open now.")
+        } catch (error) {
+            Alert.alert("Couldn't send a nudge", error.message)
+        }
+    }
+    // Theirs, with the duel open here: no banner appears while the app is open.
+    noteNudge = (was) => {
+        const { duel } = this.state
+        const at = (d) => (d && d.nudges && d.nudges[this.rivalName()]) || 0
+        if (!was || !duel || was.startedAt !== duel.startedAt || at(duel) <= at(was)) return
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+        this.showNotice(`${this.rivalName()} nudged you`)
     }
     // ---- offering a draw (the server's drawOffer.js) ----
     requestDraw = async (action) => {
@@ -4069,7 +4094,7 @@ class DraggableDuelingRoomPage extends Component {
         if (host !== prevState.host || opponent !== prevState.opponent) setDuelPlayers(this, [host, opponent, this.props.user.username])
         if (this.dialogShown(prevState) && !this.dialogShown(this.state)) this.dialogClosedAt = Date.now()
         if (!prevState.promptsQueued && this.state.promptsQueued && this.dialogShown(this.state)) this.responseHiddenAt = Date.now()
-        if (this.state.duel !== prevState.duel) this.noteDrawRefused(prevState.duel)
+        if (this.state.duel !== prevState.duel) { this.noteDrawRefused(prevState.duel); this.noteNudge(prevState.duel) }
         if (this.state.minimizedPrompt && !this.promptMinimized()) this.setState({ minimizedPrompt: null })
     }
     // ---- "View the Board": a prompt put aside while you look around ----
@@ -6869,7 +6894,7 @@ class DraggableDuelingRoomPage extends Component {
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
                     {this.state.sideDeckVisible && this.state.duel && this.state.duel.result ? <SideDeckDialog host={this.state.hostedBy || this.hostedBy} username={this.props.user.username} onClose={() => this.setState({ sideDeckVisible: false })} /> : null}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onDraw={this.requestDraw} onShowDraw={drawOffer && !drawAsked ? () => this.requestDraw("answer") : null} onShowQuestion={minimized && this.state.choicePick ? this.restorePrompt : this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onShowResponse={minimized && !this.state.choicePick ? this.restorePrompt : this.responseForMe() && !this.state.promptsQueued ? this.reopenResponse : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} match={this.state.match} hosting={this.state.host === this.props.user.username} rematch={this.state.rematch || []} onRematch={this.requestRematch} onSideDeck={this.state.sideCount ? () => this.setState({ sideDeckVisible: true }) : null} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onNudge={this.canNudge() ? this.nudge : null} onDraw={this.requestDraw} onShowDraw={drawOffer && !drawAsked ? () => this.requestDraw("answer") : null} onShowQuestion={minimized && this.state.choicePick ? this.restorePrompt : this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onShowResponse={minimized && !this.state.choicePick ? this.restorePrompt : this.responseForMe() && !this.state.promptsQueued ? this.reopenResponse : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} match={this.state.match} hosting={this.state.host === this.props.user.username} rematch={this.state.rematch || []} onRematch={this.requestRematch} onSideDeck={this.state.sideCount ? () => this.setState({ sideDeckVisible: true }) : null} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: palette.baseDeep, opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         {!this.state.inviteDeclined && <ActivityIndicator color={colors.accent} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (

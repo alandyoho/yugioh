@@ -6,6 +6,7 @@
 // on. The server picks the id (openRoom); everything else treats it as just a room's id and reads
 // the players from room.host and room.opponent.
 import { matchGoing } from './match.js';
+import { waitingFor } from '../shared/waiting.js';
 import { freshBoard } from './rematch.js';
 
 // Unfinished duels one player can have at once, hosted and joined together.
@@ -28,23 +29,13 @@ export function roomOwner(id, isPlayer) {
   return extra && isPlayer(extra[1]) ? extra[1] : id;
 }
 
+export { waitingFor };
+
 // Both players are in it and it isn't decided: a duel to come back to. Between a Match's duels the
 // last one is over, but the Match isn't.
 export const unfinished = (room) => !!(room && room.opponent && !(room.duel && room.duel.result && !matchGoing(room)));
 
 const playsIn = (id, room, name) => (room.host || id) === name || room.opponent === name;
-
-// Is the duel waiting for this player: a question or window for them, or otherwise their turn?
-export function waitingFor(room, name) {
-  const duel = room && room.duel;
-  if (!duel) return false;
-  if (duel.result) return !(room.rematch || []).includes(name);
-  if (duel.pendingChoice && duel.pendingChoice.chooser) return duel.pendingChoice.chooser === name;
-  for (const open of [duel.pendingActivation, duel.pendingSummon]) if (open && open.by && !open.passed) return open.by !== name;
-  const attack = duel.pendingAttack;
-  if (attack && attack.by && attack.status === 'declared') return attack.by !== name;
-  return duel.turnPlayer === name;
-}
 
 // The player's unfinished duels, those waiting for them first, then the latest played.
 // rooms: [{ id, data }]
