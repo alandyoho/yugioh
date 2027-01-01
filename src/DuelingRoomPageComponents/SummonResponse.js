@@ -51,6 +51,7 @@ export default class SummonResponse extends Component {
                             ))}
                         </ScrollView>
                         <DuelButton variant="primary" title="No Response" disabled={busy} onPress={onPass} style={styles.button} />
+                        {this.props.onMinimize ? <DuelButton variant="text" title="View the Board" disabled={busy} onPress={this.props.onMinimize} style={styles.button} /> : null}
                     </DuelWindow>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />
                 </View>

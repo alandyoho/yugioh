@@ -29,7 +29,7 @@ function resultLines(attacker, target, defenderName, context, modifiers) {
 const changeText = (card) => (card && card.battleChanges && card.battleChanges.length
     ? card.battleChanges.map(c => `${c.atk > 0 ? "+" : "−"}${Math.abs(c.atk)} ATK (${c.name})`).join(", ") : "")
 
-export default function DamageStepDialog({ attacker, target, defenderName, context, modifiers, options = [], busy, onUse, onDamage }) {
+export default function DamageStepDialog({ attacker, target, defenderName, context, modifiers, options = [], busy, onUse, onDamage, onMinimize }) {
     const [preview, setPreview] = useState(null)
     if (!attacker || !target) return null
     const extra = [changeText(attacker), changeText(target)].filter(Boolean).join(" · ")
@@ -59,6 +59,7 @@ export default function DamageStepDialog({ attacker, target, defenderName, conte
                         ))}
                     </ScrollView>
                     <DuelButton title="Go to damage" icon="zap" loading={busy} disabled={busy} onPress={onDamage} style={{ marginTop: 10 }} />
+                    {onMinimize ? <DuelButton variant="text" title="View the Board" disabled={busy} onPress={onMinimize} style={{ marginTop: 10 }} /> : null}
                 </DuelWindow>
                 <CardPreview card={preview} onClose={() => setPreview(null)} />
             </View>

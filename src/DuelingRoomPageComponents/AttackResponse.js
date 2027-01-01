@@ -79,6 +79,7 @@ export default class AttackResponse extends Component {
                                 <DuelButton variant="primary" title="No Response" disabled={busy} onPress={() => onAnswer("noResponse")} style={styles.button} />
                                 <DuelButton variant="secondary" title="Respond with another card" disabled={busy} onPress={() => onAnswer("respond")} style={styles.button} />
                                 <DuelButton variant="text" title="Resolve manually" disabled={busy} onPress={() => onAnswer("manual")} style={styles.small} />
+                                {this.props.onMinimize ? <DuelButton variant="text" title="View the Board" disabled={busy} onPress={this.props.onMinimize} style={styles.small} /> : null}
                             </React.Fragment>
                         )}
                     </DuelWindow>
