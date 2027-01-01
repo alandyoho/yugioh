@@ -1,5 +1,7 @@
 // Whether a monster is a correct target for an Equip Card, from "Equip only to ...". Collected
 // Power destroys the ones left on a wrong monster, so only what the text plainly rules out counts.
+// The Equip window, Tailor of the Fickle and the practice bot offer only correct ones (canEquip).
+import { matchesFilter } from './card-actions.js';
 import { isUnion, unionEffects, unionTargetOk } from './unions.js';
 
 const ATTRIBUTES = ['LIGHT', 'DARK', 'EARTH', 'WATER', 'FIRE', 'WIND', 'DIVINE'];
@@ -12,7 +14,7 @@ export const isEquipCard = (c) => !!(c && c.exists && !c.set && c.equippedTo && 
 
 function fitsTerm(term, monster) {
   const quoted = term.match(/"([^"]+)"/);
-  if (quoted && !/\bmonster\b/i.test(term)) return monster.name === quoted[1];
+  if (quoted && !/\bmonster\b/i.test(term)) return String(monster.name).toLowerCase() === quoted[1].toLowerCase() || matchesFilter(monster, { named: quoted[1], exactName: true });
   if (quoted && !(String(monster.name || '').includes(quoted[1]) || monster.archetype === quoted[1])) return false;
   const words = term.replace(/"[^"]*"/g, '');
   const attribute = ATTRIBUTES.find((a) => new RegExp(`\\b${a}\\b`).test(words));
@@ -37,10 +39,13 @@ export function wrongEquipTarget(equip, monster, { sameSide = true, alone = fals
   if (isUnion(equip)) return !sameSide || !unionTargetOk(monster, unionEffects(equip).effects[0].steps[0].pick.filter);
   // Relinquished and the like: a monster equipped by another card's effect belongs only on that card.
   if (/Monster/.test(equip.type || '')) return true;
-  const only = String(equip.desc || '').replace(/\s+/g, ' ').match(/Equip(?:ped)? only to ([^.;]+)/i);
+  const only = String(equip.desc || '').replace(/\s+/g, ' ').match(/(?:Equip(?:ped)? only to|You can only equip this card to|This card can only be used to equip) ([^.;]+)/i);
+  // Buster Rancher: "Only a monster with an ATK of 1000 points or less can be equipped with this card."
+  const weak = String(equip.desc || '').match(/Only a monster with an ATK of (\d+) points or less can be equipped/i);
+  if (weak) return (Number(monster.atk) || 0) > Number(weak[1]);
   if (!only) return false;
   let who = only[1];
-  if (/you control/i.test(who) && !sameSide) return true;
+  if (/you control|on your side of the field/i.test(who) && !sameSide) return true;
   if (/your opponent controls|your opponent's side/i.test(who) && sameSide) return true;
   if (/only monster you control/i.test(who) && !alone) return true;
   const lists = who.match(/that lists "([^"]+)"/i);
@@ -54,3 +59,6 @@ export function wrongEquipTarget(equip, monster, { sameSide = true, alone = fals
   const types = terms.length > 1 && terms.every((t) => !/"/.test(t));
   return !terms.some((t) => fitsTerm(group || types ? `${t.replace(/ monster$/, '')} monster` : t, monster));
 }
+
+// Whether this Equip Spell may go on this monster: face-up, and one its text allows.
+export const canEquip = (equip, monster, where) => !!(monster && monster.exists && !monster.set) && !wrongEquipTarget(equip, monster, where);

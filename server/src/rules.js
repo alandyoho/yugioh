@@ -751,32 +751,38 @@ function dropClientReturning(previous, next) {
 }
 
 // Trap Dustshoot: a player's effect took cards out of the other player's hand to that player's
-// Deck (duel.toTheirDeck: { board, ids, at, from?, bottom? }). Only cards that were in that pile
+// Deck (duel.toTheirDeck: { board, ids, at, from?, top?, bottom?, also? }). Only cards that were in that pile
 // (hand, graveyard or banished; hand if not given) before and are gone from it now go back,
-// shuffled in or on the bottom (Gravekeeper's Ambusher), through board.returning.
+// shuffled in, on the top (Phoenix Wing Wind Blast) or on the bottom (Gravekeeper's Ambusher), through board.returning.
 function applyToTheirDeck(previous, next) {
   const ask = next && next.duel && next.duel.toTheirDeck;
   const was = previous && previous.duel && previous.duel.toTheirDeck;
   if (!ask || (was && was.at === ask.at)) return next;
   const { toTheirDeck: _, ...duel } = next.duel;
   const board = ask.board === 'hostBoard' || ask.board === 'guestBoard' ? ask.board : null;
-  if (!board || !Array.isArray(ask.ids)) return { ...next, duel };
-  // From their field: each card that was there and is gone from it now.
+  if (!board) return { ...next, duel };
+  // also: cards from another pile in the same write (the practice bot, one write for a whole effect).
+  const asks = [ask, ...(Array.isArray(ask.also) ? ask.also.slice(0, 10) : [])].filter((a) => a && Array.isArray(a.ids));
   const cardsOn = (doc) => ['m1', 'st'].flatMap((row) => ((doc && doc[board] && doc[board][row]) || []).map(cardIn).filter((c) => c && c.exists));
-  const pile = ask.from === 'field' ? 'field' : ask.from === 'graveyard' ? 'graveyard' : ask.from === 'banished' ? 'banishedZone' : 'hand';
-  const before = pile === 'field' ? cardsOn(previous).filter((c) => !c.isToken) : (previous && previous[board] && previous[board][pile]) || [];
-  const now = pile === 'field' ? cardsOn(next) : (next[board] && next[board][pile]) || [];
-  const back = [];
-  for (const id of ask.ids.slice(0, 5)) {
-    const had = before.filter((c) => isIt(c, id)).length;
-    const has = now.filter((c) => isIt(c, id)).length;
-    const card = before.find((c) => isIt(c, id));
-    if (card && had > has && back.filter((c) => isIt(c, id)).length < had - has) back.push(card);
+  const returning = [...(next[board].returning || [])], start = returning.length, sent = {};
+  for (const one of asks) {
+    // From their field: each card that was there and is gone from it now.
+    const pile = one.from === 'field' ? 'field' : one.from === 'graveyard' ? 'graveyard' : one.from === 'banished' ? 'banishedZone' : 'hand';
+    const before = pile === 'field' ? cardsOn(previous).filter((c) => !c.isToken) : (previous && previous[board] && previous[board][pile]) || [];
+    const now = pile === 'field' ? cardsOn(next) : (next[board] && next[board][pile]) || [];
+    const back = (sent[pile] = sent[pile] || []);
+    // (A whole hand, for Photon Leo.)
+    for (const id of one.ids.slice(0, 60)) {
+      const had = before.filter((c) => isIt(c, id)).length;
+      const has = now.filter((c) => isIt(c, id)).length;
+      const card = before.find((c) => isIt(c, id));
+      if (!card || had <= has || back.filter((c) => isIt(c, id)).length >= had - has) continue;
+      back.push(card);
+      returning.push({ pile: /Fusion|Synchro|XYZ/.test(card.type || '') ? 'extraDeck' : 'mainDeck', card: pile === 'field' ? { ...card, exists: false, set: false, defensePosition: false, equippedTo: undefined } : card, ...(one.top === true ? { top: true } : one.bottom === true ? { bottom: true } : {}) });
+    }
   }
-  if (!back.length) return { ...next, duel };
-  const owner = next[board];
-  const returning = [...(owner.returning || []), ...back.map((card) => ({ pile: /Fusion|Synchro|XYZ/.test(card.type || '') ? 'extraDeck' : 'mainDeck', card: pile === 'field' ? { ...card, exists: false, set: false, defensePosition: false, equippedTo: undefined } : card, ...(ask.bottom === true ? { bottom: true } : {}) }))];
-  return { ...next, duel, [board]: { ...owner, returning } };
+  if (returning.length === start) return { ...next, duel };
+  return { ...next, duel, [board]: { ...next[board], returning } };
 }
 
 // duel.noDamage, duel.viruses and duel.handSwap are the server's (server/src/special-effects.js):
