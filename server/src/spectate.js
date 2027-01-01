@@ -3,6 +3,7 @@
 // face-down cards. Everything else in a room (the field's face-up cards, graveyards, banished
 // cards, Life Points, the phase and the duel log) is what both players can see anyway.
 import { areFriends } from './deckSharing.js';
+import { banishedFaceDown } from '../shared/hidden-cards.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (z) => (z && z.card ? z.card : z);
@@ -28,6 +29,7 @@ export function hideFromWatchers(room) {
         return card && card.exists && card.set ? hiddenCard(name, zone, i, card) : slot;
       });
     }
+    if (Array.isArray(board.banishedZone)) shown.banishedZone = board.banishedZone.map((c, i) => (banishedFaceDown(c) ? { ...hiddenCard(name, 'banishedZone', i, c), exists: false } : c));
     out[name] = shown;
   }
   return out;

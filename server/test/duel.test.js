@@ -91,7 +91,7 @@ test('the log records players looking at zones and asking to see the other playe
     "yugi looked at kaiba's graveyard.",
     "yugi asked to see kaiba's hand.",
     'kaiba let yugi see their hand.',
-    "kaiba asked to see yugi's graveyard.",
+    "kaiba asked to take a card from yugi's graveyard.",
     'kaiba looked at their graveyard.',
   ]);
 });
@@ -173,7 +173,7 @@ test('declining to show a hand or graveyard is logged', () => {
   assert.ok(texts(room).includes('kaiba declined to show their hand.'));
   assert.ok(!texts(room).some((t) => /let .* see/.test(t)));
   const gy = step(room, (r) => { r.duel.event = { by: 'yugi', kind: 'declined', zone: 'graveyard' }; return r; });
-  assert.ok(texts(gy).includes('yugi declined to show their graveyard.'));
+  assert.ok(texts(gy).includes('yugi declined to let a card be taken from their graveyard.'));
   const odd = step(gy, (r) => { r.duel.event = { by: 'yugi', kind: 'declined', zone: 'deck' }; return r; });
   assert.equal(odd.duel.log.length, gy.duel.log.length);
 });
