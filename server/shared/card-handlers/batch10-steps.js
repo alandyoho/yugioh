@@ -112,7 +112,7 @@ export default {
     covers: [/^If Summoned this way, during your opponent's next End Phase/i],
     effects: [{ text: "During your opponent's next End Phase: Target 1 face-up monster your opponent controls; return both that target and this card to the hand.",
       steps: [{ do: 'move', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster', faceUp: true }, n: 1, all: false, upTo: false, target: true }, to: 'hand' }, { do: 'move', pick: SELF, to: 'hand' }],
-      note: null, from: ['monsters'], trigger: 'phase', phase: 'end', turn: 'opponent', lastTurnSummoned: true, selfSpecial: true }],
+      note: null, from: ['monsters'], trigger: 'phase', phase: 'end', turn: 'opponent', lastTurnSummoned: true, selfSpecial: true, ownWay: true }],
   },
   'Dark Fusion': {
     effects: [spell('Fusion Summon 1 Fiend Fusion Monster from your Extra Deck, using monsters from your hand or field. Your opponent cannot target it with card effects this turn.',

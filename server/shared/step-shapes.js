@@ -66,7 +66,7 @@ export const STEPS = {
   keepDeclared: { what: 'string', also: 'boolean' },
   lasting: { text: 'string' },
   later: {
-    toMine: 'boolean', gain: 'number', allRace: 'string', allBut: 'string', unlessXyz: 'boolean',
+    toMine: 'boolean', gain: 'number', allRace: 'string', allBut: 'string', allOf: 'object', unlessXyz: 'boolean',
     at: 'string', whose: 'string', nth: 'number', self: 'boolean', thisTurn: 'boolean', doubleAtk: 'boolean',
     banishAll: 'boolean', damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean', amount: 'number',
   },
@@ -94,6 +94,7 @@ export const STEPS = {
   mill: { choose: 'boolean', to: 'string' },
   millTheirs: { to: 'string' },
   move: {
+    summonAs: 'object',
     to: 'string', position: 'null|string', bond: 'boolean', tribute: 'boolean', noAttackThisTurn: 'boolean', neverAttacks: 'boolean', sends: 'boolean',
     destroy: 'boolean', endPhase: 'string', control: 'boolean', whileFaceUp: 'boolean', top: 'boolean',
     discard: 'boolean', holds: 'boolean', banishOnLeave: 'boolean', zero: 'object', comesBack: 'object',
@@ -196,7 +197,7 @@ const PICK = {
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
   key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean|string', countOf: 'object', aboveSelf: 'boolean',
   zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', levelMaxLastPlusSelf: 'boolean', levelSumOfLast: 'boolean', countEquips: 'boolean', copies: 'number', downTo: 'number', attributeOfLast: 'boolean', notAttributeOfLast: 'boolean', lowerOrDown: 'boolean', raceOfLast: 'boolean',
-  nDiscarded: 'boolean', sameRankAsLast: 'boolean', usableSpell: 'boolean', nJudged: 'boolean', listedSet: 'boolean', hasUnion: 'boolean|string', unionFits: 'boolean|string', unionWorn: 'boolean', wearsNamed: 'string', wornBySelf: 'boolean', nReturned: 'string', paidThisTurn: 'boolean', copyable: 'boolean', tuckedBySelf: 'boolean', evenSplit: 'boolean', turnedDefense: 'boolean', heldBySelf: 'boolean', wearsUnion: 'boolean', nGained: 'boolean', madeFrom: 'boolean', fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
+  nDiscarded: 'boolean', sameRankAsLast: 'boolean', usableSpell: 'boolean', nJudged: 'boolean', listedSet: 'boolean', hasUnion: 'boolean|string', unionFits: 'boolean|string', unionWorn: 'boolean', wearsNamed: 'string', wearsExactly: 'boolean', wornBySelf: 'boolean', nReturned: 'string', paidThisTurn: 'boolean', copyable: 'boolean', tuckedBySelf: 'boolean', evenSplit: 'boolean', turnedDefense: 'boolean', heldBySelf: 'boolean', wearsUnion: 'boolean', nGained: 'boolean', madeFrom: 'boolean', fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
   levelUpToLast: 'number', capSelf: 'object', weakerThanBattled: 'boolean', atkSumOf: 'string',
   belowSelf: 'object', levelMaxOf: 'object', notLast: 'boolean', atkOfLast: 'boolean', ownColumn: 'boolean', inColumn: 'boolean',

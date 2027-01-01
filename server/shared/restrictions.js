@@ -538,7 +538,7 @@ export function lockModifiers(duel, { attacker, defender }) {
   }
   return m;
 }
-export const activeLocks = (duel, username) => ((duel && duel.locks) || []).filter((l) => l && l.turn === duel.turn && (!username || l.by === username));
+export const activeLocks = (duel, username) => ((duel && duel.locks) || []).filter((l) => l && l.turn === duel.turn && (!username || l.by === username || l.both) && !(l.notEnd && duel.phase === 'end'));
 
 // The locks using this card's effect puts on its player, as duel.locks entries.
 export function locksFromUsing(card, { by, turn }) {
