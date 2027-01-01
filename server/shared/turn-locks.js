@@ -31,6 +31,8 @@ const BOARDS = ['hostBoard', 'guestBoard'];
 // already, and can't after), 'after' (for the rest of the turn, once activated), or
 // 'normalSummoned' / 'specialSummoned' (the turn you Summon this card that way).
 const ACTION = [
+  // Red Dragon Vase, Machine King - 3000 B.C.: both kinds ("Special Summon" alone is the next).
+  ['noSummon', /Normal or Special Summon(?: other)? monsters\b/i],
   ['noSpecialSummon', /Special Summon(?: any)?(?: monsters?)?(?: from the Extra Deck)?/i],
   ['noNormalSummon', /Normal Summon\/Set(?: monsters?)?/i],
   ['noSummon', /Summon other monsters/i],

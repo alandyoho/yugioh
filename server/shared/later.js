@@ -56,7 +56,7 @@ export function locksThroughEnd(duel, step, { me, them, source }) {
 // The duel.later entry for a 'later' step, with the cards it affects.
 export function laterEntry(duel, step, { me, ids, source }) {
   const turn = step.thisTurn ? Number((duel && duel.turn) || 0) : laterTurn(duel, me, { whose: step.whose || 'mine', nth: step.nth || 1, counted: !!step.counted && step.at === 'end' });
-  return { user: me, turn, at: ['end', 'battleEnd', 'battle'].includes(step.at) ? step.at : 'standby', kind: step.kind, ...(step.named ? { named: step.named } : {}), ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.toMine ? { toMine: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.banishAll ? { banishAll: true } : {}), ...(step.amount ? { amount: step.amount } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}), ...(step.allRace ? { allRace: step.allRace } : {}), ...(step.allBut ? { allBut: step.allBut } : {}), ...(step.unlessXyz ? { unlessXyz: true } : {}) };
+  return { user: me, turn, at: ['end', 'battleEnd', 'battle'].includes(step.at) ? step.at : 'standby', kind: step.kind, ...(step.named ? { named: step.named } : {}), ids: (ids || []).slice(0, 12), source, ...(step.doubleAtk ? { doubleAtk: true } : {}), ...(step.toMine ? { toMine: true } : {}), ...(step.atkDamage ? { atkDamage: true } : {}), ...(step.whileSelf ? { whileSelf: true } : {}), ...(step.reviveGain ? { reviveGain: step.reviveGain } : {}), ...(step.damage ? { damage: step.damage } : {}), ...(step.banishAll ? { banishAll: true } : {}), ...(step.amount ? { amount: step.amount } : {}), ...(step.gain ? { gain: { id: step.gainId, atk: step.gain } } : {}), ...(step.allRace ? { allRace: step.allRace } : {}), ...(step.allOf ? { allOf: step.allOf } : {}), ...(step.allBut ? { allBut: step.allBut } : {}), ...(step.unlessXyz ? { unlessXyz: true } : {}) };
 }
 
 // The cards a 'later' step is about: this card, the ones just chosen, or both (withSelf).
@@ -157,7 +157,8 @@ export function applyLaterRule(previous, next) {
     }
     // Sonic Boom: "destroy all Machine-Type monsters you control".
     // Fishborg Archer: "destroy all monsters you control ... except for WATER monsters".
-    const kin = x.allRace || x.allBut ? ((out[x.user === out.host ? 'hostBoard' : 'guestBoard'] || {}).m1 || []).map(cardIn).filter((c) => c && c.exists && (x.allBut ? c.set || c.attribute !== x.allBut : !c.set && c.race === x.allRace)).map(copyKey) : null;
+    // Triangle Power, Counter Gem: every such card you control by then (allOf: a filter; on the field, face-up).
+    const kin = x.allOf ? ['m1', 'st'].flatMap((row) => (out[x.user === out.host ? 'hostBoard' : 'guestBoard'] || {})[row] || []).map(cardIn).filter((c) => c && c.exists && !c.set && matchesFilter(c, x.allOf)).map(copyKey) : x.allRace || x.allBut ? ((out[x.user === out.host ? 'hostBoard' : 'guestBoard'] || {}).m1 || []).map(cardIn).filter((c) => c && c.exists && (x.allBut ? c.set || c.attribute !== x.allBut : !c.set && c.race === x.allRace)).map(copyKey) : null;
     for (const id of fought || kin || about) {
       const at = find(id, kin ? {} : x);
       if (!at) continue;

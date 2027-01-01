@@ -83,7 +83,7 @@ test('an effect marks what it Summons, sends and adds', () => {
   const g = go({ do: 'move', pick: { from: ['hand'] }, to: 'graveyard' }, [{ zone: 'hand', side: 'mine', index: 0, card: off(c) }], board({ m: [source], hand: [off(c)] })).mine.graveyard[0];
   assert.deepEqual([g.sentBy.name, g.sentBy.turn], [source.name, 3]);
   const h = go({ do: 'move', pick: { from: ['deck'] }, to: 'hand' }, [{ zone: 'taken', side: 'mine', card: c }], board({ m: [source] })).mine.hand[0];
-  assert.deepEqual(h.addedFrom, { zone: 'deck', turn: 3 });
+  assert.deepEqual([h.addedFrom.zone, h.addedFrom.turn, h.addedFrom.by.name], ['deck', 3, source.name]);
 });
 
 test('other monsters Summoned: whose, how, and from where', () => {

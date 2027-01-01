@@ -458,5 +458,5 @@ export function battleModWrite(duel, mod, me, more = {}) {
   const pending = duel && duel.pendingAttack;
   if (!pending) return null;
   const side = pending.by === me ? 'Attacker' : 'Defender';
-  return { 'duel.pendingAttack.modifiers': { ...(pending.modifiers || {}), ...more, ...(mod === 'bothSafe' ? { safeAttacker: true, safeDefender: true } : { [`${mod}${side}`]: true }) } }; // (bothSafe: Heroic Advance)
+  return { 'duel.pendingAttack.modifiers': { ...(pending.modifiers || {}), ...more, ...(mod === 'bothSafe' ? { safeAttacker: true, safeDefender: true } : mod === 'safeReflect' ? { [`safe${side}`]: true, [`reflect${side}`]: true } : { [`${mod}${side}`]: true }) } }; // (bothSafe: Heroic Advance)
 }

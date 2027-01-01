@@ -4312,7 +4312,7 @@ class DraggableDuelingRoomPage extends Component {
     // Returns "own" (the effect has been started), "place" or null (cancelled).
     chooseSpecialSummon = async (card, from) => {
         const pile = { hand: "hand", graveyard: "graveyard", banished: "banished cards", deck: "Deck" }[from]
-        const own = from === "deck" ? null : this.ownSummonEffect(card, from)
+        const own = this.ownSummonEffect(card, from)
         if (own && (own.needs || (own.boardNeeds && !own.steps.some(st => st.cost)))) {
             // A condition instead of a cost (Dark Armed Dragon; Archlord Kristya's "exactly 4 Fairy
             // monsters in your GY"): checked, then the monster is placed.
@@ -4329,7 +4329,8 @@ class DraggableDuelingRoomPage extends Component {
             const i = await this.askChoice(`Special Summon ${card.name}`, `By its own effect: ${steps}.\n\nChoose Another Card's Effect only if a different card Special Summons it.`, ["Pay the Cost", "Another Card's Effect"])
             if (i === null) return null
             if (i === 0) {
-                const self = this.selfOf(card, null)
+                // (From the Deck: Familiar-Possessed - Aussa, Metalzoa.)
+                const self = from === "deck" ? { side: "mine", zone: "deck", index: 0, id: card.id, card } : this.selfOf(card, null)
                 if (!self) return null
                 this.runEffect(card, own, self)
                 return "own"

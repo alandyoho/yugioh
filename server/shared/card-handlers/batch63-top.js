@@ -19,7 +19,7 @@ const XYZ = { ...UP, frame: 'xyz', hasMaterial: true };
 const surge = (level, n) => {
   const them = all('monsters', 'mine', { ...UP, frame: 'normal', level });
   return { effects: [spell(`All face-up Level ${level} Normal Monsters you control gain ${n} ATK and DEF until the End Phase, then they are destroyed during the End Phase.`, [
-    stats(them, n, n, 'turn'), { do: 'later', at: 'end', thisTurn: true, kind: 'destroy', say: 'Destroy them during the End Phase' }])] };
+    stats(them, n, n, 'turn'), { do: 'later', at: 'end', thisTurn: true, kind: 'destroy', allOf: { kind: 'monster', frame: 'normal', level }, say: `Destroy all your Level ${level} Normal Monsters during the End Phase` }])] };
 };
 const berserk = (timing) => spell("Once per turn, during your Main Phase or your opponent's Battle Phase: Select 2 face-up Beast monsters; until the end of the turn, the first loses half its ATK and the other gains that much.", [
   stats(pick('monsters', 'either', { ...UP, race: 'Beast' }), 0, 0, 'turn', { set: { atk: 'half' }, say: 'Halve the ATK of 1 Beast monster until the end of this turn' }),

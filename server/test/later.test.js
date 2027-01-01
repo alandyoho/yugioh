@@ -101,7 +101,7 @@ test('both-player summon and Trap limits (Power Filter, Tyrant\'s Tummyache, Dis
 test('Special Summon procedures: pairs, returning to the hand with an exception, paying LP', () => {
   const aussa = parseActions({ name: 'Familiar-Possessed - Aussa', type: 'Effect Monster', desc: 'You can Special Summon this card (from your hand or Deck) by sending 1 face-up "Aussa the Earth Charmer" and 1 face-up EARTH monster you control to the GY.' });
   const s = aussa.effects[0].steps;
-  assert.deepEqual(aussa.effects[0].from, ['hand']);
+  assert.deepEqual(aussa.effects[0].from, ['hand', 'deck']);
   assert.deepEqual(s.map((x) => x.to), ['graveyard', 'graveyard', 'field']);
   assert.equal(s[0].pick.filter.named, 'Aussa the Earth Charmer');
   assert.equal(s[1].pick.filter.attribute, 'EARTH');

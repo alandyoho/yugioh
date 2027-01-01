@@ -259,7 +259,7 @@ export function findTriggers(before, after, { me, board }) {
     // Dragunity Arma Leyvaten: the monsters that were equipped to it (self.wore).
     const wore = fromField ? (was.st || []).map(on).filter((c) => c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card)).map(copyKey) : [];
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}), ...(wore.length ? { wore } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
-      (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField && e.cause === cause)) && (!e.byOpponent || byOpponent)
+      (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField ? e.cause === cause : e.cause === 'effect' && !missed && !!card.sentBy && card.sentBy.turn === (after.duel && after.duel.turn))) && (!e.byOpponent || byOpponent)
         // Dark Mimic LV3: Summoned by the effect of "Dark Mimic LV1", or not.
         && (!(e.onlySummonedBy || e.notSummonedBy) || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && (e.onlySummonedBy ? c.summonedBy && c.summonedBy.name === e.onlySummonedBy : !(c.summonedBy && c.summonedBy.name === e.notSummonedBy)))))
         // Vampire Vamp: it had a monster equipped by its effect.
@@ -645,7 +645,7 @@ export function findTriggers(before, after, { me, board }) {
     const test = (card, where) => (e) => e.phase === phase && turnOk(e) && (e.left ? e.left.to === where : (e.from || []).includes(where))
       && (!e.killed || hasIt(killed, card)) && (!e.battledThisTurn || hasIt(battledIds, card)) && (!e.selfDefense || (!!card.defensePosition && !card.set)) && !byServer(card, e)
       && (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board }))
-      && (!e.selfSpecial || card.specialSummoned)
+      && (!e.selfSpecial || card.specialSummoned) && (!e.ownWay || !card.summonedBy)
       // Don Thousand's Throne: only after battle damage this turn.
       && (!e.paidLastTurn || paidLastTurn(card, after.duel.turn) > 0)
       && (!e.wasHit || (!!card.hits && card.hits.turn === after.duel.turn))

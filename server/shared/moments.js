@@ -158,6 +158,8 @@ const SELF = [
   [/^you draw this card, if you have no other cards in your hand$/i, (m, x) => (x.zone === 'hand' && (x.f.now.mine.hand || []).filter(Boolean).length === 1 && drew(x.f).some((a) => a.index === x.index) ? x : null)],
   [/^this card destroys an opponent's monster by battle(?: while it has (?:Xyz )?Material| and remains on the field)$/i, (m, x) => (x.zone === 'monsters' && killedBy(x.f, x.card, x.index) && !(/material/i.test(m[0]) && !(x.card.xyzMaterials || []).length) ? x : null)],
   [/^(?:this card is added from (?:the|your) Deck( or (?:Graveyard|GY))? to your hand)(?:, except by drawing it| by a card effect)?$/i, (m, x) => (x.zone === 'hand' && x.f.added.some((a) => a.side === 'mine' && a.index === x.index && sameCopy(a.card, x.card) && !a.field && x.card.addedFrom && x.card.addedFrom.turn === x.f.turn && (x.card.addedFrom.zone === 'deck' || (m[1] && x.card.addedFrom.zone === 'graveyard'))) ? x : null)],
+  // R-Genex Oracle: which card's effect added it (card.addedFrom.by).
+  [/^this card is added from (?:the|your) Deck to your hand by the effect of an? (.+)$/i, (m, x) => (x.zone === 'hand' && x.f.added.some((a) => a.side === 'mine' && a.index === x.index && sameCopy(a.card, x.card)) && x.card.addedFrom && x.card.addedFrom.turn === x.f.turn && x.card.addedFrom.zone === 'deck' && sourceFits(x.card.addedFrom.by, m[1]) ? x : null)],
 ];
 // Cards drawn: they went from the Deck to the hand in one update, and no effect added them.
 const drew = (f) => f.added.filter((a) => a.side === 'mine' && a.fromDeck && Number(f.now.mine.deckCount) < Number(f.was.mine.deckCount) && !(a.card.addedFrom && a.card.addedFrom.turn === f.turn));

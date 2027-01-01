@@ -3055,7 +3055,14 @@ function withWords(read, card) {
     return s;
   };
   // - "When this face-up card on the field is sent to the GY" (Poison Draw Frog): not while it was Set (effect.leftUp).
-  const up = (e) => (e.trigger === 'graveyard' && e.fromField && !e.wasUp && !e.leftUp && /^(?:When|If) this face-up card\b/i.test(e.text || '') ? { ...e, leftUp: true } : e);
+  const left = (e) => (e.trigger === 'graveyard' && e.fromField && !e.wasUp && !e.leftUp && /^(?:When|If) this face-up card\b/i.test(e.text || '') ? { ...e, leftUp: true } : e);
+  const only = (e, zone) => (e.from || []).length === 1 && e.from[0] === zone;
+  // - "If this card is added from your Deck to your hand" (Watapon, Ancient Gear Box): it's used in the hand.
+  const added = (e) => (only(e, 'monsters') && /^(?:when|if) this card is added from (?:the|your) Deck\b.* to your hand\b/i.test(e.whenText || '') ? { ...e, from: ['hand'] } : e);
+  // - "You can Special Summon this card (from your hand or Deck) by ..." (the Familiar-Possessed).
+  const fromDeck = /You can Special Summon this card \(from your hand or Deck\)/i.test((card && card.desc) || '');
+  const both = (e) => { const last = (e.steps || [])[e.steps.length - 1]; return fromDeck && only(e, 'hand') && last && last.to === 'field' && last.pick && last.pick.self ? { ...e, from: ['hand', 'deck'] } : e; };
+  const up = (e) => both(added(left(e)));
   let changed = false;
   const effects = read.effects.map((one) => { const e = up(one); if (e !== one) changed = true; const steps = (e.steps || []).map((s) => change(e, s)); if (steps.every((s, i) => s === e.steps[i])) return e; changed = true; return { ...e, steps }; });
   return changed ? { ...read, effects, steps: effects.flatMap((e) => e.steps) } : read;
@@ -5252,7 +5259,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // "Add 1 "Spellbook" card": the other player is shown a card that had to match something
       // (server/src/duel.js names it). "Add 1 card", and excavated cards, have an empty filter.
       const shown = zone === 'deck' && step.pick && Object.keys(step.pick.filter || {}).length > 0;
-      boards[owner].hand.push({ ...leaving(card), ...(turn && (zone === 'deck' || zone === 'graveyard') ? { addedFrom: { zone, turn, ...(shown ? { shown: true } : {}) } } : {}) });
+      boards[owner].hand.push({ ...leaving(card), ...(turn && (zone === 'deck' || zone === 'graveyard') ? { addedFrom: { zone, turn, ...(shown ? { shown: true } : {}), ...(self && self.card && self.card.name ? { by: { name: self.card.name, type: self.card.type, race: self.card.race } } : {}) } } : {}) });
     }
     else if (step.to === 'graveyard') boards[owner].graveyard.push({ ...(step.destroy && card.exists !== false ? { ...leaving(card), destroyedTurn: turn || true } : leaving(card)), ...(step.tribute && turn ? { tributedOn: turn } : {}), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(turn && self && self.card && self.card.name ? { sentBy: { name: self.card.name, type: self.card.type, race: self.card.race, turn, ...(step.sends ? { sent: true } : {}) } } : {}) });
     else if (step.to === 'banished') boards[owner].banishedZone.push({ ...leaving(card), ...(turn && self && self.card && self.card.name ? { sentBy: { name: self.card.name, type: self.card.type, race: self.card.race, turn } } : {}), ...(step.gated && self ? { ...(step.gated === 'zone' && boardNames ? gatedZone(picks, card, boardNames) : {}), gatedBy: copyKey(self.card || self), gatedAs: card.set ? 'set' : card.defensePosition ? 'defense' : 'attack' } : {}), ...(step.holds && self && self.card ? { banishedFor: copyKey(self.card) } : {}), ...(step.sentMark ? { [step.sentMark]: true } : {}), ...(step.faceDown ? { set: true } : {}), ...(step.backAtTheirEnd && turn ? { backTurn: turn + 1 } : {}), ...(step.returnAt === 'secondStandby' && turn ? { returnsToHand: { turn: turn + 4 } } : {}),
@@ -5319,7 +5326,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       // How it was Summoned, for effects that ask (shared/moments.js): by its own effect, or by which card's.
       { const src = self && (self.card || (self.name ? self : null)); const own = step.pick && step.pick.self;
         const was = picks.find((p) => p.card && sameCopy(p.card, card));
-        boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(own ? { byOwnEffect: turn || true } : src && src.name ? { summonedBy: { name: src.name, type: src.type, race: src.race } } : {}), ...(was ? { summonedFrom: was.from || (was.zone === 'taken' ? (step.pick && step.pick.from.includes('extraDeck') && /Fusion|Synchro|XYZ/i.test(card.type || '') ? 'extraDeck' : 'deck') : own && self && self.zone !== 'monsters' ? self.zone : was.zone) } : {}) }; }
+        boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(own ? { byOwnEffect: turn || true } : src && src.name ? { summonedBy: step.summonAs || { name: src.name, type: src.type, race: src.race } } : {}), ...(was ? { summonedFrom: was.from || (was.zone === 'taken' ? (step.pick && step.pick.from.includes('extraDeck') && /Fusion|Synchro|XYZ/i.test(card.type || '') ? 'extraDeck' : 'deck') : own && self && self.zone !== 'monsters' ? self.zone : was.zone) } : {}) }; }
       if (step.noSynchroEver) boards.mine.m1[zone] = { ...boards.mine.m1[zone], noSynchroTurn: 1e6 }; // Chaos Goddess: for good
       if (step.noSynchroNow && turn) boards.mine.m1[zone] = { ...boards.mine.m1[zone], noSynchroTurn: turn };
       if (step.markOnSummon) boards.mine.m1[zone] = { ...boards.mine.m1[zone], ...(typeof step.markOnSummon === 'string' ? { [step.markOnSummon]: true } : Object.fromEntries(Object.entries(step.markOnSummon).map(([k, v]) => [k, v === 'self' && self && self.card ? copyKey(self.card) : v]))) };
@@ -5431,7 +5438,7 @@ function pickNow(step, { mine, theirs, self, lastPicks, turn }) {
   // The Union monsters you have equipped, and the monsters wearing one (Combination Attack).
   // Dragunity Arma Leyvaten: monsters wearing such a card; the monsters that were equipped to it.
   if (p.wearsNamed) {
-    const worn = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).filter((c) => exists(c) && !c.set && c.equippedTo && !c.equippedTo.bond && matchesFilter(c, { named: p.wearsNamed }));
+    const worn = [mine, theirs].flatMap((b) => ((b && b.st) || []).map(cardIn)).filter((c) => exists(c) && !c.set && c.equippedTo && !c.equippedTo.bond && (matchesFilter(c, { named: p.wearsNamed }) && !(p.wearsExactly && c.name !== p.wearsNamed)));
     extra.ids = ((mine && mine.m1) || []).map(cardIn).filter((m) => exists(m) && worn.some((u) => sameCopy(u.equippedTo, m))).map(copyKey);
   }
   // Prevention Star: changed to Defense Position this turn; the monster it holds (or held).

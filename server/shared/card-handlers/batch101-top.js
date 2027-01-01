@@ -36,7 +36,7 @@ export default {
       from: [GY], trigger: 'tookDamage', damage: 'battle', damageMin: 2000, damageDirect: true, limit: { hard: true, per: 'duel', index: 0 } })] },
   "Number 105: Battlin' Boxer Star Cestus": some("During either player's Battle Step", [
     effect("If a \"Battlin' Boxer\" monster you control battles an opponent's monster: You can detach 1 Xyz Material from this card; negate the effects of the opponent's monster until the end of the turn, your monster cannot be destroyed by that battle, and your opponent takes any battle damage you would have taken.", [
-      detach(), { do: 'negate', pick: FOE, untilEndOfTurn: true }, { do: 'protect', pick: FIGHTER, battle: true }, { do: 'battleMod', mod: 'reflect' }], { trigger: 'damageCalc', dcZones: ['monsters'], dcMatch: { named: "Battlin' Boxer" } })]),
+      detach(), { do: 'negate', pick: FOE, untilEndOfTurn: true }, { do: 'battleMod', mod: 'safeReflect', say: "Your monster isn't destroyed by this battle, and your opponent takes the battle damage you would have taken" }], { trigger: 'damageCalc', dcZones: ['monsters'], dcMatch: { named: "Battlin' Boxer" } })]),
   'Number C106: Giant Red Hand': some("Once per turn, during either player's turn", [
     effect("Once per turn, when a card or effect is activated on the field, if this card has a \"Number\" monster as an Xyz Material: Detach 1 Xyz Material from this card, and if you do, negate the effects of all other face-up cards on the field until the end of this turn.", [
       { do: 'detach', n: 1 }, { do: 'negate', pick: all(FIELD, 'either', { ...CARD, faceUp: true }, { notSelf: true }), untilEndOfTurn: true }], { ...once(), ...ANY, whenText: 'when a card or effect is activated on the field',
