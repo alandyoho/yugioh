@@ -526,7 +526,7 @@ const OTHERS = [
   [/^a monster's attack is negated$/i, (m, x) => { const a = x.f.finished; return a && a.attacker && isIt(a.attacker, a.attackerId) && !x.f.lp.mine && !x.f.lp.theirs && !x.f.left.length && x.f.stopped ? { side: a.mine ? 'mine' : 'theirs', zone: 'monsters', index: a.attackerIndex, card: a.attacker } : null; }],
   [/^a face-(?:up|down) (?:Defense Position )?"([^"]+)" monster(?: you control)?(?:, except "([^"]+)",)? is selected as an attack target$/i, (m, x) => { const d = x.f.declared, t = d && d.targetId != null && monstersOf(x.f.now.mine).find((y) => isIt(y.c, d.targetId)); return t && String(t.c.name).includes(m[1]) && t.c.name !== m[2] && /^a face-up/i.test(m[0]) === !t.c.set && (!/Defense Position/i.test(m[0]) || t.c.defensePosition) ? { side: 'mine', zone: 'monsters', index: d.targetIndex, card: t.c } : null; }],
   [/^you draw a Normal Monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => /Normal/.test(a.card.type || '')) ? true : null)],
-  [/^you draw a monster in your Draw Phase$/i, (m, x) => (x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me && drew(x.f).some((a) => isMonster(a.card)) ? true : null)],
+  [/^you draw a monster in your Draw Phase$/i, (m, x) => { const got = x.f.duel.phase === 'draw' && x.f.duel.turnPlayer === x.f.me ? drew(x.f).filter((a) => isMonster(a.card)) : []; return got.length ? { cards: got.map((a) => copyKey(a.card)) } : null; }],
   // Attacks.
   [/^(an opponent's|an?|your opponent's?|your opponent) (.*?)(?:monster )?declares an? (direct )?attack(?: on an? (.+?) monster you control)?(?:,? while (.+))?$/i, (m, x) => {
     const a = x.f.declared;

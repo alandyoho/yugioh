@@ -93,7 +93,7 @@ export default {
         { do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: true, upTo: false }, to: 'deck' },
         { do: 'draw', n: 9 }, // MOVED_N in card-actions.js (not imported: it imports this file)
       ],
-      note: null, from: ['spelltraps'],
+      note: null, from: ['spelltraps'], ownNeeds: { ownHand: true },
     }],
   },
   'Roulette Barrel': {

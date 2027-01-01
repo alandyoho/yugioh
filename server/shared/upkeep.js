@@ -82,10 +82,12 @@ export function upkeepOptions(board, entry, cost) {
 }
 
 // The turn player's face-up cards that cost LP to keep now: [{ board, row, index, id, name, pay, mandatory }].
-export function upkeepDue(room) {
+// off: the other player's cards that must be paid for in "the Standby Phase", whoever's it is (Imperial Order).
+export function upkeepDue(room, off = false) {
   const duel = room && room.duel;
   if (!duel || !duel.turnPlayer) return [];
-  const board = room.host === duel.turnPlayer ? 'hostBoard' : room.opponent === duel.turnPlayer ? 'guestBoard' : null;
+  const turns = room.host === duel.turnPlayer ? 'hostBoard' : room.opponent === duel.turnPlayer ? 'guestBoard' : null;
+  const board = off && turns ? (turns === 'hostBoard' ? 'guestBoard' : 'hostBoard') : turns;
   const b = board && room[board];
   if (!b) return [];
   const out = [];
@@ -96,7 +98,7 @@ export function upkeepDue(room) {
     if (!exists(c) || c.set || c.negated) continue;
     const u = upkeepOf(c);
     if (free && u && u.pay && row === 'm1' && /Archfiend/.test(c.name || '')) continue;
-    if (u && u.phase === duel.phase) out.push({ board, row, index: i, id: c.id, ...uidOf(c), name: c.name, turn: duel.turn, ...u });
+    if (u && u.phase === duel.phase && (!off || (u.mandatory && /during the Standby Phase, you must pay/i.test(c.desc || '')))) out.push({ board, row, index: i, id: c.id, ...uidOf(c), name: c.name, turn: duel.turn, ...u });
   }
   return out;
 }
@@ -157,6 +159,10 @@ export function applyUpkeepRule(previous, next) {
   const was = previous && previous.duel;
   if (duel.phase !== 'standby' && duel.phase !== 'end') return duel.upkeep ? { ...next, duel: { ...duel, upkeep: null } } : next;
   if (was && was.phase === duel.phase && was.turn === duel.turn) return duel.event ? battleScarred(next, [].concat(duel.event)) : next;
+  for (const entry of upkeepDue(next, true)) {
+    const r = resolveUpkeep(next[entry.board], entry, true, next[entry.board === 'hostBoard' ? 'host' : 'opponent']);
+    next = { ...next, [entry.board]: r.board, duel: { ...next.duel, ...(r.event ? { event: [...[].concat(next.duel.event || []), r.event] } : {}) } };
+  }
   const due = upkeepDue(next);
   if (!due.length) return next;
   const board = due[0].board;
@@ -168,8 +174,8 @@ export function applyUpkeepRule(previous, next) {
     b = r.board;
     if (r.event) events.push(r.event);
   }
-  const ev = duel.event;
+  const ev = next.duel.event;
   const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
   const waiting = due.filter((e) => !e.mandatory).map(({ mandatory: _, ...e }) => e);
-  return battleScarred({ ...next, [board]: b, duel: { ...duel, upkeep: waiting.length ? waiting : null, ...(events.length ? { event: [...before, ...events] } : {}) } }, events);
+  return battleScarred({ ...next, [board]: b, duel: { ...next.duel, upkeep: waiting.length ? waiting : null, ...(events.length ? { event: [...before, ...events] } : {}) } }, events);
 }
