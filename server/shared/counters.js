@@ -261,7 +261,7 @@ export function counterEvents(before, after) {
 
 // The attack went through: it wasn't stopped, negated or ended by an effect (which leave an event).
 const ENDED_EARLY = /stop|cancel|gone|negat|effect|special|undo/i;
-const fought = (before, after) => {
+export const fought = (before, after) => {
   const now = JSON.stringify(after.duel.event || null);
   return now === JSON.stringify(before.duel.event || null) || ![].concat(after.duel.event || []).some((e) => e && ENDED_EARLY.test(e.kind || ''));
 };

@@ -18,7 +18,7 @@ import { RESPONSES, firstDirect, firstDirectNow } from './attack-responses.js';
 import { currentStats } from './stats.js';
 import { findMoments } from './moments.js';
 import { followUpEffect, AFTER_BATTLE } from './activation-responses.js';
-import { counterRules, lpRules } from './counters.js';
+import { counterRules, lpRules, fought } from './counters.js';
 import { upkeepOf } from './upkeep.js';
 import { countdownOf } from './countdowns.js';
 import { revivalOf, leftFits } from './revivals.js';
@@ -451,6 +451,19 @@ export function findTriggers(before, after, { me, board }) {
     });
   }
 
+  // Whether the finished attack's two monsters battled: both were there for it, and it wasn't stopped,
+  // ended by the server (saving.js, which only logs it) or turned on another monster (clashBattle).
+  const endedIn = (room) => ((room.duel.log || []).filter((l) => l && /^The attack ended/.test(l.text || ''))).map((l) => l.at);
+  const clashedNow = (c) => c.clashed != null && (c.clashed === true || c.clashed === finished.at);
+  const wereThere = () => { const from = finished.by === me ? board : other, to = finished.by === me ? other : board; return isIt(on(((before[from] || {}).m1 || [])[finished.attackerIndex]), finished.attackerId) && isIt(on(((before[to] || {}).m1 || [])[finished.targetIndex]), finished.targetId); };
+  const battleHeld = !!finished && finished.targetId != null && fought(before, after) && wereThere()
+    && !endedIn(after).some((at) => !endedIn(before).includes(at))
+    && ![board, other].some((b) => arrivals((before[b] || {}).graveyard, (after[b] || {}).graveyard).some((a) => isIt(a.card, finished.attackerId) && clashedNow(a.card)));
+  // Red-Eyes Zombie Dragon: only for a monster of its Type (effect.battledRace). Brain Golem: a LIGHT
+  // monster; Alien Hunter: one with an A-Counter.
+  const killFits = (dead) => (e) => (!e.battledRace || String(dead.race || '').toLowerCase() === e.battledRace.toLowerCase())
+    && (!e.battledAttribute || dead.attribute === e.battledAttribute) && (!e.battledACounter || (!!dead.aCounter && Number(dead.counters) > 0));
+
   // Destroyed a monster by battle: your attack's target went to its owner's graveyard and your
   // attacker is still on the field.
   const attack = before.duel.pendingAttack;
@@ -461,16 +474,23 @@ export function findTriggers(before, after, { me, board }) {
     const toGraveyard = [other, board].some((b) => arrivals((before[b] || {}).graveyard, (after[b] || {}).graveyard).some((a) => isIt(a.card, attack.targetId)));
     const attacker = on((now.m1 || [])[attack.attackerIndex]);
     if (target && !(stillThere && sameCopy(stillThere, target)) && toGraveyard && isIt(attacker, attack.attackerId)) {
-      // Red-Eyes Zombie Dragon: only for a monster of its Type (effect.battledRace).
-      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, attack.targetId, board, other) }, `destroyed ${target.name} by battle`,
-        (e) => (!e.battledRace || String(target.race || '').toLowerCase() === e.battledRace.toLowerCase())
-          // Brain Golem: a LIGHT monster; Alien Hunter: one with an A-Counter.
-          && (!e.battledAttribute || target.attribute === e.battledAttribute) && (!e.battledACounter || (!!target.aCounter && Number(target.counters) > 0)));
+      add(attacker, 'battleKill', { zone: 'monsters', index: attack.attackerIndex, battled: locate(after, attack.targetId, board, other) }, `destroyed ${target.name} by battle`, killFits(target));
+    }
+  }
+  // ... or your monster was attacked, and destroyed the attacker (Nova Master, Volcanic Doomfire). Not
+  // what only an attacker can do: attack again ("this attacking card": Nitro Warrior), or "When this
+  // card attacks ..." (Ally of Justice Field Marshal).
+  if (battleHeld && finished.by !== me) {
+    const dead = on(before[other].m1[finished.attackerIndex]), killer = on((now.m1 || [])[finished.targetIndex]);
+    const at = locate(after, finished.attackerId, board, other);
+    if (killer && !killer.set && isIt(killer, finished.targetId) && at && at.zone === 'graveyard') {
+      add(killer, 'battleKill', { zone: 'monsters', index: finished.targetIndex, battled: at }, `destroyed ${dead.name} by battle`,
+        (e) => !e.selfAttacked && !(e.steps || []).some((s) => s.do === 'attackTwice') && killFits(dead)(e));
     }
   }
   // Armory Arm: "If that target destroys a monster by battle and sends it to the Graveyard": your card
   // equipped to a monster that just did, in either player's attack.
-  if (finished && finished.targetId != null) {
+  if (battleHeld) {
     for (const [killer, dead] of [[finished.attackerId, finished.targetId], [finished.targetId, finished.attackerId]]) {
       const at = locate(after, dead, board, other), by = locate(after, killer, board, other);
       if (!at || at.zone !== 'graveyard' || !by || by.zone !== 'monsters') continue;

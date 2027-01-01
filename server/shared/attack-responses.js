@@ -382,7 +382,8 @@ export function clashBattle({ mine, theirs, duel, stat, me, chosen = null }) {
     t.m1[i] = emptySlot(); names.push(c.name);
     const { xyzMaterials, ...body } = c;
     for (const k of xyzMaterials || []) (k.user === me ? m : t).graveyard.push(leaving(k));
-    if (!c.isToken) home.graveyard.push({ ...leaving(body), destroyedTurn: duel.turn });
+    // clashed: this attack's target didn't destroy it (triggers.js).
+    if (!c.isToken) home.graveyard.push({ ...leaving(body), destroyedTurn: duel.turn, clashed: pending.at || true });
   }
   t.lifePoints = Math.max(0, lp(t) - hurt);
   return { mine: m, theirs: t, names, hurt, against: to.card.name, by: a.name };
