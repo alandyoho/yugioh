@@ -35,6 +35,7 @@ const middle = (box, root) => ({ x: box.x - root.x + box.width / 2, y: box.y - r
 
 function LessonPage({ navigation, user }) {
   const lesson = lessonOf(navigation.getParam('lesson'));
+  const { coach = 'juno' } = lesson; // who teaches it, and says the hints added here
   const reduce = useReduceMotion();
   const [at, setAt] = useState(0);
   const [board, setBoard] = useState(lesson.steps[0].board);
@@ -202,7 +203,7 @@ function LessonPage({ navigation, user }) {
       const choice = await new Promise((resolve) => showMenu({ title: `${what}. Respond?`, options: [...names, 'Don’t respond'], cancelButtonIndex: names.length }, resolve));
       if (choice < names.length && !step.letIn) { answer = answers[choice]; break; }
       if (choice >= names.length && !step.answer) break;
-      setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+      setLine({ who: coach, mood: 'hint', say: step.wrong });
       await wait(2200);
     }
     if (!live.current) return null;
@@ -254,7 +255,7 @@ function LessonPage({ navigation, user }) {
     const planned = judge(step, board, { ...move, replies: step.respond || [] });
     if (planned.ok === false && !planned.stuck) {
       refusedAt(move.type === 'attack' ? null : `back-${move.zone}`);
-      setLine({ who: 'juno', mood: 'hint', say: planned.say });
+      setLine({ who: coach, mood: 'hint', say: planned.say });
       return null;
     }
     setBusy(true);
@@ -320,7 +321,7 @@ function LessonPage({ navigation, user }) {
       if (!live.current) return null;
       const k = can[choice];
       if (step.use && (k ? !step.use.includes(k) : used.length < step.use.length)) {
-        setLine({ who: 'juno', mood: 'hint', say: step.wrongUse });
+        setLine({ who: coach, mood: 'hint', say: step.wrongUse });
         await wait(2200);
         continue;
       }
@@ -347,7 +348,7 @@ function LessonPage({ navigation, user }) {
     if (verdict.ok) next();
     else if (move.type === 'end') setLine(vexSays(verdict));
     // It was asking for a target, and now it has one.
-    else if (aiming) setLine({ who: 'juno', mood: 'calm', say: `Done. Vex has ${verdict.board.vex} Life Points left.` });
+    else if (aiming) setLine({ who: coach, mood: 'calm', say: `Done. Vex has ${verdict.board.vex} Life Points left.` });
   };
 
   const tryMove = async (asked) => {
@@ -376,7 +377,7 @@ function LessonPage({ navigation, user }) {
     const verdict = judge(step, board, move);
     if (verdict.ok === false && !verdict.stuck) {
       refusedAt(move.type === 'activate' || move.type === 'cast' ? `back-${move.zone}` : move.zone ?? null);
-      setLine({ who: 'juno', mood: 'hint', say: verdict.say });
+      setLine({ who: coach, mood: 'hint', say: verdict.say });
       return;
     }
     setBusy(true);
@@ -430,15 +431,15 @@ function LessonPage({ navigation, user }) {
     setBoard(begun.current);
     setPicked(null);
     setBusy(false);
-    setLine(step.hint ? { who: 'juno', mood: 'hint', say: step.hint } : step);
+    setLine(step.hint ? { who: coach, mood: 'hint', say: step.hint } : step);
   };
 
   const summonAt = async (k, zone) => {
-    if (step.act !== 'solve' && step.act !== 'survive' && step.act !== 'summon' && step.act !== 'refused') return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (step.act !== 'solve' && step.act !== 'survive' && step.act !== 'summon' && step.act !== 'refused') return setLine({ who: coach, mood: 'hint', say: step.wrong });
     // Not allowed whichever way it's played: say so without asking how.
     const no = refuse(board, { type: 'summon', card: k, zone, how: 'atk' });
     if (no) {
-      if (step.act === 'refused' && step.card !== k) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+      if (step.act === 'refused' && step.card !== k) return setLine({ who: coach, mood: 'hint', say: step.wrong });
       return tryMove({ type: 'summon', card: k, zone, how: 'atk' });
     }
     const tributes = tributeZones(board, k, zone).map((z) => CARDS[board.mine[z].k].name);
@@ -462,7 +463,7 @@ function LessonPage({ navigation, user }) {
   // An Extra Deck monster dropped on one of your zones. An Xyz Monster goes on top of its first material.
   const specialAt = (k, zone) => {
     const here = board.mine[zone];
-    if (!['special', 'solve', 'refused'].includes(step.act) || (step.card && k !== step.card)) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (!['special', 'solve', 'refused'].includes(step.act) || (step.card && k !== step.card)) return setLine({ who: coach, mood: 'hint', say: step.wrong });
     if (CARDS[k].from === 'fusion' || (CARDS[k].from === 'xyz' && !here)) return tryMove({ type: 'special', card: k, zones: [], zone });
     return setChoosing({ card: k, zone, zones: here ? [zone] : [] });
   };
@@ -494,7 +495,7 @@ function LessonPage({ navigation, user }) {
   };
   // Uses a Spell. When it could go on more than one card, that's asked first.
   const useSpell = (k, move) => {
-    if (step.act === 'cast' && k !== step.card) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (step.act === 'cast' && k !== step.card) return setLine({ who: coach, mood: 'hint', say: step.wrong });
     // With its monster in the hand, what to Tribute is asked next.
     if (CARDS[k].makes && refuse(board, move) === 'offer') return setChoosing({ card: CARDS[k].makes, spell: move, zones: [], hand: [] });
     if (k === 'poly' && !refuse(board, move)) {
@@ -519,19 +520,19 @@ function LessonPage({ navigation, user }) {
     if (refuse(board, move) || !targets || targets.length < 2) return tryMove({ ...move, target: targets ? targets[0] : null });
     setPicked(null);
     setAiming({ move, targets });
-    return setLine({ who: 'juno', mood: 'hint', say: targets[0].side === 'foe' ? `Now tap the monster ${CARDS[k].name} should ${k === 'shrink' ? 'weaken' : 'destroy'}.` : `Now tap the monster ${CARDS[k].name} should go on.` });
+    return setLine({ who: coach, mood: 'hint', say: targets[0].side === 'foe' ? `Now tap the monster ${CARDS[k].name} should ${k === 'shrink' ? 'weaken' : 'destroy'}.` : `Now tap the monster ${CARDS[k].name} should go on.` });
   };
   // Uses a monster's effect. A Tribute is chosen first, and it can be the monster itself.
   const useMonster = (z) => {
     const { k } = board.mine[z], move = { type: 'effect', zone: z };
-    if (step.act === 'effect' && k !== step.card) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (step.act === 'effect' && k !== step.card) return setLine({ who: coach, mood: 'hint', say: step.wrong });
     if (CARDS[k].use !== 'tribute' || refuse(board, move)) return tryMove(move);
     setPicked(null);
     setAiming({ move, targets: board.mine.map((m, zone) => (m ? { side: 'mine', zone } : null)).filter(Boolean) });
-    return setLine({ who: 'juno', mood: 'hint', say: `Now tap the monster to Tribute. It can even be ${CARDS[k].name}.` });
+    return setLine({ who: coach, mood: 'hint', say: `Now tap the monster to Tribute. It can even be ${CARDS[k].name}.` });
   };
   const castAt = (k, zone) => {
-    if (!['cast', 'place', 'solve', 'survive', 'refused'].includes(step.act)) return setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    if (!['cast', 'place', 'solve', 'survive', 'refused'].includes(step.act)) return setLine({ who: coach, mood: 'hint', say: step.wrong });
     if (board.back[zone]) return tryMove({ type: 'place', card: k, zone });
     const choices = CARDS[k].sort === 'Trap' ? ['Set'] : ['Activate', 'Set'];
     return showMenu({ title: CARDS[k].name, options: [...choices, 'Cancel'], cancelButtonIndex: choices.length }, (i) => {
@@ -593,29 +594,29 @@ function LessonPage({ navigation, user }) {
       const rows = await Promise.all(backs.current.map(measure));
       const to = rows.findIndex((box) => holds(box, x, y));
       if (to >= 0) castAt(k, to);
-      else setLine({ who: 'juno', mood: 'hint', say: 'Drop it on one of your Spell & Trap Zones, the row behind your monsters.' });
+      else setLine({ who: coach, mood: 'hint', say: 'Drop it on one of your Spell & Trap Zones, the row behind your monsters.' });
       return;
     }
     const boxes = await Promise.all(zones.current.map(measure));
     const zone = boxes.findIndex((box) => holds(box, x, y));
     if (zone >= 0) summonAt(k, zone);
-    else setLine({ who: 'juno', mood: 'hint', say: 'Drop it on one of your Monster Zones.' });
+    else setLine({ who: coach, mood: 'hint', say: 'Drop it on one of your Monster Zones.' });
   };
   const dropExtra = async (k, x, y) => {
     const boxes = await Promise.all(zones.current.map(measure));
     const zone = boxes.findIndex((box) => holds(box, x, y));
     if (zone >= 0) specialAt(k, zone);
-    else setLine({ who: 'juno', mood: 'hint', say: 'Drop it on one of your Monster Zones.' });
+    else setLine({ who: coach, mood: 'hint', say: 'Drop it on one of your Monster Zones.' });
   };
   const dropMine = async (from, x, y) => {
     if (choosing) return;
     const [his, ...boxes] = await Promise.all([side.current, ...foes.current].map(measure));
     if (holds(his, x, y, 24)) attackFrom(from, boxes.findIndex((box) => holds(box, x, y)));
-    else setLine({ who: 'juno', mood: 'hint', say: 'Drag it up to Vex’s side to attack.' });
+    else setLine({ who: coach, mood: 'hint', say: 'Drag it up to Vex’s side to attack.' });
   };
   const tapHand = (k) => {
     if (step.act === 'pick') {
-      if (k !== step.card) { haptic('warning'); return setLine({ who: 'juno', mood: 'hint', say: step.wrong }); }
+      if (k !== step.card) { haptic('warning'); return setLine({ who: coach, mood: 'hint', say: step.wrong }); }
       haptic('light');
       return next();
     }
@@ -630,7 +631,7 @@ function LessonPage({ navigation, user }) {
     setReading(null);
     if (step.act !== 'read') return;
     if (k === step.card) next();
-    else setLine({ who: 'juno', mood: 'hint', say: step.wrong });
+    else setLine({ who: coach, mood: 'hint', say: step.wrong });
   };
   const answer = () => { setAnswered(true); setLine({ who: step.who, mood: step.who === 'vex' ? 'shock' : 'joy', say: asked.why }); };
 
@@ -683,9 +684,9 @@ function LessonPage({ navigation, user }) {
           <>
             <Text style={styles.lessonTitle}>{lesson.title}</Text>
             <View style={styles.talkTop}><Speech ref={speech} line={said} onNext={onNext} reduce={reduce} /></View>
-            {step.deal ? <Deal key={at} deal={step.deal} onRight={answer} onWrong={(say) => setLine({ who: 'juno', mood: 'hint', say })} /> : null}
-            {step.trim ? <Trim key={at} trim={step.trim} onRight={answer} onSay={(mood, say) => setLine({ who: 'juno', mood, say })} onRead={setReading} /> : null}
-            {step.ask || step.order ? <Question key={at} step={step} onRight={answer} onWrong={() => setLine({ who: 'juno', mood: 'hint', say: step.order ? 'Not that one yet. What has to come first?' : 'Not quite. Have another look.' })} /> : null}
+            {step.deal ? <Deal key={at} deal={step.deal} onRight={answer} onWrong={(say) => setLine({ who: coach, mood: 'hint', say })} /> : null}
+            {step.trim ? <Trim key={at} trim={step.trim} onRight={answer} onSay={(mood, say) => setLine({ who: coach, mood, say })} onRead={setReading} /> : null}
+            {step.ask || step.order ? <Question key={at} step={step} onRight={answer} onWrong={() => setLine({ who: coach, mood: 'hint', say: step.order ? 'Not that one yet. What has to come first?' : 'Not quite. Have another look.' })} /> : null}
           </>
         ) : (
           <>
@@ -791,7 +792,7 @@ function LessonPage({ navigation, user }) {
       {finished ? (
         <View style={styles.cover} accessibilityViewIsModal>
           <DuelWindow style={styles.window}>
-            <Image source={lesson.final ? PORTRAITS.vex.respect : PORTRAITS.juno.joy} style={styles.finishPicture} />
+            <Image source={lesson.final ? PORTRAITS.vex.respect : PORTRAITS[coach].joy} style={styles.finishPicture} />
             <Text style={type.heading}>{lesson.final ? lesson.title : 'Lesson complete'}</Text>
             <Text style={styles.finishText}>{finished.text}</Text>
             <UnitBadge unit={finished.unit} />

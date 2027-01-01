@@ -1,5 +1,5 @@
-// The tutorial's lessons. Vex, the rival, says the wrong idea out loud; Juno, the mentor, gives
-// every instruction. A lesson is a list of steps, done in order:
+// The tutorial's lessons. Vex, the rival, says the wrong idea out loud; Juno, the mentor (or Han, standing
+// in for him), gives every instruction. A lesson is a list of steps, done in order:
 //   { say, who, mood }                                      a line; a tap goes on
 //   { act: 'read' | 'pick', card, say }                     hold a card to read it / tap the right one
 //   { act: 'summon' | 'attack', card, say, wrong, guide }   one move. guide: finger, arrow and glow
@@ -36,6 +36,9 @@ import { makeBoard } from './engine.js';
 
 const vex = (mood, say, more) => ({ who: 'vex', mood, say, ...more });
 const juno = (mood, say, more) => ({ who: 'juno', mood, say, ...more });
+// Takes over some lessons while Juno's on vacation: kind to the player, hard on Vex ('stern' is for him).
+// Such a lesson has coach: 'han', so he also says the hints LessonPage.js adds.
+const han = (mood, say, more) => ({ who: 'han', mood, say, ...more });
 
 const zero = {
   id: 'zero', title: 'Zero Means Zero', icon: 'heart', about: 'Life Points and attacking',
@@ -187,20 +190,25 @@ const surprise = {
 };
 
 const price = {
-  id: 'price', title: 'Pay the Price', icon: 'layers', about: 'Tributes for big monsters',
+  id: 'price', coach: 'han', title: 'Pay the Price', icon: 'layers', about: 'Tributes for big monsters',
   steps: [
     vex('smug', 'Look at all those stars in your hand. Shame you can’t use them.', { board: makeBoard({ vex: 600, mine: { 2: 'fang' }, foe: { 2: 'raider' }, hand: ['skull', 'dragon'], positions: true }) }),
-    juno('calm', 'Levels 1 to 4 are free. Levels 5 and 6 cost one of your monsters. Level 7 and up costs two.'),
-    juno('hint', 'Blue-Eyes is Level 8. Try to Summon it.', { act: 'refused', why: 'tributes', card: 'dragon', wrong: 'Drag Blue-Eyes White Dragon onto your side.' }),
-    juno('calm', 'It needs two Tributes, and you only have Silver Fang.'),
-    juno('hint', 'Summoned Skull is Level 6. Drag it onto Silver Fang to Tribute it.', { act: 'summon', card: 'skull', guide: true, wrong: 'Summoned Skull is the one you can afford.', wrongHow: 'Set, it couldn’t attack this turn. Choose Tribute Summon.' }),
+    han('calm', 'Yoroshiku, {name}! I’m Han. Juno’s on vacation, so I’m your sensei today. I’ve heard good things about you.'),
+    han('stern', 'I’ve heard about you too, Vex.'),
+    vex('shock', 'I never thought I’d say this. When’s Juno back?'),
+    han('calm', 'Levels 1 to 4 are free. Levels 5 and 6 cost one of your monsters. Level 7 and up costs two.'),
+    han('hint', 'Blue-Eyes is Level 8. Try to Summon it. Go on, aim high.', { act: 'refused', why: 'tributes', card: 'dragon', wrong: 'Drag Blue-Eyes White Dragon onto your side.' }),
+    han('calm', 'It needs two Tributes, and you only have Silver Fang. No harm done. I’ve got a better idea.'),
+    han('hint', 'Summoned Skull is Level 6. Drag it onto Silver Fang to Tribute it.', { act: 'summon', card: 'skull', guide: true, wrong: 'Summoned Skull is the one you can afford.', wrongHow: 'Set, it couldn’t attack this turn. Choose Tribute Summon.' }),
     vex('shock', 'You gave up a perfectly good dog for THAT?'),
-    juno('hint', '2500 against 1900, and he has 600 left. Attack!', { act: 'attack', card: 'skull', guide: true, wrong: 'Drag Summoned Skull onto Vorse Raider.' }),
-    juno('joy', 'Exactly 600. One small monster, one big finish.'),
-    juno('calm', 'How many Tributes does a Level 5 monster need?', { ask: { options: ['None', 'One', 'Two'], answer: 1, why: 'One. Levels 5 and 6 cost one.' } }),
-    juno('calm', 'You Tribute Summoned this turn. Can you Normal Summon another monster?', { ask: { options: ['Yes, a small one', 'No, a Tribute Summon is your Normal Summon'], answer: 1, why: 'Right. It’s a Normal Summon with a price.' } }),
+    han('stern', 'The dog did more for {name} than you’ve done all day.'),
+    han('hint', '2500 against 1900, and he has 600 left. Ganbatte! You can do this. Attack!', { act: 'attack', card: 'skull', guide: true, wrong: 'Drag Summoned Skull onto Vorse Raider.' }),
+    han('joy', 'Exactly 600! One small monster, one big finish. I knew you had it.'),
+    han('calm', 'How many Tributes does a Level 5 monster need?', { ask: { options: ['None', 'One', 'Two'], answer: 1, why: 'One. Levels 5 and 6 cost one.' } }),
+    han('calm', 'You Tribute Summoned this turn. Can you Normal Summon another monster?', { ask: { options: ['Yes, a small one', 'No, a Tribute Summon is your Normal Summon'], answer: 1, why: 'Right. It’s a Normal Summon with a price.' } }),
     vex('smug', 'So the best Deck is all giant dragons.', { ask: { options: ['He’s right', 'He’s wrong: with no small monsters, there’s nothing to Tribute'], answer: 1, why: '...That explains last week.' } }),
-    juno('joy', 'Small monsters aren’t weak. They’re how the big ones get here.'),
+    han('stern', 'It explains every week, Vex.'),
+    han('joy', 'Small monsters aren’t weak. They’re how the big ones get here. Otsukare, {name}. Great work today.'),
   ],
 };
 
@@ -389,19 +397,21 @@ const first = {
 };
 
 const fuel = {
-  id: 'cards-are-fuel', title: 'Cards Are Fuel', icon: 'layers', about: 'Making cards count',
+  id: 'cards-are-fuel', coach: 'han', title: 'Cards Are Fuel', icon: 'layers', about: 'Making cards count',
   steps: [
     vex('smug', 'Two monsters. You have none. Do the math.', { board: makeBoard({ vex: 1900, foe: { 1: 'ox', 3: 'doll' }, hand: ['fissure', 'darkhole', 'raider'], phase: 'main1', spells: true }) }),
-    juno('calm', 'Every card you play is one you don’t have later. So make each one count.', { lit: 'hand' }),
-    juno('hint', 'He has 1900 Life Points. Win this turn.', { act: 'solve', hint: 'One of your Spells can deal with both his monsters. When should you Summon?', lose: ['juno', 'hint', 'Not this time. Which card trades for two, and what does it do to your own monster?'] }),
-    juno('joy', 'One Dark Hole for two monsters. That’s a good trade.'),
-    juno('hint', 'Here you Summoned first. Use Dark Hole now.', { board: makeBoard({ vex: 1900, mine: { 2: 'raider' }, foe: { 1: 'ox', 3: 'doll' }, hand: ['darkhole'], phase: 'main1', spells: true }), act: 'cast', card: 'darkhole', wrong: 'Activate Dark Hole.', wrongHow: 'Choose Activate.' }),
-    juno('calm', 'It said ALL monsters, and that includes yours. The order you play cards in matters.'),
-    juno('hint', 'Don’t hoard them either. You can only keep six, and this is seven. Tap one to discard it.', { board: makeBoard({ hand: ['ox', 'skull', 'elf', 'dragon', 'fang', 'fissure', 'typhoon'], phase: 'end', spells: true, turns: 9 }), act: 'discard', wrong: 'Tap a card in your hand to discard it.' }),
-    juno('calm', 'That only happens in your End Phase. During your turn, you can hold as many as you like.'),
-    juno('calm', 'Your Deck is empty, and it’s your Draw Phase. What happens?', { ask: { options: ['Nothing. You play with what you have', 'You shuffle your Graveyard into your Deck', 'You lose'], answer: 2, why: 'Right. If you have to draw and can’t, you lose.' } }),
+    han('stern', 'Yare yare. You did math, Vex? Sit down before you hurt yourself.'),
+    han('calm', 'It’s Han again. Every card you play is one you don’t have later, {name}. So make each one count.', { lit: 'hand' }),
+    han('hint', 'He has 1900 Life Points. Win this turn. I know you can see it.', { act: 'solve', hint: 'One of your Spells can deal with both his monsters. When should you Summon?', lose: ['han', 'hint', 'So close. Which card trades for two, and what does it do to your own monster?'] }),
+    han('joy', 'One Dark Hole for two monsters. Sugoi! What a trade. You’re a natural.'),
+    han('hint', 'Here you Summoned first. Use Dark Hole now.', { board: makeBoard({ vex: 1900, mine: { 2: 'raider' }, foe: { 1: 'ox', 3: 'doll' }, hand: ['darkhole'], phase: 'main1', spells: true }), act: 'cast', card: 'darkhole', wrong: 'Activate Dark Hole.', wrongHow: 'Choose Activate.' }),
+    han('calm', 'It said ALL monsters, and that includes yours. The order you play cards in matters.'),
+    han('hint', 'Don’t hoard them either. You can only keep six, and this is seven. Tap one to discard it.', { board: makeBoard({ hand: ['ox', 'skull', 'elf', 'dragon', 'fang', 'fissure', 'typhoon'], phase: 'end', spells: true, turns: 9 }), act: 'discard', wrong: 'Tap a card in your hand to discard it.' }),
+    han('calm', 'That only happens in your End Phase. During your turn, you can hold as many as you like.'),
+    han('calm', 'Your Deck is empty, and it’s your Draw Phase. What happens?', { ask: { options: ['Nothing. You play with what you have', 'You shuffle your Graveyard into your Deck', 'You lose'], answer: 2, why: 'Right. If you have to draw and can’t, you lose.' } }),
     vex('smug', 'I play my whole hand every turn. Efficient.', { ask: { options: ['He’s right', 'He’s wrong: then he has nothing left when things change'], answer: 1, why: 'I wondered why my turns got so short.' } }),
-    juno('joy', 'Trade one for two, and you’ll still have cards when he’s run out.'),
+    han('stern', 'We all wondered, Vex. Then we stopped.'),
+    han('joy', 'Trade one for two, and you’ll still have cards when he’s run out. You’re thinking like a champion.'),
   ],
 };
 
@@ -584,18 +594,21 @@ const doTheMath = {
 };
 
 const together = {
-  id: 'better-together', title: 'Better Together', icon: 'git-merge', about: 'Fusion Summons',
+  id: 'better-together', coach: 'han', title: 'Better Together', icon: 'git-merge', about: 'Fusion Summons',
   steps: [
     vex('smug', 'Blue-Eyes. 3000. And your field is empty. Take your time.', { board: stacked({ vex: 200, foe: { 2: 'dragon' }, hand: ['skull', 'poly', 'redeyes'], extra: ['blackskull'] }) }),
-    juno('hint', 'You have two big monsters. Try to Normal Summon Summoned Skull.', { act: 'refused', why: 'tributes', card: 'skull', wrong: 'Try Summoned Skull. Drag it onto one of your Monster Zones.' }),
-    juno('calm', 'Nothing to Tribute. But Polymerization can fuse monsters straight from your hand, whatever their Level.'),
-    juno('calm', 'A Fusion Monster names what it needs. Black Skull Dragon wants Summoned Skull and Red-Eyes Black Dragon.', { lit: 'hand' }),
-    juno('hint', 'Activate Polymerization.', { act: 'cast', card: 'poly', guide: true, wrong: 'Use Polymerization. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
-    juno('hint', '3200 ATK. Attack Blue-Eyes!', { act: 'attack', card: 'blackskull', guide: true, wrong: 'Drag Black Skull Dragon up to his side.' }),
+    han('stern', 'You’re hiding behind a dragon, Vex. I’d hide too.'),
+    han('hint', 'Juno’s off at the beach, so it’s you and me, {name}. Try to Normal Summon Summoned Skull.', { act: 'refused', why: 'tributes', card: 'skull', wrong: 'Try Summoned Skull. Drag it onto one of your Monster Zones.' }),
+    han('calm', 'Nothing to Tribute, and that’s fine. You’ve got something better: Polymerization can fuse monsters straight from your hand, whatever their Level.'),
+    han('calm', 'A Fusion Monster names what it needs. Black Skull Dragon wants Summoned Skull and Red-Eyes Black Dragon.', { lit: 'hand' }),
+    han('hint', 'Activate Polymerization.', { act: 'cast', card: 'poly', guide: true, wrong: 'Use Polymerization. Drag it to your Spell & Trap Zones.', wrongHow: 'Set, it does nothing yet. Choose Activate.' }),
+    han('hint', 'Yosh! 3200 ATK, and you made that. Attack Blue-Eyes!', { act: 'attack', card: 'blackskull', guide: true, wrong: 'Drag Black Skull Dragon up to his side.' }),
     vex('shock', 'My DRAGON! With a dragon! A dragon with a SKULL!'),
-    juno('calm', 'What did that Summon cost you?', { ask: { alone: 'You fuse two monsters from your hand with Polymerization. How many cards did that cost you?', options: ['1 card', '2 cards', '3 cards'], answer: 2, why: 'Right. Two monsters and Polymerization became one card, so make it count.' } }),
+    han('stern', 'Yes, Vex. We can all see it. Try to keep up.'),
+    han('calm', 'What did that Summon cost you?', { ask: { alone: 'You fuse two monsters from your hand with Polymerization. How many cards did that cost you?', options: ['1 card', '2 cards', '3 cards'], answer: 2, why: 'Right. Two monsters and Polymerization became one card, so make it count.' } }),
     vex('smug', 'I’ll just fuse Summoned Skull with Kuriboh. Same thing.', { ask: { shows: 'blackskull', options: ['He’s right', 'He’s wrong: the card names both monsters'], answer: 1, why: 'Black Skull... Fluffball? No? Fine.' } }),
-    juno('joy', 'Three cards became one. When it’s the right one, that’s a bargain.'),
+    han('stern', 'The names are printed on the card. In ENGLISH.'),
+    han('joy', 'Three cards became one. When it’s the right one, that’s a bargain, and you picked the right one.'),
   ],
 };
 
@@ -725,16 +738,18 @@ const finePrint = {
 const fightBoard = (more) => makeBoard({ spells: true, tricks: true, ...more });
 
 const through = {
-  id: 'straight-through', title: 'Straight Through', icon: 'chevrons-right', about: 'Piercing damage',
+  id: 'straight-through', coach: 'han', title: 'Straight Through', icon: 'chevrons-right', about: 'Piercing damage',
   steps: [
     vex('smug', 'Two monsters in Defense. Hit them all day, I lose nothing.', { board: fightBoard({ vex: 600, mine: { 1: 'gemini', 3: 'swordbeast' }, foe: { 1: { k: 'fang', pos: 'def' }, 3: { k: 'elf', pos: 'def' } } }) }),
-    juno('calm', 'Usually true. But Mad Sword Beast inflicts piercing damage: what’s left over goes through to his Life Points.', { lit: 'mine' }),
-    juno('hint', 'He has 600 left. Tap his monsters to read their DEF, and win this turn.', { act: 'solve', hint: 'Mad Sword Beast has 1400 ATK. Which of his monsters has 600 DEF less than that?', lose: ['juno', 'hint', 'Only Mad Sword Beast pierces, and it needs the weaker defender. Leave Silver Fang for it.'] }),
+    han('stern', 'Han here. Juno’s skiing, and you’re already wrong, Vex.'),
+    han('calm', 'Here’s what he forgot, {name}. Mad Sword Beast inflicts piercing damage: what’s left over goes through to his Life Points.', { lit: 'mine' }),
+    han('hint', 'He has 600 left. Tap his monsters to read their DEF, and win this turn. Trust yourself.', { act: 'solve', hint: 'Mad Sword Beast has 1400 ATK. Which of his monsters has 600 DEF less than that?', lose: ['han', 'hint', 'Good try. Only Mad Sword Beast pierces, and it needs the weaker defender. Leave Silver Fang for it.'] }),
     vex('shock', 'That was a WALL. Walls are supposed to work!'),
-    juno('joy', '1400 against 800. The other 600 went straight through.'),
-    juno('calm', 'Mad Sword Beast attacks a monster with 2000 DEF. What happens?', { ask: { shows: 'swordbeast', options: ['He takes 600', 'You take 600', 'Nobody takes damage'], answer: 1, why: 'Right. Piercing only helps when your ATK is higher.' } }),
+    han('stern', 'Mada mada, Vex. Not even close. That wasn’t a wall. That was a suggestion.'),
+    han('joy', '1400 against 800, and the other 600 went straight through. Perfectly read!'),
+    han('calm', 'Mad Sword Beast attacks a monster with 2000 DEF. What happens?', { ask: { shows: 'swordbeast', options: ['He takes 600', 'You take 600', 'Nobody takes damage'], answer: 1, why: 'Right. Piercing only helps when your ATK is higher.' } }),
     vex('smug', 'Defense Position is safe. Always. Everybody knows that.', { ask: { options: ['He’s right', 'He’s wrong: piercing damage gets through'], answer: 1, why: 'Everybody was WRONG.' } }),
-    juno('joy', 'Before you hide behind a monster, read what’s attacking it.'),
+    han('joy', 'Before you hide behind a monster, read what’s attacking it. You always do. I’ve noticed.'),
   ],
 };
 
@@ -872,16 +887,20 @@ const keepBack = {
 };
 
 const pressure = {
-  id: 'keep-the-pressure', title: 'Keep the Pressure', icon: 'trending-up', about: 'Making him answer you',
+  id: 'keep-the-pressure', coach: 'han', title: 'Keep the Pressure', icon: 'trending-up', about: 'Making him answer you',
   steps: [
     vex('smug', 'Take your time. Build a nice wall. Next turn I Tribute this for something special.', { board: planBoard({ vex: 4500, mine: { 2: 'gemini' }, foe: { 2: 'ox' }, hand: ['raider', 'soldier'], positions: true, turns: 2, plays: [{ k: 'skull', tribute: true, attacks: true, or: 'fang' }] }) }),
-    juno('calm', 'He told you his plan. He needs Battle Ox for it. What if Battle Ox isn’t there?', { lit: 'foe' }),
-    juno('hint', 'He has 4500 Life Points. Win within two turns.', { act: 'solve', hint: 'Summon a monster that can attack, and destroy Battle Ox before his turn comes.', lose: ['juno', 'hint', 'Too slow. Use both monsters to attack on both turns, and leave him nothing to Tribute.'] }),
+    han('stern', 'Who says their plan OUT LOUD, Vex?'),
+    han('calm', 'Juno’s away, but I’ve got you, {name}. He just told you his plan! He needs Battle Ox for it. What if Battle Ox isn’t there?', { lit: 'foe' }),
+    han('hint', 'He has 4500 Life Points. Win within two turns. You’re more than ready.', { act: 'solve', hint: 'Summon a monster that can attack, and destroy Battle Ox before his turn comes.', lose: ['han', 'hint', 'Almost. Use both monsters to attack on both turns, and leave him nothing to Tribute.'] }),
     vex('shock', 'I had a PLAN! It needed ONE monster!'),
-    juno('joy', 'He spent his turn on Silver Fang instead of Summoned Skull. That’s tempo: he answers you, not the other way round.'),
-    juno('calm', 'You’re ahead: two monsters against none. What do you do with your turn?', { ask: { options: ['Turn both to Defense and wait', 'Attack: every turn he gets, he can draw an answer'], answer: 1, why: 'Right. Time helps whoever is behind.' } }),
-    juno('calm', 'You’re behind: he has two strong monsters, and you have one weak one. What do you want?', { ask: { options: ['Time: Set it, and draw', 'To attack anyway'], answer: 0, why: 'Right. Slow it down until you find your answer.' } }),
+    han('stern', 'You had a wish, Vex.'),
+    han('joy', 'Sugoi, {name}! He spent his turn on Silver Fang instead of Summoned Skull. That’s tempo: he answers you, not the other way round.'),
+    han('calm', 'You’re ahead: two monsters against none. What do you do with your turn?', { ask: { options: ['Turn both to Defense and wait', 'Attack: every turn he gets, he can draw an answer'], answer: 1, why: 'Right. Time helps whoever is behind.' } }),
+    han('calm', 'You’re behind: he has two strong monsters, and you have one weak one. What do you want?', { ask: { options: ['Time: Set it, and draw', 'To attack anyway'], answer: 0, why: 'Right. Slow it down until you find your answer.' } }),
     vex('smug', 'Attacking is risky. Winners wait.', { ask: { options: ['He’s right', 'He’s wrong: when you’re ahead, waiting helps the other player'], answer: 1, why: 'I was waiting. It did NOT help.' } }),
+    han('stern', 'Nothing you do helps, Vex. That’s why I’m on this side.'),
+    han('joy', 'You set the pace, {name}, and he never caught up. I’d take you as a partner any day.'),
   ],
 };
 
