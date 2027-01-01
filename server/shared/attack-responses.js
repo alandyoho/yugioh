@@ -52,8 +52,9 @@ export const RESPONSES = {
   // "Instead of you, your opponent takes the Battle Damage you would have taken from this battle."
   'Dimension Wall': { from: 'st', modifiers: { reflectDefender: true } },
   'Enchanted Javelin': { from: 'st', gainByAtk: true },
-  'Spellbinding Circle': { from: 'st', stop: true, after: 'stay' },
-  'Shadow Spell': { from: 'st', stop: true, attackerLoses: 700, after: 'stay' },
+  // tie: the attacker can't attack or change its position while the card stays (as Nightmare Wheel).
+  'Spellbinding Circle': { from: 'st', stop: true, after: 'stay', tie: true },
+  'Shadow Spell': { from: 'st', stop: true, losesWhile: 700, after: 'stay', tie: true },
   'Kuriboh': { from: 'hand', modifiers: { noBattleDamage: true } },
   'Swift Scarecrow': { from: 'hand', stop: true, endBattle: true, directOnly: true },
   'Battle Fader': { from: 'hand', stop: true, endBattle: true, directOnly: true, after: 'summonDefense' },
@@ -77,6 +78,7 @@ export function describeResponse(entry) {
   if (entry.destroy === 'highestAtk') parts.push('destroys their highest-ATK Attack Position monster');
   if (entry.banishAttacker) parts.push('banishes the attacker');
   if (entry.returnAttacker) parts.push("returns the attacker to its owner's hand");
+  if (entry.losesWhile) parts.push(`the attacker loses ${entry.losesWhile} ATK`);
   if (entry.attackerLoses) parts.push(`the attacker loses ${entry.attackerLoses} ATK and can't attack`);
   else if (entry.after === 'stay' && entry.stop) parts.push("the attacker can't attack");
   if (entry.stop && entry.after !== 'stay') parts.push('negates the attack');
@@ -199,7 +201,7 @@ const copy = (board) => ({
 // defenderName/attackerName are usernames: a card goes to its owner's pile (card.user).
 // For an option without an entry this only does the visible part (flip the set card, discard
 // or summon the hand monster, banish the graveyard card); the player carries out the rest.
-export function applyResponse({ option, defender, attacker, pending, defenderName, attackerName, turn }) {
+export function applyResponse({ option, defender, attacker, pending, defenderName, attackerName, turn, attackerBoardName = null }) {
   let d = copy(placeFromHand(defender, option.card, option.index));
   let a = copy(attacker);
   const owner = (card) => (card.user === defenderName ? d : card.user === attackerName ? a : d);
@@ -266,6 +268,10 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
   }
   if (entry.banishAttacker) removeAttackerTo('banishedZone');
   if (entry.returnAttacker) removeAttackerTo('hand');
+  if (entry.tie && attackerCard && exists(a.m1[ai]) && !shielded(attackerCard) && d.st[option.index] && d.st[option.index].exists) {
+    a.m1[ai] = { ...a.m1[ai], chainedNoAttack: card.name };
+    if (attackerBoardName) d.st[option.index] = { ...d.st[option.index], equippedTo: { board: attackerBoardName, index: ai, id: attackerCard.id, ...(attackerCard.uid ? { uid: attackerCard.uid } : {}) } };
+  }
   if (entry.attackerLoses && attackerCard && exists(a.m1[ai]) && !shielded(attackerCard)) a.m1[ai] = { ...a.m1[ai], atk: Math.max(0, atk(a.m1[ai]) - entry.attackerLoses) };
   const power = atk(attackerCard || { atk: pending.attackerAtk });
   if (entry.damageByAtk) a.lifePoints = Math.max(0, lp(a) - power);

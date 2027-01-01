@@ -70,6 +70,8 @@ const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition
 export const MAGIC_DRAIN_ANSWER = 'Discard a Spell (against Magic Drain)';
 export const ACTIVATION_RESPONSES = {
   'Solemn Judgment': { kinds: ['spell', 'trap'], pay: 'half' },
+  // summoning: only an activation that Special Summons.
+  'Solemn Warning': { kinds: ['spell', 'trap', 'monster'], pay: 2000, destroyMonster: true, summoning: true },
   'Magic Jammer': { kinds: ['spell'], discard: 'any' },
   'Seven Tools of the Bandit': { kinds: ['trap'], pay: 1000 },
   'Cursed Seal of the Forbidden Spell': { kinds: ['spell'], discard: 'Spell' },
@@ -513,6 +515,7 @@ function responsesTo({ board, duel, pending, room }) {
     if (entry) {
       if (!entry.kinds.includes(pending.kind)) continue;
       if (entry.allLinks && chainProblem(card, pending)) continue;
+      if (entry.summoning && !pendingSummons(pending, room)) continue;
       if (entry.drawing && !pendingEffects(pending, room).some(drawsByEffect)) continue;
       if (entry.onField && pending.zone !== 'monsters') continue;
       if (entry.inGraveyard && pending.zone !== 'graveyard') continue;
@@ -1008,6 +1011,8 @@ export const AFTER_BATTLE = {
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard', say: 'Send 1 card from your hand to the graveyard' }] },
   'Reanimation Wave': { then: 'Special Summon the selected Synchro Monster from your Graveyard.', chosen: true,
     thenSteps: [{ do: 'move', pick: { from: ['graveyard'], side: 'mine', filter: { kind: 'monster', frame: 'synchro' }, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon the selected Synchro Monster from your graveyard' }] },
+  'Spellbook of Power': { then: 'You can add 1 "Spellbook" Spell from your Deck to your hand.', what: 'applies: its monster destroyed a monster by battle',
+    thenSteps: [{ do: 'move', pick: { from: ['deck'], side: 'mine', filter: { named: 'Spellbook', kind: 'spell' }, n: 1, all: false, upTo: false }, to: 'hand', optional: true, say: 'Add 1 "Spellbook" Spell from your Deck to your hand' }] },
   'Desperate Tag': { then: 'Special Summon 1 Level 4 or lower Warrior monster from your hand.', thenNeeds: [{ pile: 'hand', min: 1, filter: { kind: 'monster', race: 'Warrior', levelMax: 4 } }],
     thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'monster', race: 'Warrior', levelMax: 4 }, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon 1 Level 4 or lower Warrior monster from your hand' }] },
   'Fake Explosion': { then: 'Special Summon 1 "Summon Reactor SK" from your hand or Graveyard.' },

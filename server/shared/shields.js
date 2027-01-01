@@ -133,6 +133,7 @@ const ruleOf = (table, name) => (Object.prototype.hasOwnProperty.call(table, nam
 export const vanishes = (card, zone) => (card.set ? zone !== 'spelltraps' && isMonster(card) : has(card, 'Ghostrick'));
 export function shieldFor(card, x) {
   if (!here(card)) return null;
+  if (effect(x) && card.azureTurn && !card.set && x.turn && x.turn <= card.azureTurn) return { by: 'Azure-Eyes Silver Dragon', once: false };
   // Timidity, Ghostrick Vanish: for a turn or two after they're used (the marks are cleared in top-rules.js).
   if (effect(x)) {
     const used = (b, name, key) => !!b && [...(b.graveyard || []), ...rowOf(b, 'st')].some((c) => c && c.name === name && c[key]);

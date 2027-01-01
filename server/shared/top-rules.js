@@ -1125,6 +1125,11 @@ export function applyTopRules(previous, next, writer) {
     out = { ...out, [x.board]: { ...r.mine, m1: r.mine.m1.map((z, i) => (i === x.index ? { ...on(z), nagaTurn: null } : z)) } };
     say(`Reptilianne Naga: the ATK of ${x.c.name} became 0.`);
   }
+  // Silent Swordsman LV5: it inflicted battle damage by a direct attack.
+  if (battle && battle.targetId == null) {
+    const at = boardOf(next, battle.by), foe = at && other(at), hitter = at && fieldOf(out, at).find((x) => x.row === 'm1' && up(x.c) && x.c.name === 'Silent Swordsman LV5' && sameCopy(x.c, { id: battle.attackerId, uid: battle.attackerUid }));
+    if (hitter && (Number(next[foe].lifePoints) || 0) < (Number(previous[foe].lifePoints) || 0)) out = setSlot(out, at, 'm1', hitter.index, { ...hitter.c, hitDirect: turn });
+  }
   // The battle that just finished.
   if (battle && battle.targetId != null) {
     const mine = boardOf(next, battle.by);
@@ -1150,6 +1155,9 @@ export function applyTopRules(previous, next, writer) {
         const n = Number(gone.c.originalAtk ?? gone.c.atk) || 0;
         if (x.board === by.board && !x.c.barrierOff && n > 0) { out = heal(out, by.board, n); say(`Light Barrier: ${userOf(out, by.board)} gains ${n} LP.`); }
       }
+      // Spellbook of Power: each time its monster destroys one of the opponent's by battle this turn.
+      const book = by && by.c.powerBook && by.c.powerBook.turn === turn && gone.board !== by.board ? by.c.powerBook : null;
+      if (book) out = { ...out, duel: { ...out.duel, followUps: [...(out.duel.followUps || []).filter((x) => x && x.turn === turn), { user: book.user, id: book.id, name: 'Spellbook of Power', afterBattle: true, target: '', at: `power:${battle.at || out.duel.seq || turn}:${dead}`, turn }] } };
       // Bujintervention: the destroyed monster is banished, with every copy its player has.
       if (inGrave && by && by.c.bujinTurn === turn && Number(currentStats(previous, gone.board, gone.index).atk) >= (Number(by.c.originalAtk ?? by.c.atk) || 0)) {
         const foe = other(by.board), name = gone.c.name, same = (c) => c && c.name === name && isMonster(c);

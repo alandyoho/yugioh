@@ -4556,7 +4556,7 @@ class DraggableDuelingRoomPage extends Component {
         const runsEffect = !option.entry && !option.trick && zone && effectsUsableFrom(option.card, zone).length > 0
         // Battle Fader: its text doesn't name a position, so you choose.
         if (option.entry && option.entry.after === "summonDefense") option = { ...option, position: (await this.askChoice(option.card.name, "Special Summon it in:", ["Defense Position", "Attack Position"])) === 1 ? "attack" : "defense" }
-        const r = applyResponse({ option, defender: this.state[defenderBoard], attacker: this.state[attackerBoard], pending, defenderName: me, attackerName: pending.by, turn: duel.turn })
+        const r = applyResponse({ option, defender: this.state[defenderBoard], attacker: this.state[attackerBoard], pending, defenderName: me, attackerName: pending.by, turn: duel.turn, attackerBoardName: attackerBoard })
         const fields = {}
         for (const [name, board] of [[defenderBoard, r.defender], [attackerBoard, r.attacker]]) {
             for (const key of ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]) {

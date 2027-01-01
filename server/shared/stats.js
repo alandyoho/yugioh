@@ -470,8 +470,9 @@ export function currentStats(room, board, index) {
   if (setLive && (!set.battle || attackOn) && (!set.battlePhase || battlePhaseOn)) {
     for (const k of ['atk', 'def']) {
       if (set[k] == null) continue;
-      const by = num(set[k]) - result[k];
-      result[k] = num(set[k]);
+      const to = num(set[k]) + (set.original ? adds(gained[k]) : 0);
+      const by = to - result[k];
+      result[k] = to;
       result.changes.push({ name: monster.name, atk: k === 'atk' ? by : 0, def: k === 'def' ? by : 0 });
     }
   }

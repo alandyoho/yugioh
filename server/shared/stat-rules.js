@@ -43,6 +43,7 @@ const insect = { covers: [/it gains ATK and DEF equal to this card's ATK and DEF
 const heldDef = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.def) || 0), 0);
 const heldAtk = (own, foe, m) => [own, foe].flatMap((b) => backrow(b)).filter((x) => x.equipMonster && x.equippedTo && sameCopy(x.equippedTo, m)).reduce((n, x) => n + Math.max(0, Number(x.atk) || 0), 0);
 export const STAT_RULES = {
+  'Shadow Spell': { covers: [], change: ({ equipped }) => (equipped ? { atk: -700, def: 0 } : null) },
   // 100 more than the highest ATK among the other face-up monsters (100 when there are none).
   'The Wicked Avatar': { covers: [/^The ATK and DEF of this card are each 100 points higher than the highest face-up monster's ATK/i],
     change: ({ isSelf, base, room }) => {
