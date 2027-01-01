@@ -26,9 +26,9 @@ export default {
   'B.E.S. Tetran': some([PUT, BATTLED, CANNOT, 'Once per turn, you can remove 1 counter'], [three, ...core,
     effect('Once per turn: You can remove 1 counter from this card; destroy 1 Spell or Trap Card on the field.', [{ do: 'uncounter', n: 1, cost: true }, destroy(pick('spelltraps', 'either', CARD))], { ...MAIN, ...once(3) })]),
   'Satellite Cannon': some('At the end of the Damage Step, if this card attacked a monster', [effect('If this card attacked, after damage calculation: Its increased ATK returns to 0.', [
-    stats('self', 0, 0, null, { set: { atk: 'original', def: 'original' } })], { whenText: 'if this card has finished attacking', noResponse: true })]),
+    stats('self', 0, 0, null, { set: { atk: 'dropOwn' }, say: 'Its ATK loses what its own effect gave it' })], { whenText: 'if this card has finished attacking', noResponse: true })]),
   'Ape Fighter': some('If this card does not attack during your turn', [effect('During your End Phase, if this card did not attack this turn: The ATK it gained returns to 0.', [
-    stats('self', 0, 0, null, { set: { atk: 'original', def: 'original' } })], { trigger: 'phase', phase: 'end', turn: 'mine', noResponse: true, ownNeeds: { attackedNow: false } })]),
+    stats('self', 0, 0, null, { set: { atk: 'dropOwn' }, say: 'Its ATK loses what its own effect gave it' })], { trigger: 'phase', phase: 'end', turn: 'mine', noResponse: true, ownNeeds: { attackedNow: false } })]),
   'Chaos Goddess': { effects: [effect('Once per turn: You can send 1 LIGHT monster from your hand to the GY, then target 1 Level 5 or higher DARK monster in your GY; Special Summon that monster, but it cannot be used as Synchro Material.', [
     move(pick('hand', 'mine', { ...M, attribute: 'LIGHT' }), GY, cost), summon(pick(GY, 'mine', { ...M, attribute: 'DARK', levelMin: 5 }, { target: true }), null, { noSynchroEver: true })], { ...MAIN, ...once(0) })] },
   'Brotherhood of the Fire Fist - Lion Emperor': { effects: [effect('Once per turn: You can detach 1 Xyz Material from this card, then target 1 FIRE monster in your Graveyard; add that target to your hand, but you cannot Normal or Special Summon it, or a monster with the same name, for the rest of this turn.', [

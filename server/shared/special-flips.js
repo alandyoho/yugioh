@@ -51,7 +51,8 @@ export const SPECIAL_CARDS = {
   'Magical Mallet': { zone: 'st', text: 'Shuffle any number of cards from your hand into your Deck, then draw that many' },
   'Into the Void': { zone: 'st', text: 'With 3 or more cards in your hand: draw 1, then discard your whole hand in the End Phase' },
   'Trishula, Dragon of the Ice Barrier': { zone: 'm1', oncePerTurn: true, text: "When this card is Synchro Summoned: banish up to 1 card each from your opponent's hand (at random), field and graveyard" },
-  'Thestalos the Firestorm Monarch': { zone: 'm1', oncePerTurn: true, text: "When this card is Tribute Summoned: discard 1 random card from your opponent's hand; a monster also inflicts its Level x 100 damage" },
+  // (offered as an ordinary effect now: batch17-top.js. Kept for phones that still ask for this one.)
+  'Thestalos the Firestorm Monarch': { retired: true, zone: 'm1', oncePerTurn: true, text: "When this card is Tribute Summoned: discard 1 random card from your opponent's hand; a monster also inflicts its Level x 100 damage" },
   'Elemental HERO Prisma': { zone: 'm1', oncePerTurn: true, text: 'Reveal 1 Fusion Monster from your Extra Deck and send 1 of its listed Fusion Materials from your Deck to the graveyard: this card takes its name until the End Phase' },
 };
 // The viruses' Tribute: [attribute, ATK at least, ATK at most].
@@ -93,7 +94,7 @@ export const FUTURE_FUSION = /During your 1st Standby Phase after this card's ac
 export const EXODIA = ['Exodia the Forbidden One', 'Right Leg of the Forbidden One', 'Left Leg of the Forbidden One', 'Right Arm of the Forbidden One', 'Left Arm of the Forbidden One'];
 export const hasExodia = (hand) => EXODIA.every((n) => (hand || []).some((c) => c && c.name === n));
 export const takesNoDamage = (duel, user) => !!(duel && Array.isArray(duel.noDamage) && duel.noDamage.some((x) => x && x.user === user && duel.turn <= x.until));
-export const isSpecialCard = (card) => !!(card && Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, card.name));
+export const isSpecialCard = (card) => !!(card && Object.prototype.hasOwnProperty.call(SPECIAL_CARDS, card.name) && !SPECIAL_CARDS[card.name].retired);
 export function specialCardEffect(card) {
   const s = SPECIAL_CARDS[card.name];
   return { text: `${s.text}.`, steps: [{ do: 'special', name: card.name }], note: null, from: [s.zone === 'st' ? 'spelltraps' : 'monsters'], ...(s.oncePerTurn ? { limit: { per: 'turn', index: 0 } } : {}), ...(s.more || {}) };

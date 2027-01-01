@@ -30,7 +30,7 @@ export function modernWords(input, card) {
     // "Both players' Life Points become 3000."
     // Limits in other words.
     .replace(/\bThis effect of ("[^"]+") can only be used once per turn\./g, 'You can only use this effect of $1 once per turn.')
-    .replace(/\bThe effect of ("[^"]+") can only be activated once per turn\./g, 'You can only use the effect of $1 once per turn.')
+    .replace(/\bThe effect of ("[^"]+") can only be (?:used|activated) once per turn\./g, 'You can only use the effect of $1 once per turn.')
     // "Banish it when it leaves the field." after a Special Summon.
     .replace(/([.;])\s*(?:But )?[Bb]anish (?:it|that monster) when it leaves the field\b/g, (all, end) => `${end === '.' ? ',' : ','} but banish it when it leaves the field`)
     .replace(/\bSelect (\d) "([^"]+)" monster in your (GY|Graveyard)\. Special Summon (?:it|that monster)\b/g, 'Target $1 "$2" monster in your $3; Special Summon that target');

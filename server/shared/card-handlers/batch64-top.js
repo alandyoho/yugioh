@@ -41,7 +41,7 @@ export default {
   'Genex Ally Changer': { effects: [effect('Once per turn: You can declare 1 Attribute, then select 1 face-up monster on the field; it becomes that Attribute until the End Phase.', [
     declare('attribute'), kindly(pick('monsters', 'either', UP), { attribute: 'declared' }, 'It becomes the declared Attribute until the End Phase')], { ...once(), ...MAIN })] },
   'Genex Ally Chemistrer': { effects: [effect("During either player's turn: You can declare 1 Attribute and discard this card, then select 1 face-up \"Genex\" monster you control; it becomes that Attribute.", [
-    move({ ...SELF, from: ['hand'] }, GY, { cost: true, discard: true }), declare('attribute'), kindly(pick('monsters', 'mine', { ...UP, named: 'Genex' }), { attribute: 'declared' }, 'It becomes the declared Attribute', false)],
+    move({ ...SELF, from: ['hand'] }, GY, { cost: true, discard: true }), declare('attribute'), kindly(pick('monsters', 'mine', { ...UP, named: 'Genex' }, { target: true }), { attribute: 'declared' }, 'It becomes the declared Attribute', false)],
   { from: ['hand'], boardNeeds: [control('mine', { ...UP, named: 'Genex' })], ...ANY })] },
   'Symphonic Warrior Piaano': symphonic('race', 'Type'),
   'Symphonic Warrior Drumss': symphonic('attribute', 'Attribute'),

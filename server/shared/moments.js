@@ -196,7 +196,7 @@ function leaveSpec(t) {
   const take = (re, set) => { const m = s.match(re); if (!m) return false; s = s.replace(re, ' '); if (set) set(m); return true; };
   const head = take(/^ this (Tribute Summoned |Set |face-down |face-up (?:Attack Position )?)?card(?: (?:in (?:your|its owner's) possession|you control|on the field))* /i, (m) => { const w = (m[1] || '').trim().toLowerCase(); if (w === 'set' || w === 'face-down') spec.set = true; if (w.startsWith('face-up')) spec.faceUp = true; if (/attack/.test(w)) spec.attackPosition = true; if (w === 'tribute summoned') spec.tributeSummoned = true; });
   // "This card you control": it has to leave your side of the field (Card Trooper taken by the opponent).
-  if (head && /^ this (?:[\w-]+ )*?card you control /i.test(` ${t} `)) spec.yours = true;
+  if (head && /^ this (?:[\w-]+ )*?card (?:you control|in (?:your|its owner's) possession) /i.test(` ${t} `)) spec.yours = true;
   let ok = head;
   if (ok) {
     if (take(/ leaves the field(?=[ ,])/i, () => { spec.fromField = true; })) {
@@ -307,6 +307,8 @@ function leftBy(spec, x) {
   if (spec.materialFor && ((spec.materialFor.name && !String((x.card.materialFor || {}).name || '').includes(spec.materialFor.name)) || (spec.materialFor.attribute && (x.card.materialFor || {}).attribute !== spec.materialFor.attribute) || (spec.materialFor.race && (x.card.materialFor || {}).race !== spec.materialFor.race))) return null;
   if (spec.costOf) { const mt = x.f.duel.missedTiming; if (!(mt && hasIt(mt.uids || mt.ids, x.card) && mt.source && mt.source.attribute === spec.costOf && /Monster/.test(mt.source.type || ''))) return null; }
   if (spec.tributed) return null; // being Tributed is offered by the Tribute itself
+  // Inzektor Earwig: about the monster it was equipped to, if that is still there.
+  if (spec.equipped) for (const s of ['mine', 'theirs']) { const i = (x.f.now[s].m1 || []).findIndex((slot) => { const c = on(slot); return c && sameCopy(c, old.equippedTo); }); if (i >= 0) return { ...l, host: { side: s, zone: 'monsters', index: i, card: on(x.f.now[s].m1[i]) } }; }
   return l;
 }
 
@@ -585,7 +587,7 @@ const OTHERS = [
   }],
   // Berserker Soul.
   [/^a monster you control inflicts (\d+) or less battle damage to your opponent by a direct attack$/i, (m, x) => { const a = x.f.finished; return a && a.mine && a.direct && a.attacker && x.f.lp.theirs < 0 && -x.f.lp.theirs <= Number(m[1]) ? { damage: -x.f.lp.theirs } : null; }],
-  [/^the battle position of an? (?:face-up )?(.*?)monster you control is changed$/i, (m, x) => { const f = filterOf(m[1]); const t = f && x.f.turned.find((y) => y.side === 'mine' && fits(y.card, f)); return t ? about(t) : null; }],
+  [/^the battle position of an? (?:face-up )?(.*?)monster you control is changed$/i, (m, x) => { const f = filterOf(m[1]); const t = f && x.f.turned.concat(x.f.summons.filter((y) => y.how === 'flip')).find((y) => y.side === 'mine' && fits(y.card, f)); return t ? about(t) : null; }],
   // Chain Whirlwind: any card on the field, by an effect.
   // Shiba-Warrior Taro.
   [/^a card on the field is destroyed by battle or by a card effect$/i, (m, x) => (x.f.left.some((l) => l.field && l.destroyed && !sameCopy(l.card, x.card)) ? true : null)],
@@ -771,7 +773,7 @@ function backInExtraDeck(f) {
   if (!extra && !main) return [];
   const shown = ['mine', 'theirs'].flatMap((s) => { const b = f.now[s] || {}; return [...fieldCards(b).map((y) => y.c), ...['graveyard', 'banishedZone', 'hand'].flatMap((z) => b[z] || [])].filter(Boolean); });
   const working = [f.duel.resolving, f.duelWas.resolving].find((r) => r && !r.deciding);
-  return ['mine', 'theirs'].flatMap((s) => fieldCards(f.was[s]).filter(({ c, row }) => row === 'm1' && !c.set && !c.isToken && (/Fusion|Synchro|XYZ/i.test(c.type || '') ? extra : main && /leaves the field/i.test(c.desc || ''))
+  return ['mine', 'theirs'].flatMap((s) => fieldCards(f.was[s]).filter(({ c, row }) => (row === 'm1' || /this face-up card is removed from the field/i.test(c.desc || '')) && !c.set && !c.isToken && (/Fusion|Synchro|XYZ/i.test(c.type || '') ? extra : main && /leaves the field|removed from the field/i.test(c.desc || ''))
     && (c.user ? c.user === f.me : s === 'mine') && !shown.some((y) => sameCopy(y, c) || (y.xyzMaterials || []).some((k) => sameCopy(k, c))))
     .map((x) => ({ card: { ...x.c, exists: false, left: { turn: f.turn, to: 'deck', from: 'field', faceUp: true, materials: (x.c.xyzMaterials || []).map((k) => k && k.name).filter(Boolean) } }, side: 'mine', zone: 'deck', index: x.index, field: { ...x, s }, fromHand: false, fromDeck: false, fromGrave: false, battle: false, destroyed: false, sentBy: null, foe: null,
       by: working ? working.by : null, byOpponent: (working ? working.by : f.duel.turnPlayer) !== f.me })));
@@ -817,7 +819,9 @@ export function findMoments(before, after, { me, board }) {
       if (f.declared && f.declared.mine && w.effect.steps.some((st) => st.do === 'negateAttack')) continue;
       // Swift Scarecrow and the like are answered from the attack's own list.
       if (f.declared && !f.declared.mine && RESPONSES[p.card.name] && w.about === 'other') continue;
-      const where = hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, ...(hit.materials ? { materials: hit.materials } : {}), ...(hit.gap != null ? { gap: hit.gap } : {}), id: hit.card.id, ...uidOf(hit.card) } } : {};
+      // "(except during the Damage Step)", said about cards leaving (Sylvan Sagequoia).
+      if (w.effect.outsideDamage && (f.finished || !outsideDamage(x))) continue;
+      const where = hit !== true && hit.host ? { battled: hit.host } : hit !== true && w.about === 'other' && hit.cards ? { gained: hit.cards } : hit !== true && w.about === 'other' && ['monsters', 'graveyard', 'banished'].includes(hit.zone) ? { battled: { side: hit.side, zone: hit.zone, index: hit.index, ...(hit.materials ? { materials: hit.materials } : {}), ...(hit.gap != null ? { gap: hit.gap } : {}), id: hit.card.id, ...uidOf(hit.card) } } : {};
       // The monster it just destroyed (Winged Sage Falcos).
       if (hit.damage) where.damage = hit.damage;
       if (hit.discarded) where.discarded = hit.discarded;

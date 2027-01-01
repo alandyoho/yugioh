@@ -47,6 +47,7 @@
 //     Haunted): the server destroys the monster when the card leaves the field, and the other way
 //   banishOnLeave: the Special Summoned monster is banished when it leaves the field
 
+import { costWords } from './cost-words.js';
 import { withPrompts, withConditions } from './card-handlers/prompts.js';
 import { sameCopy, newUid, uidOf, copyKey, isIt, hasIt } from './copies.js';
 import { vacant } from './blocked-zones.js';
@@ -2049,6 +2050,14 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   // Maharaghi: marked on your own turn, or on the turn before this one.
   if (n.dezardKills && !(card && Number(card.dezardKills) >= n.dezardKills)) return `${card ? card.name : 'This card'} must have destroyed ${n.dezardKills} monsters by battle.`; // Great Dezard
   if (n.markBefore && !(card && duel && card[n.markBefore] != null && duel.turn > card[n.markBefore] && duel.turn - card[n.markBefore] <= 2)) return `${card ? card.name : 'This card'} wasn't Normal Summoned or flipped face-up since your last Draw Phase.`;
+  // Roar of the Earthbound Immortal: such a monster of yours has more ATK than the attacker.
+  if (n.beatsAttacker) {
+    const live = liveMonsters(mine, theirs), a = duel && duel.pendingAttack;
+    const foe = a && live.find((m) => m.side === 'theirs' && isIt(m.card, a.attackerUid || a.attackerId));
+    if (!foe || !live.some((m) => m.side === 'mine' && !m.card.set && matchesFilter(m.card, n.beatsAttacker) && m.atk > foe.atk)) return `You must control an "${n.beatsAttacker.named}" monster with more ATK than the attacking monster.`;
+  }
+  // Vylon Soldier: an Equip Card on it.
+  if (n.wearsEquip && !(card && [mine, theirs].some((b) => ((b && b.st) || []).map(cardIn).some((c) => exists(c) && !c.set && c.equippedTo && sameCopy(c.equippedTo, card))))) return `${card ? card.name : 'This card'} has no Equip Card.`;
   if (n.inDefense && !(card && card.defensePosition)) return `${card ? card.name : 'This card'} must be in Defense Position.`;
   if (n.atkMin && !(card && statNow(card, 'atk', duel && duel.turn) >= n.atkMin)) return `${card ? card.name : 'This card'} needs ${n.atkMin} or more ATK.`;
   // "At the start of Main Phase 1": nothing on the field changed since it began but this card itself.
@@ -2266,6 +2275,8 @@ export function boardNeedsProblem(effect, mine, theirs, card) {
       if (!foes.length || own.reduce((sum, m) => sum + m.atk, 0) >= Math.min(...foes.map((m) => m.atk))) return "Your monsters' combined ATK must be less than the lowest ATK among your opponent's face-up monsters.";
       continue;
     }
+    // Crystal Beacon: that many such cards in your Spell & Trap Zone.
+    if (n.inBackRow) { const have = ((mine && mine.st) || []).map(cardIn).filter((c) => exists(c) && !c.set && matchesFilter(c, n.filter)).length; if (have < n.inBackRow) return `You must have ${n.inBackRow} or more "${n.filter.named}" cards in your Spell & Trap Zone to use this effect.`; continue; }
     if (n.hand === 'empty' && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
     if (n.lpMax != null && Number(mine && mine.lifePoints) > n.lpMax) return `Your LP must be ${n.lpMax} or less to use this effect.`;
     if (n.lpLower && !(Number(mine && mine.lifePoints) < Number(theirs && theirs.lifePoints))) return "Your LP must be lower than your opponent's to use this effect.";
@@ -3045,6 +3056,7 @@ const NAMED_LIMITS = [
   [/You can only activate 1 "[^"]+" per (turn|Duel)\b/i, (m) => ({ per: m[1], shared: 'activate' })],
   [/You can only activate "[^"]+" once per (turn|Duel)\b/i, (m) => ({ per: m[1], shared: 'activate' })],
   [/You can only use the effect of "[^"]+" once per (turn|Duel)\b/i, (m) => ({ per: m[1], shared: 'effect' })],
+  [/The effect of "[^"]+" can only be used once per (turn|Duel)\b/i, (m) => ({ per: m[1], shared: 'effect' })],
   [/You can only use this effect of "[^"]+" once per (turn|Duel)\b/i, (m) => ({ per: m[1], last: true })],
   [/You can use this effect of "[^"]+" up to twice per (turn)\b/i, (m) => ({ per: m[1], last: true, times: 2 })],
 ];
@@ -3072,6 +3084,11 @@ function withWords(read, card) {
     // The ATK it gives up isn't its own; the monster that was just turned to Attack Position; this card stays; the Summon does no damage.
     if (card && card.name === 'Elemental HERO Terra Firma' && s.tribute && s.pick && !s.pick.notSelf) return { ...s, pick: { ...s.pick, notSelf: true } };
     if (card && card.name === 'Photon Papilloperative' && s.do === 'stats' && !s.sameTarget) { const { defensePosition, ...filter } = s.pick.filter; return { ...s, sameTarget: true, pick: { ...s.pick, filter } }; }
+    if (s.do === 'stats' && s.atk > 0 && !s.set && ['Satellite Cannon', 'Ape Fighter'].includes(card && card.name)) return { ...s, ownGain: true };
+    // Tin Archduke, Ally of Justice Searcher: "(Flip monsters' effects are not activated.)"
+    if (s.do === 'position' && ['Tin Archduke', 'Ally of Justice Searcher'].includes(card && card.name)) return { ...s, noFlip: true };
+    // "destroy as many monsters as possible, but not more than the number of heads": all of them.
+    if (card && card.name === 'Gatling Dragon' && s.destroy && s.pick && s.pick.upTo) return { ...s, pick: { ...s.pick, upTo: false } };
     if (card && card.name === 'Giant Trunade' && s.pick && !s.pick.notSelf) return { ...s, pick: { ...s.pick, notSelf: true } };
     if (card && card.name === 'Ring of Destruction' && s.do === 'move' && s.pick && !s.pick.atkToTheirLp) return { ...s, pick: { ...s.pick, atkToTheirLp: true } };
     // 'Tribute 1 "Cyber Dragon"' (no "monster" after it): that card, not "Cyber Dragon Zwei".
@@ -3094,7 +3111,7 @@ function withWords(read, card) {
   // - "You can Special Summon this card (from your hand or Deck) by ..." (the Familiar-Possessed).
   const fromDeck = /You can Special Summon this card \(from your hand or Deck\)/i.test((card && card.desc) || '');
   const both = (e) => { const last = (e.steps || [])[e.steps.length - 1]; return fromDeck && only(e, 'hand') && last && last.to === 'field' && last.pick && last.pick.self ? { ...e, from: ['hand', 'deck'] } : e; };
-  const up = (e) => both(added(how(left(e))));
+  const up = (e) => costWords(card, both(added(how(left(e)))));
   let changed = false;
   const effects = read.effects.map((one) => { const e = up(one); if (e !== one) changed = true; const steps = (e.steps || []).map((s) => change(e, s)); if (steps.every((s, i) => s === e.steps[i])) return e; changed = true; return { ...e, steps }; });
   return changed ? { ...read, effects, steps: effects.flatMap((e) => e.steps) } : read;
@@ -4524,7 +4541,7 @@ export function tieCard(mine, self, card, on, board) {
 }
 // House Duston: as many for each side of the field, so at most half of them, and as many as both sides have room for.
 export const evenSplitMost = (options, mine, theirs) => Math.min(Math.floor(options.length / 2), ...[mine, theirs].map((b) => [1, 2, 3, 4, 5].filter((i) => !exists(cardIn(((b && b.m1) || [])[i]))).length));
-export const FIELD_ONLY = ['hitDirect', 'hitTurn', 'slewTurn', 'azureTurn', 'powerBook', 'neverAttacks', 'saving', 'parasiteOn', 'lastTurn', 'reclaimed', 'foilsMonsters', 'synchroLent', 'barrierOff', 'monarch', 'forbidden', 'genomix', 'genomixTurn', 'standInTurn', 'overrideTurns', 'bujinTurn', 'soleTargetTurn', 'quietAttackTurn', 'prisonerTurn', 'requisition', 'paidLog', 'hits', 'dezardKills', 'toDefenseTurn', 'starredBy', 'starredWas', 'onlySynchroNamed', 'controlUntilBattle', 'blessed', 'barsKind', 'capsuled', 'particled', 'fogHeld', 'souled', 'phantomed', 'souls', 'asUmi', 'asValley', 'forceTurn', 'yoriTurn', 'danceWith', 'danceTurn', 'beetle', 'passCount', 'standoff', 'frozenBy', 'beamHeld', 'reactorTurn', 'sanctuaryTurn', 'lair', 'lairFoe', 'motherTurn', 'tenken', 'arasudaTurn', 'dudBy', 'keysOf', 'glowLevel', 'wallOf', 'frameGap', 'gauntlets', 'ogres', 'ebonTurn', 'excelAtk', 'excelTwice', 'excelBurn', 'tributedOn', 'alchemyTurn', 'unhappyBy', 'optionOf', 'paybackTurn', 'kickTurn', 'mopped', 'onlySynchroFor', 'souzaTurn', 'trapproofTurn', 'boreasTurn', 'balaenTurn', 'unhurtTurn', 'breakTurn', 'onlyXyzFor', 'waveTurn', 'declaredRaces', 'fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'starredBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
+export const FIELD_ONLY = ['ownGain', 'hitDirect', 'hitTurn', 'slewTurn', 'azureTurn', 'powerBook', 'neverAttacks', 'saving', 'parasiteOn', 'lastTurn', 'reclaimed', 'foilsMonsters', 'synchroLent', 'barrierOff', 'monarch', 'forbidden', 'genomix', 'genomixTurn', 'standInTurn', 'overrideTurns', 'bujinTurn', 'soleTargetTurn', 'quietAttackTurn', 'prisonerTurn', 'requisition', 'paidLog', 'hits', 'dezardKills', 'toDefenseTurn', 'starredBy', 'starredWas', 'onlySynchroNamed', 'controlUntilBattle', 'blessed', 'barsKind', 'capsuled', 'particled', 'fogHeld', 'souled', 'phantomed', 'souls', 'asUmi', 'asValley', 'forceTurn', 'yoriTurn', 'danceWith', 'danceTurn', 'beetle', 'passCount', 'standoff', 'frozenBy', 'beamHeld', 'reactorTurn', 'sanctuaryTurn', 'lair', 'lairFoe', 'motherTurn', 'tenken', 'arasudaTurn', 'dudBy', 'keysOf', 'glowLevel', 'wallOf', 'frameGap', 'gauntlets', 'ogres', 'ebonTurn', 'excelAtk', 'excelTwice', 'excelBurn', 'tributedOn', 'alchemyTurn', 'unhappyBy', 'optionOf', 'paybackTurn', 'kickTurn', 'mopped', 'onlySynchroFor', 'souzaTurn', 'trapproofTurn', 'boreasTurn', 'balaenTurn', 'unhurtTurn', 'breakTurn', 'onlyXyzFor', 'waveTurn', 'declaredRaces', 'fallen', 'scorpionTurn', 'reactorTurn', 'relaySoul', 'invadedBy', 'webTurn', 'puppetTurn', 'luresTurn', 'goringTurn', 'fullForceTurn', 'bornFrom', 'bambooBy', 'yolkDue', 'leoOpen', 'solemnBy', 'guardBy', 'guardTurn', 'gutsTurn', 'grownBy', 'absorbs', 'geoWard', 'wards', 'fadesDef', 'bujinTurn', 'emptyHandTurn', 'handLevel', 'effectProof', 'necroGuard', 'watchedBy', 'watchedTurn', 'attackProof', 'quietBattle', 'kindTurn', 'cannotAttack', 'coilBy', 'coilTimes', 'supplyBy', 'overdoomBy', 'pierceTurn', 'harmlessTurn', 'halfBattleTurn', 'noSynchroTurn', 'noUseTurn', 'harmless', 'controlUntilMine', 'ritualWith', 'levelByTuner', 'moreAttacks', 'stoppedBy', 'stoppedByGrave', 'cannotTribute', 'scoutedTurn', 'noPosition', 'geminiBy', 'counterOf', 'timesUsed', 'levelMine', 'tunerNow', 'dragonTurn', 'sweeps', 'arcana', 'queenBy', 'stay', 'arrived', 'harpieUntil', 'handUsed', 'answered', 'keyedBy', 'giantUsed', 'saves', 'nagaTurn', 'twiceNow', 'untargetableByAll', 'snakeTurns', 'huntedRace', 'dispelledBy', 'kindNow', 'shieldedBy', 'battledTurn', 'mustAttackTurn', 'mustAttackId', 'mustAttackBy', 'cocoonTurns', 'germTurns', 'drakTurns', 'equipCount', 'fifthCounter', 'shifted', 'xingBy', 'twiceEachBattle', 'flipSilenced', 'tiedTo', 'starredBy', 'attackedTurn', 'mirageDrew', 'orichalcosTurn', 'byOwnEffect', 'summonedBy', 'summonedFrom', 'tributes', 'nitroUsed', 'steamCloak', 'attackMonstersOnly', 'destroyDamage', 'tachyonTurn', 'mirrorWalls', 'castleStandbys', 'byBlackGarden', 'paidLp', 'magicHat', 'statChoice', 'doubleAttackTurn', 'cowboyTurn', 'nitroTurn', 'protectedOnce', 'soulExchange', 'crystal', 'armoryArm', 'gainedUntil', 'savedTurn', 'guardTurn', 'counterLoanTurn', 'battleProof', 'untargetableTurn', 'declared', 'left', 'noDirectTurn', 'gainedBattle', 'gainedPhase', 'ritualBy', 'ritualTributes', 'aCounter', 'usedFaceUp', 'positionLockUntil', 'overlaySummonedTurn', 'materialsUsed', 'chainedNoAttack', 'chainNegated', 'gainedTurn', 'gainedNext', 'setStats', 'attackTwiceTurn', 'attackExtra', 'directTurn', 'protectedTurn', 'cameBack', 'originalAtk', 'originalDef', 'statsUntilTurn', 'specialSummoned', 'tributeSummoned', 'flippedTurn', 'controlUntil', 'summonedTurn', 'noAttackTurn', 'noTributeTurn', 'levelNow', 'levelUntil', 'gained', 'geminiActive', 'onceWhileUp', 'onceWhileUpKeys', 'negated', 'endPhaseGo', 'nameAs', 'nameAsTurn', 'unionEquip', 'flipSummoned', 'noSynchroMaterial'];
 // A monster whose Type or Attribute an effect changed (DNA Surgery): its printed one again.
 export const printedKind = (card) => {
   if (!card || !card.kindWas) return card;
@@ -4586,6 +4603,7 @@ function changeStats(card, step, turn) {
     const { gained, gainedTurn, gainedNext, gainedUntil, gainedPhase, gainedBattle, setStats, originalAtk, originalDef, statsUntilTurn, ...plain } = card;
     return plain;
   }
+  if (step.set && step.set.atk === 'dropOwn') { const { ownGain, ...rest } = card, g = card.gained || {}; return { ...rest, gained: { ...g, atk: (Number(g.atk) || 0) - (Number(ownGain) || 0) } }; }
   // Naturia Beetle: its original ATK and DEF trade places each time, and back.
   if (step.set && step.set.atk === 'swapKept') return { ...card, originalAtk: Math.max(0, Number(card.originalDef ?? card.def) || 0), originalDef: Math.max(0, Number(card.originalAtk ?? card.atk) || 0) };
   if (step.set) {
@@ -4615,6 +4633,8 @@ function changeStats(card, step, turn) {
     return { ...card, gainedTurn: { turn: when, atk: (Number(prev.atk) || 0) + step.atk, def: (Number(prev.def) || 0) + step.def } };
   }
   const gained = { atk: 0, def: 0, ...(card.gained || {}) };
+  // Satellite Cannon, Ape Fighter: what its own effect gave it, to take off again (set.atk 'dropOwn').
+  if (step.ownGain) return { ...card, ownGain: (Number(card.ownGain) || 0) + step.atk, gained: { ...gained, atk: (Number(gained.atk) || 0) + step.atk } };
   return { ...card, gained: { ...gained, atk: (Number(gained.atk) || 0) + step.atk, def: (Number(gained.def) || 0) + step.def } };
 }
 // The face-up card of yours with the most counters: { side, row, index } or null.
@@ -5199,7 +5219,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
         if (step.to === 'set') Object.assign(turned, { set: true, defensePosition: true, ...(here.geminiActive ? { geminiActive: false } : {}) });
         if (step.to === 'defense') Object.assign(turned, { set: false, defensePosition: true });
         if (step.to === 'attack') Object.assign(turned, { set: false, defensePosition: false, ...(step.noFlip && here.set ? { flipSilenced: turn || true } : {}) });
-        if (step.to === 'other') Object.assign(turned, here.set ? { set: false, defensePosition: false } : { defensePosition: !here.defensePosition });
+        if (step.to === 'other') Object.assign(turned, here.set ? { set: false, defensePosition: false, ...(step.noFlip ? { flipSilenced: turn || true } : {}) } : { defensePosition: !here.defensePosition });
         if (step.to === 'set' && turn) turned.setTurn = turn;
         Object.assign(turned, zeroed(step, turn));
         row[p.index] = turned;
