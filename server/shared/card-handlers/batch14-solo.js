@@ -18,7 +18,7 @@ const levelKill = some('When this card destroys a monster and sends it to the Gr
 export default {
   'Destiny End Dragoon': some('Once per turn: You can target 1 monster your opponent controls; destroy that target, and if it was face-up', [
     effect('Once per turn: You can target 1 monster your opponent controls; destroy that target, and if it was face-up, inflict damage to your opponent equal to the ATK it had on the field.', [
-      destroy(pick('monsters', 'theirs', M, { target: true })), lp('opponent', 0, { equalTo: 'atk', sign: -1, original: false, ifDone: true, ifLastIs: { kind: 'monster', faceUp: true } })], once())]),
+      destroy(pick('monsters', 'theirs', M, { target: true })), lp('opponent', 0, { equalTo: 'atk', sign: -1, original: false, ifDone: true, ifLastIs: { kind: 'monster', faceUp: true } })], once(5))]),
   'Vampire Grace': some('Once per turn: You can declare 1 card type (Monster, Spell, or Trap)', [effect(`Once per turn: You can ${DECLARE_SEND}`, declareSend, once(5))]),
   'Vampire Duke': some('When this card is Special Summoned: You can declare 1 card type (Monster, Spell, or Trap)', [effect(`When this card is Special Summoned: You can ${DECLARE_SEND}`, declareSend, { trigger: 'summoned', how: 'special', ...hard(5) })]),
   'Ceruli, Guru of Dark World': some('If this card is discarded to the Graveyard by a card effect', [

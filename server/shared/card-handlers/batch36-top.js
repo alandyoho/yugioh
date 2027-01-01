@@ -54,5 +54,5 @@ export default {
     move(pick('hand', 'mine', { ...M, attribute: 'WATER' }), GY, { cost: true, discard: true }), move(pick(GY, 'either', M, { target: true }), 'deck', { [end]: true })], { ...once(0), ...MAIN, choice: 'end' }))),
   'Aurora Paragon': some('When another monster is Normal Summoned', [effect('When another monster is Normal Summoned, destroy this card.', [destroy(SELF)], { trigger: 'otherSummoned', watched: { how: ['normal'], filter: M } })]),
   'Jurrac Dino': some("Once during each player's End Phase", [effect('During the End Phase, if this card destroyed a monster by battle this turn: You can Tribute 1 "Jurrac" monster; draw 2 cards.', [
-    move(pick('monsters', 'mine', { ...M, named: 'Jurrac' }), GY, { cost: true, tribute: true }), { do: 'draw', n: 2 }], { trigger: 'phase', phase: 'end', killed: true })]),
+    move(pick('monsters', 'mine', { ...M, named: 'Jurrac' }), GY, { cost: true, tribute: true }), { do: 'draw', n: 2 }], { trigger: 'phase', phase: 'end', killed: true, ...once() })]),
 };

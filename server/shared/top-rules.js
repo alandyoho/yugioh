@@ -416,7 +416,13 @@ export function topLockProblems(room, user, action) {
   if (placed) out.push(`${card.name} can only be placed on the field by "${placed[1]}".`);
   const guardian = ['normal', 'special'].includes(action.kind) && !onField && String(card.desc || '').match(SUMMON_NEEDS);
   if (guardian && !fieldOf(room, board).some((x) => !x.c.set && matchesFilter(x.c, { names: [guardian[1]] }))) out.push(`${card.name} can't be Summoned unless you control "${guardian[1]}".`);
-  if (card.name === 'Imperial Custom' && !onField && ['activate', 'set'].includes(action.kind) && fieldOf(room, board).some((x) => !x.c.set && x.c.name === card.name)) out.push('You can only control 1 "Imperial Custom".');
+  // "You can only control 1 "X"" on a Spell or Trap (Noble Arms - Caliburn, Imperial Custom). Monsters: restrictions.js.
+  const single = !isMonster(card) && !(onField && !card.set) && ['activate', 'set'].includes(action.kind) && String(card.desc || '').match(/You can only control 1 (?:face-up )?"([^"]+)"/i);
+  if (single && single[1] === card.name && !(action.kind === 'set' && /control 1 face-up/i.test(single[0])) && fieldOf(room, board).some((x) => !x.c.set && x.c.name === card.name && !(onField && sameCopy(x.c, card)))) out.push(`You can only control 1 "${card.name}".`);
+  // "You can only Special Summon "Phonon Pulse Dragon(s)" once per turn.", however it's done.
+  const specialOnce = action.kind === 'special' && String(card.desc || '').match(/You can only Special Summon "([^"]+?)(?:\(s\))?" once per turn\./i);
+  const didNow = (room.duel || {}).did;
+  if (specialOnce && specialOnce[1] === card.name && didNow && didNow.turn === room.duel.turn && ((didNow[user] || {}).specials || []).some((c) => c && c.name === card.name)) out.push(`You can only Special Summon "${card.name}" once per turn.`);
   // Destiny HERO - Disk Commander: not the turn it went to the graveyard.
   if (action.kind === 'special' && /Cannot be Special Summoned from the GY the turn this card was sent to the GY/i.test(card.desc || '') && card.left && card.left.to === 'graveyard' && card.left.turn === (room.duel || {}).turn) out.push(`${card.name} can't be Special Summoned from the graveyard the turn it was sent there.`);
   // The Mirrors: DARK or LIGHT monsters' effects, on the field or in the graveyard.

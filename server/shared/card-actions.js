@@ -2811,7 +2811,9 @@ export function usedAlready(duel, username, card, effect, self) {
   // u.stay: the stay on the field it was used in (copies.js); one that left and came back starts again.
   const again = (u) => u.stay != null && card.stay != null && u.stay !== card.stay;
   const same = (u) => (soft && !perDuel && again(u) ? false : soft && u.uid && card.uid ? u.uid === card.uid && u.key.replace(/@[^@]*$/, '') === name : u.key === key);
-  const uses = (duel.used || []).filter((u) => u && u.by === username && same(u) && (perDuel ? u.duel : u.turn === duel.turn)).length;
+  // Artifact Durendal: changing an effect and the shuffle are one choice (activation-responses.js: oneChoice).
+  const reply = (u) => !!effect.limit.withResponse && u.key === `xyzResponse:${card.id}` && (!u.uid || !card.uid || u.uid === card.uid);
+  const uses = (duel.used || []).filter((u) => u && u.by === username && (same(u) || reply(u)) && (perDuel ? u.duel : u.turn === duel.turn)).length;
   return uses >= (effect.limit.times || 1);
 }
 // "once while this card is face-up": whether it's been used, and the board with the use recorded.
@@ -3058,6 +3060,25 @@ function withWords(read, card) {
   const effects = read.effects.map((one) => { const e = up(one); if (e !== one) changed = true; const steps = (e.steps || []).map((s) => change(e, s)); if (steps.every((s, i) => s === e.steps[i])) return e; changed = true; return { ...e, steps }; });
   return changed ? { ...read, effects, steps: effects.flatMap((e) => e.steps) } : read;
 }
+// Limits that got mixed up between a card's effects:
+// - "You can only activate 1 "X" per turn" is for activating the card, not for what it does once it has been
+//   destroyed or sent away (Artifact Sanctum, Special Schedule).
+// - "Once per turn" (this copy) and "only use this effect of "X" once per turn" (by name) are never the same
+//   limit, whatever number each was given (Raiden, Ghostrick Skeleton).
+const OWN_LIMIT = 50;
+function separateLimits(read) {
+  const { effects } = read;
+  if (effects.length < 2) return read;
+  const named = new Set(effects.filter((e) => e.limit && e.limit.hard && !e.limit.shared).map((e) => e.limit.index));
+  let changed = false;
+  const out = effects.map((e) => {
+    if (!e.limit) return e;
+    if (e.limit.shared === 'activate' && /^if this (?:Set )?card\b/i.test(e.whenText || '')) { changed = true; const { limit: _, ...rest } = e; return rest; }
+    if (!e.limit.hard && !e.limit.shared && named.has(e.limit.index)) { changed = true; return { ...e, limit: { ...e.limit, index: OWN_LIMIT + (Number(e.limit.index) || 0) } }; }
+    return e;
+  });
+  return changed ? { ...read, effects: out } : read;
+}
 function withNamedLimit(card, read) {
   const { effects } = read, desc = String((card && card.desc) || '');
   // (card.handled: part of a card handler being read; the whole card comes back through here.)
@@ -3073,7 +3094,7 @@ function withNamedLimit(card, read) {
   return read;
 }
 export function parseActions(card) {
-  const read = withNamedLimit(card, withWords(withPrompts(card, parseActionsRead(card)), card));
+  const read = separateLimits(withNamedLimit(card, withWords(withPrompts(card, parseActionsRead(card)), card)));
   const r = read.effects.some((e) => e.note && END_DELAY.test(String(e.note).trim())) ? { ...read, effects: read.effects.map(endDelayFromNote) } : read;
   if (r !== read) {
     const moved = new Set(read.effects.filter((e, i) => e.note && r.effects[i].note === null).map((e) => String(e.note).trim().replace(/\.$/, '')));
@@ -3372,7 +3393,11 @@ function parseActionsRead(card) {
   // the closing quote, not into the first effect ("When this card is Synchro Summoned:").
   // Shien's Spy: "Select 1 face-up monster you control to activate this card. Give control of the selected monster ...".
   text = text.replace(/^Select (1 face-up monster you control) to activate this card\.\s+Give control of the selected monster/i, 'Target $1; give control of that target');
-  if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) text = text.replace(/^[^.:;]*?(?:\+[^.:;]*?(?:monsters?|")|monsters?)\s+(?=[A-Z])/, '');
+  if (/Fusion|Synchro|XYZ|Xyz/.test(card.type || '')) {
+    // ("T.G." has periods of its own; "2 Level 8 Normal Monsters" a capital.)
+    const plain = text.replace(/"[^"]*"/g, (q) => q.replace(/[.:;]/g, '_')), line = plain.match(/^[^.:;]*?(?:\+[^.:;]*?(?:[Mm]onsters?|")|[Mm]onsters?)\s+(?=[A-Z])/);
+    if (line) text = text.slice(line[0].length);
+  }
   // "Tribute 2 "Cyber Dragons". Special Summon 1 ..." (Photon Generator Unit): a Tribute written
   // as a sentence of its own is the cost of the next.
   // "Tribute 1 monster to activate this card. Destroy ..." (Tyrant's Temper, Elemental Burst): the
@@ -3835,7 +3860,7 @@ function parseActionsRead(card) {
       if (/^Once per turn\b/i.test(plain)) effect.limit = { per: 'turn' };
       // Little Fairy, Constellar Kaus: "Up to twice per turn: ..." (limit.times).
       if (/^Up to twice per turn\b/i.test(plain)) effect.limit = { per: 'turn', times: 2 };
-      if (/^Once,? while this card is face-up on the field\b/i.test(plain)) effect.whileUp = true;
+      if (/^Once,? while (?:this card is )?face-up on the field\b/i.test(plain)) effect.whileUp = true;
       const timing = timingOf(plain);
       if (timing) effect.timing = timing;
       const turnNeeds = turnNeedsOf(plain);
@@ -5676,6 +5701,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'draw' && step.countersOfLast) step = { ...step, countersOfLast: undefined, countersPer: undefined, movedCount: true, n: step.n * Math.floor((Number(lastPicks[0] && lastPicks[0].card && lastPicks[0].card.counters) || 0) / (step.countersPer || 1)) };
   // Crystal Tree: as many as the counters that were on the card the step before moved.
   if (step && step.pick && step.pick.countersOfLast) step = { ...step, pick: { ...step.pick, countersOfLast: undefined, sameAsMoved: true, n: Math.min(5, Number(lastPicks[0] && lastPicks[0].card && lastPicks[0].card.counters) || 0) } };
+  // Several cards placed at once (Crystal Tree): no more than the free Spell & Trap Zones.
+  if (step && step.do === 'placeSpell' && step.pick && step.pick.n > 1) {
+    const free = [1, 2, 3, 4, 5].filter((i) => vacant(((mine || {}).st || [])[i])).length;
+    if (free && free < step.pick.n) step = { ...step, pick: { ...step.pick, n: free } };
+  }
   if (step && step.do === 'drawTheirs' && step.upToHand) step = { ...step, upToHand: undefined, n: Math.max(0, step.upToHand - ((theirs && theirs.hand) || []).filter(Boolean).length) };
   // Hope for Escape: 1 card for every so many points between the two players' LP.
   // The Agent of Judgment - Saturn: how much higher your Life Points are.
