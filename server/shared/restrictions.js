@@ -587,6 +587,7 @@ const EQUIP_NO_BATTLE_DESTRUCTION = /(?:^|\.\s+)The equipped monster cannot be d
 // "The equipped monster cannot change its battle position" (Morphtronic Repair Unit): the Equip
 // on either field, face-up and not negated, that says so, or null.
 const EQUIP_NO_EFFECT_DESTRUCTION = /(?:^|\.\s+)The equipped monster cannot be destroyed by (?:battle or (?:by )?)?card effects\b/i;
+const EQUIP_NO_FOE_DESTRUCTION = /equip this card to that target\. It gains \d+ (?:ATK|DEF),? and cannot be destroyed by your opponent's card effects\b/i;
 export const EQUIP_NO_POSITION_CHANGE = /(?:^|\.\s+)The equipped monster (?:loses \d+ ATK and )?cannot change its (?:battle position|Battle Position)\b/i;
 export function equipRuleOn(monster, boards, re) {
   if (!monster) return null;
@@ -1508,6 +1509,7 @@ export function effectProof(card, by = {}) {
   // by.boards: [the monster's controller's board, the other] (lasting-rules.js).
   if (by.boards && lastingProtection(card, by.boards, { byOpponent: !!by.opponent }).noEffectDestroy) return true;
   if (by.boards && equipRuleOn(card, by.boards, EQUIP_NO_EFFECT_DESTRUCTION)) return true;
+  if (by.boards && by.opponent && equipRuleOn(card, by.boards, EQUIP_NO_FOE_DESTRUCTION)) return true; // Inzektor Gauntlet
   if (card.negated) return false;
   const v = inPlay(card).indestructibleByEffects;
   return v === 'any' || (v === 'opponent' && !!by.opponent) || (v === 'spellTrap' && !!by.spellTrap);

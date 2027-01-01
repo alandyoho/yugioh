@@ -149,6 +149,10 @@ const didOf = (duel, user) => (duel && duel.did && duel.did.turn === duel.turn &
 const playedSpells = (room, did) => ['hostBoard', 'guestBoard'].flatMap((b) => ['graveyard', 'banishedZone', 'st'].flatMap((pile) => (room[b] && room[b][pile]) || []))
   .map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && /Spell/.test(c.type || '') && !/Monster/.test(c.type || '') && (did.activated || []).includes(c.id));
 
+// Everything else a player activated this turn that isn't one of `named` (Bujingi Peacock).
+const playedOthers = (room, did, named) => ['hostBoard', 'guestBoard'].flatMap((b) => ['graveyard', 'banishedZone', 'hand', 'st', 'm1'].flatMap((pile) => (room[b] && room[b][pile]) || []))
+  .map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && (did.activated || []).includes(c.id) && !matchesFilter(c, { named }));
+
 // What stops this player doing something now, in words (empty when nothing does).
 //   action: { kind: 'special' | 'normal' | 'set' | 'battle' | 'activate' | 'search' | 'draw', card }
 //   'activate' also checks the card's own "the turn you activate this card" against what you did.
@@ -229,6 +233,9 @@ export function lockProblems(room, user, action) {
   if (action.kind === 'search' && raiOh(room)) out.push('Thunder King Rai-Oh is face-up: neither player can add cards from their Deck to their hand except by drawing them.');
   if (action.kind === 'activate' && card) {
     const did = didOf(duel, user);
+    // Bujingi Peacock: "You cannot activate cards or effects the turn you activate this effect, except "Bujin" cards".
+    const only = String(card.desc || '').match(/You cannot activate cards or effects the turn you activate this (?:effect|card), except "([^"]+)" cards/i);
+    if (only && playedOthers(room, did, only[1]).length) out.push(`${card.name}'s effect can't be activated the turn you activate other cards or effects that aren't "${only[1]}" ones, and you already have.`);
     for (const l of turnLocksOf(card)) {
       if (l.when !== 'activate') continue;
       // World of Prophecy: "You cannot Special Summon other monsters": its own Summon doesn't count.

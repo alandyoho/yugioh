@@ -2274,6 +2274,12 @@ function applyShared(previous, room, { starts, say }) {
     const held = (r) => BOARDS.some((b) => fieldOf(r, b).some((y) => y.c.tiedTo && sameCopy(y.c.tiedTo, x.c)));
     if (held(previous) && !held(out)) { out = toGrave(out, x, { destroyed: true }); say('Portable Battery Pack was destroyed: both of its monsters left the field.'); }
   }
+  // Tuner's Scheme: "Destroy this card when that monster is removed from the field".
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
+    if (x.c.name !== "Tuner's Scheme" || x.c.set) continue;
+    const took = (r) => BOARDS.some((b) => fieldOf(r, b).some((y) => y.c.controlWhile != null && isIt(x.c, y.c.controlWhile)));
+    if (took(previous) && !took(out)) { out = toGrave(out, x, { destroyed: true }); say("Tuner's Scheme was destroyed: its monster left the field."); }
+  }
   // Number 106: once it's gone, the monster it held is free.
   for (const x of BOARDS.flatMap((b) => fieldOf(out, b))) {
     if (!x.c.heldBy || BOARDS.some((b) => fieldOf(out, b).some((y) => sameCopy(y.c, x.c.heldBy) && up(y.c)))) continue;

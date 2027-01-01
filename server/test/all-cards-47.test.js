@@ -92,7 +92,7 @@ test('Tuner\'s Scheme: the Synchro Monster taken is banished when it leaves', ()
   const s = card('S', { frameType: 'synchro', type: 'Synchro Monster', user: 'kaiba' }), scheme = trap("Tuner's Scheme"), mine = board({ s: [scheme] });
   const r = run(effectsOf(scheme.name)[0].steps[0], mine, board({ m: [s] }), [{ side: 'theirs', zone: 'monsters', index: 1, card: s }], { self: { side: 'mine', zone: 'spelltraps', index: 1, id: scheme.id, uid: scheme.uid, card: scheme }, source: scheme });
   const taken = r.mine.m1.map((z) => (z && z.card) || z).find((c) => c && c.exists);
-  assert.deepEqual([taken.name, taken.banishOnLeave], ['S', true]);
+  assert.deepEqual([taken.name, taken.banishWhenLeaves], ['S', true]);
 });
 
 test('Boreas the Sharp: no damage, not destroyed, and the monster it attacked is destroyed', () => {

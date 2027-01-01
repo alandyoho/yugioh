@@ -45,7 +45,7 @@ export default {
   'Perditious Puppeteer': some(['Once per turn: You can discard 1 card; gain control', 'These monsters cannot activate their effects'], [
     effect('Once per turn: You can discard 1 card; gain control of all face-up Level 3 or lower monsters your opponent controls, until the End Phase. They cannot be Tributed or used as Synchro Material.', [
       move(pick('hand', 'mine', CARD), GY, { cost: true, discard: true }),
-      mark(all('monsters', 'theirs', { ...UP, levelMin: 1, levelMax: 3 }), { noUseTurn: 'turn', puppetTurn: 'turn' }, "They can't be Tributed, used as material or use their effects this turn"),
+      mark(all('monsters', 'theirs', { ...UP, levelMin: 1, levelMax: 3 }), { noTributeTurn: 'turn', noSynchroTurn: 'turn', puppetTurn: 'turn' }, "They can't be Tributed, used as Synchro Material or use their effects this turn"),
       move(all('monsters', 'theirs', { ...UP, levelMin: 1, levelMax: 3 }), 'field', { control: true, untilEndPhase: true, position: 'keep' })], { ...once(), ...MAIN, boardNeeds: [{ side: 'theirs', min: 1, filter: { ...UP, levelMin: 1, levelMax: 3 } }] })]),
   'Variable Form': some(['Target 2 face-up "Inzektor"', 'Target 1 "Inzektor" monster you control that is an Equip Card'], [
     effect('Once per turn: Target 2 face-up "Inzektor" monsters you control; equip one to the other.', [

@@ -53,7 +53,8 @@ export default {
   'Sand Moth': { effects: [effect('When this face-down Defense Position card is destroyed and sent to the Graveyard, except by battle: Special Summon it, and switch its original ATK and DEF.', [
     summon(inGrave), stats('self', 0, 0, null, { set: { atk: 'swapOriginal', def: 'swapOriginal' }, say: 'Switch its original ATK and DEF' })], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true, cause: 'effect', setMonster: true })] },
   'Fishborg Planter': { effects: [effect('Once, while this card is in the GY: You can send the top card of your Deck to the GY, then, if it is a WATER monster, Special Summon this card from the GY.', [
-    { do: 'mill', n: 1 }, summon(inGrave, null, { ifLastIs: { ...M, attribute: 'WATER' }, say: 'If it is a WATER monster, Special Summon this card' })], { from: [GY], ...MAIN, ...hard() })] },
+    { do: 'mark', pick: inGrave, set: { plantedOnce: true }, say: 'It can only do this once while it stays in the Graveyard' },
+      { do: 'mill', n: 1 }, summon(inGrave, null, { ifLastIs: { ...M, attribute: 'WATER' }, say: 'If it is a WATER monster, Special Summon this card' })], { from: [GY], ...MAIN, ...hard(), ownNeeds: { notMarked: 'plantedOnce' } })] },
 
   // ---- the rest ----
   'Fairy Archer': { effects: [effect('During your Main Phase, you can inflict 400 damage to your opponent for each face-up LIGHT monster you control. This card cannot attack during the same turn you activate this effect.', [

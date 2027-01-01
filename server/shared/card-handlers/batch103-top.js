@@ -20,7 +20,7 @@ const fate = (n, text, step) => spell(`Banish ${n} "Spellbook" Spell Card${n > 1
 export default {
   'Silver Sentinel': { effects: [SET_AS_SPELL,
     effect("During the End Phase, if this Set card in your Spell & Trap Zone was destroyed by an opponent's card effect and sent to the Graveyard this turn: Special Summon this card, and if you do, destroy 1 card your opponent controls (if any).", [
-      summon(BACK), destroy(pick(FIELD, 'theirs', CARD, { target: true }), { ifDone: true, optional: true })], LOST_SET)] },
+      summon(BACK), destroy(pick(FIELD, 'theirs', CARD, { target: true }), { ifDone: true })], LOST_SET)] },
   'Toy Magician': { effects: [SET_AS_SPELL,
     effect("During the End Phase, if this Set card in your Spell & Trap Zone was destroyed by an opponent's card effect and sent to the Graveyard this turn: Special Summon this card.", [summon(BACK)], LOST_SET),
     effect('If this card is Flip Summoned: Destroy Spells and Traps on the field, equal to the number of "Toy Magicians" on the field.', [

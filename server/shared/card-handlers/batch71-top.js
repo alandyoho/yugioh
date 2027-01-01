@@ -22,7 +22,7 @@ export default {
   'Goblin Fan': { effects: ['your opponent Flip Summons', 'you Flip Summon'].map((who) => spell('When a Level 2 or lower monster is Flip Summoned, destroy it.', [
     destroy(battled())], { whenText: `when ${who} a Level 2 or lower monster`, noResponse: true })) },
   'Dragon Laser': { effects: [spell('Send 1 "Trigon" equipped to a face-up "Delta Tri" you control to the Graveyard, and destroy all monsters your opponent controls.', [
-    move(pick('spelltraps', 'mine', { ...CARD, names: ['Trigon'], faceUp: true }), GY, cost), destroy(all('monsters', 'theirs', M))], { boardNeeds: [control(1, { names: ['Delta Tri'] })] })] },
+    move(pick('spelltraps', 'mine', { ...CARD, names: ['Trigon'], faceUp: true, wearer: 'Delta Tri' }), GY, cost), destroy(all('monsters', 'theirs', M))], { boardNeeds: [control(1, { names: ['Delta Tri'] })] })] },
   'Steelswarm Gatekeeper': { effects: [effect('If a "Steelswarm" monster is Tribute Summoned face-up while this card is face-up on the field, you can Normal Summon or Set 1 monster in addition to your Normal Summon or Set that turn.', [
     { do: 'bonusNormal', name: '', say: 'You can Normal Summon or Set 1 more monster this turn' }], { whenText: 'when you Tribute Summon a "Steelswarm" monster' })] },
   'Creature Seizure': { effects: [spell('Each player gives their opponent control of 1 of their monsters. You must choose a face-up Normal Monster.', [
