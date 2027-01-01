@@ -167,7 +167,7 @@ export function resumeNotification(room, player, { botName, roomId = room && roo
   };
 }
 
-const duelThread = (roomId) => `duel-${crypto.createHash('sha256').update(String(roomId)).digest('hex').slice(0, 32)}`;
+export const duelThread = (roomId) => `duel-${crypto.createHash('sha256').update(String(roomId)).digest('hex').slice(0, 32)}`;
 const inSlot = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const HOW = { normal: 'Normal Summoned', special: 'Special Summoned', flip: 'Flip Summoned' };
 const listed = (names) => (names.length < 2 ? names[0] || 'a monster' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);

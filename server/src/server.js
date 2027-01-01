@@ -28,6 +28,7 @@
 //   POST   /duel/rematch  { host, username, first? }        ask for another duel once one is over, or a
 //                                                            Match's next one (rematch.js, match.js)
 //   POST   /duel/draw     { host, username, action }        offer, withdraw, accept or decline a draw (drawOffer.js)
+//   POST   /duel/nudge    { host, username }                tell the other player the duel waits for them (nudge.js)
 //   GET    /starter-decks                                   Starter and Structure Decks to copy (starterDecks.js)
 //   GET    /starter-decks/:id                               one of them, card by card
 //   POST   /starter-decks/:id/copy  { name? }               copy it into your decks; answers { deck: name }
@@ -78,6 +79,7 @@ import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
 import { applyDrawRequest, DrawError } from './drawOffer.js';
+import { applyNudge, NudgeError } from './nudge.js';
 import { matchGoing } from './match.js';
 import { createTimings, readReport } from './timing.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
@@ -307,12 +309,13 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     return { ...message, title: withShownNames(message.title, names), body: withShownNames(message.body, names) };
   };
   const pushDuel = (turn) => {
-    if (!turn) return;
+    if (!turn) return false;
     const tokens = db.pushTokensFor(turn.to);
-    if (!tokens.length) return;
+    if (!tokens.length) return false;
     push.send(tokens, named(turn.message, turn.to, turn.message.data.rival)).then((results) => {
       for (const r of results || []) if (r && r.gone) db.deletePushToken(r.token);
     }).catch((err) => log.error("Couldn't send the duel notification:", err.message));
+    return true;
   };
 
   // "bob is back": a player opened a duel they'd left a while ago, and the other one doesn't have
@@ -886,6 +889,28 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         return send(res, 200, { ok: true });
       } catch (err) {
         if (err instanceof DrawError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+    }
+
+    // ---- a nudge (nudge.js) ----
+    // sent: false when they have no phone that gets notifications.
+    if (req.method === 'POST' && url.pathname === '/duel/nudge') {
+      const me = requireUser();
+      const { host, username } = await readJson(req);
+      ownProfile(me, username);
+      if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
+      try {
+        const turn = db.transaction(() => {
+          const previous = db.getDocument('rooms', host);
+          const out = applyNudge(previous, username, { botName: practiceBotName(), roomId: host });
+          writes.save(host, previous, out.room, { by: username });
+          return out.turn;
+        });
+        notify('rooms', host);
+        return send(res, 200, { sent: !!push && push.configured() && pushDuel(turn) });
+      } catch (err) {
+        if (err instanceof NudgeError) throw new HttpError(err.status, err.message);
         throw err;
       }
     }

@@ -333,6 +333,11 @@ export async function requestRematch({ host, username, first }) {
 export async function requestDraw({ host, username, action }) {
   return request('POST', '/duel/draw', { body: { host, username, action } });
 }
+// "Your duel is waiting for you", as a notification to the other player (the server's nudge.js).
+// { sent }: false when they have no phone that gets notifications.
+export async function nudgeOpponent({ host, username }) {
+  return request('POST', '/duel/nudge', { body: { host, username } });
+}
 export async function registerPushToken(token, username) {
   return request('POST', '/push/register', { body: { token, username } });
 }

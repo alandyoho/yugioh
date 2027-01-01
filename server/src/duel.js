@@ -27,6 +27,7 @@
 //     event: { by, kind, ... }           // an attack step or a Tribute Summon (EVENTS), logged and removed
 //     drawOffer, drawRefused             // a draw offered or turned down; only the server writes
 //                                        // them (drawOffer.js)
+//     nudges: { <username>: when }      // each player's last nudge; only the server writes it (nudge.js)
 //     result: null | { winner, loser, reason }   // winner and loser are null for a draw
 //     shown: [{ by, id, name, at }]     // cards added from the Deck that the other player is shown
 //     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
@@ -458,9 +459,10 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   if (!next.duel || opponentJustJoined) return { ...next, duel: newDuel(next, now, random) };
 
   const before = previous.duel || {};
-  const { drawOffer: _offer, drawRefused: _refused, ...duel } = next.duel;
+  const { drawOffer: _offer, drawRefused: _refused, nudges: _nudges, ...duel } = next.duel;
   const lines = [];
-  // Only the server changes a draw offer (drawOffer.js). It runs out after the turn that follows.
+  if (before.nudges) duel.nudges = before.nudges;
+  // Only the server changes a draw offer (drawOffer.js) or a nudge (nudge.js). It runs out after the turn that follows.
   if (before.drawRefused) duel.drawRefused = before.drawRefused;
   if (before.drawOffer) {
     if (duel.turn > before.drawOffer.turn + 1) lines.push(`${before.drawOffer.by}'s draw offer ran out.`);
