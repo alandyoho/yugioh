@@ -4,11 +4,9 @@ import Alert from "./components/duelAlert"
 import searchCards from "./api/searchCards"
 import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
-import { bindActionCreators } from 'redux';
 import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, moveCardCopy, reorderDeckCards } from "../backend/methods"
 import SortableGrid from "./components/SortableGrid"
 import { ShakingImage } from './ComplexComponents';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from '@expo/vector-icons/Feather'
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from './components/Dialog';
@@ -17,8 +15,6 @@ import { DeckRulesNote, copiesElsewhere, explainAddResult, explainSideFull } fro
 import { colors, radius, type } from './ui/theme';
 import { deckLoaded, onDeckLoaded } from './utils/sharedDeck';
 import { isExtraDeckCard } from './utils/extraDeck';
-import DeckTitle from './components/DeckTitle';
-import { updateSelectedDeck } from './actions';
 
 // The Extra Deck's page, and with pile="sideDeck" the Side Deck's.
 class ExtraDeckDeckConstructor extends Component {
@@ -207,10 +203,7 @@ class ExtraDeckDeckConstructor extends Component {
     }
     render() {
         return (
-            <SafeAreaView style={styles.container} edges={["top"]}>
-                <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
-                    <DeckTitle username={this.props.user.username} deck={this.props.selectedDeck} onRenamed={this.props.updateSelectedDeck} />
-                </View>
+            <View style={styles.container}>
                 {this.state.shaking &&
                     <View style={styles.editBar}>
                         <Icon name="move" size={16} color={colors.onAccent} />
@@ -254,7 +247,7 @@ class ExtraDeckDeckConstructor extends Component {
                     }}
                 >
                     <DialogContent style={{ flex: 1, paddingTop: 14, paddingBottom: 0 }}>
-                        <ExaminePopupContent elsewhere={copiesElsewhere(this.state.deck, this.state.selectedCard, this.pile)} where={this.pile === "sideDeck" ? "in your Side Deck" : undefined}
+                        <ExaminePopupContent cards={this.state.monsters} onSelect={this.expandCard} elsewhere={copiesElsewhere(this.state.deck, this.state.selectedCard, this.pile)} where={this.pile === "sideDeck" ? "in your Side Deck" : undefined}
                             moves={this.pile !== "sideDeck" ? [{ title: "Move 1 to Side Deck", onPress: () => this.moveCard(this.state.selectedCard, "sideDeck") }]
                                 : isExtraDeckCard(this.state.selectedCard) ? [{ title: "Move 1 to Extra Deck", onPress: () => this.moveCard(this.state.selectedCard, "extraDeck") }]
                                 : [{ title: "Move 1 to Main Deck", onPress: () => this.moveCard(this.state.selectedCard, "mainDeck") }]}
@@ -262,7 +255,7 @@ class ExtraDeckDeckConstructor extends Component {
 
                     </DialogContent>
                 </Dialog>
-            </SafeAreaView>
+            </View>
         );
     }
 }
@@ -273,16 +266,11 @@ const mapStateToProps = (state) => {
     const { user, cards, selectedDeck, preferences, storedCards } = state
     return { user, cards, selectedDeck, preferences, storedCards }
 };
-const mapDispatchToProps = dispatch => (
-    bindActionCreators({
-        updateSelectedDeck
-    }, dispatch)
-);
 
 // Each card's cell in the deck grid: 30 above the card, 100 for the card.
 const CELL_HEIGHT = 130
 
-const ConnectedPage = connect(mapStateToProps, mapDispatchToProps)(ExtraDeckDeckConstructor);
+const ConnectedPage = connect(mapStateToProps)(ExtraDeckDeckConstructor);
 export default ConnectedPage;
 export const SideDeckDeckConstructor = (props) => <ConnectedPage {...props} pile="sideDeck" />;
 
