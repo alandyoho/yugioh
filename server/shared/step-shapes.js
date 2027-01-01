@@ -134,7 +134,7 @@ export const STEPS = {
   soulExchange: {},
   synchroLend: {},
   special: { name: 'string' },
-  stats: { perTributeLevel: 'number', atkOfCardLast: 'boolean', setPerMoved: 'number', lpDiff: 'boolean',
+  stats: { original: 'boolean', powerBook: 'boolean', perTributeLevel: 'number', atkOfCardLast: 'boolean', setPerMoved: 'number', lpDiff: 'boolean',
     atk: 'number', def: 'number', until: 'boolean|null|string', perMoved: 'boolean', rolled: 'boolean',
     set: 'object', self: 'boolean', levelOfLast: 'boolean', equal: 'object', sumTributed: 'boolean',
     perOwn: 'string', perLast: 'object', tie: 'boolean', paid: 'boolean', selfGainsLost: 'boolean',

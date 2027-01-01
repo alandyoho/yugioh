@@ -1560,7 +1560,7 @@ async function answerAttack(pending) {
   let defender = me;
   let attackerBoard = host;
   if (option) {
-    const r = applyResponse({ option, defender: me, attacker: host, pending, defenderName: BOT, attackerName: HOST, turn: latest.duel.turn });
+    const r = applyResponse({ option, defender: me, attacker: host, pending, defenderName: BOT, attackerName: HOST, turn: latest.duel.turn, attackerBoardName: 'hostBoard' });
     const events = [{ by: BOT, kind: 'responded' }];
     const stays = option.from === 'st' && r.defender.st[option.index]?.exists && !r.defender.st[option.index].set;
     // A set card was turned face-up when it was activated (logged then).
