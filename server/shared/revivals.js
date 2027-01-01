@@ -73,7 +73,7 @@ export function applyLeftStamps(previous, writer, next) {
   const was = new Map();
   for (const b of BOARDS) {
     for (const c of (previous[b] && previous[b].hand) || []) if (c) was.set(copyKey(c), { from: 'hand', side: b, faceUp: false });
-    for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) was.set(copyKey(c), { from: 'field', side: b, faceUp: !c.set, monster: row === 'm1', defense: row === 'm1' && !!c.defensePosition, ...(c.name === 'Vylon Vanguard' ? { equips: BOARDS.flatMap((h) => (previous[h] && previous[h].st) || []).map(cardIn).filter((e) => exists(e) && e.equippedTo && sameCopy(e.equippedTo, c)).length } : {}), ...(Number(c.counters) ? { counters: Number(c.counters) } : {}), materials: (c.xyzMaterials || []).map((m) => m && m.name).filter(Boolean) }); }
+    for (const row of ['m1', 'st']) for (const slot of (previous[b] && previous[b][row]) || []) { const c = cardIn(slot); if (exists(c)) was.set(copyKey(c), { from: 'field', side: b, faceUp: !c.set, monster: row === 'm1', defense: row === 'm1' && !!c.defensePosition, ...(c.name === 'Guardian Tryce' && (c.tributes || []).length ? { used: c.tributes.map((t) => t && t.name).filter(Boolean) } : {}), ...(c.name === 'Vylon Vanguard' ? { equips: BOARDS.flatMap((h) => (previous[h] && previous[h].st) || []).map(cardIn).filter((e) => exists(e) && e.equippedTo && sameCopy(e.equippedTo, c)).length } : {}), ...(Number(c.counters) ? { counters: Number(c.counters) } : {}), materials: (c.xyzMaterials || []).map((m) => m && m.name).filter(Boolean) }); }
   }
   if (!was.size) return next;
   const attack = previous.duel.pendingAttack;
@@ -96,7 +96,7 @@ export function applyLeftStamps(previous, writer, next) {
       const w = was.get(copyKey(c));
       const battle = !!(cleared && hasIt([attack.attackerUid || attack.attackerId, attack.targetUid || attack.targetId], c));
       const forName = w.monster && !battle && tributeSummon[w.side];
-      return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.from === 'field' && !w.monster ? { st: true } : {}), ...(w.defense ? { defense: true } : {}), ...(w.counters ? { counters: w.counters } : {}), ...(w.equips ? { equips: w.equips } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
+      return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.from === 'field' && !w.monster ? { st: true } : {}), ...(w.defense ? { defense: true } : {}), ...(w.counters ? { counters: w.counters } : {}), ...(w.equips ? { equips: w.equips } : {}), ...(w.used ? { used: w.used } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
     }) } };
   }
   return out;

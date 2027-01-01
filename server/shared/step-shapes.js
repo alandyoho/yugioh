@@ -196,7 +196,7 @@ const PICK = {
   random: 'boolean', atLeastSelf: 'boolean', equipped: 'boolean', theirChoice: 'boolean',
   attacker: 'boolean', notBattled: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
-  key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean|string', countOf: 'object', aboveSelf: 'boolean', atkToTheirLp: 'boolean',
+  key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean|string', countOf: 'object', aboveSelf: 'boolean', atkToTheirLp: 'boolean', levelOverTheirs: 'boolean',
   zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', levelMaxLastPlusSelf: 'boolean', levelSumOfLast: 'boolean', countEquips: 'boolean', copies: 'number', downTo: 'number', attributeOfLast: 'boolean', notAttributeOfLast: 'boolean', lowerOrDown: 'boolean', raceOfLast: 'boolean',
   nDiscarded: 'boolean', sameRankAsLast: 'boolean', usableSpell: 'boolean', nJudged: 'boolean', listedSet: 'boolean', hasUnion: 'boolean|string', unionFits: 'boolean|string', unionWorn: 'boolean', wearsNamed: 'string', wearsExactly: 'boolean', wornBySelf: 'boolean', nReturned: 'string', paidThisTurn: 'boolean', copyable: 'boolean', tuckedBySelf: 'boolean', evenSplit: 'boolean', turnedDefense: 'boolean', heldBySelf: 'boolean', wearsUnion: 'boolean', nGained: 'boolean', madeFrom: 'boolean', fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
@@ -227,7 +227,7 @@ const FILTER = {
   hasMaterial: 'boolean', materialFrame: 'string', levelChanged: 'boolean', bannedBySelf: 'boolean', defense: 'boolean', markedAs: 'string', battleLost: 'boolean|number',
   killedBySelf: 'boolean', numbers: 'array', arrived: 'boolean', battledNow: 'boolean', rank: 'number',
   nameOrMaterial: 'string', attackedTurn: 'boolean', hasCounters: 'boolean', spellCounters: 'boolean', notTuner: 'boolean',
-  noMaterial: 'boolean', normalSummoned: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean', heldMonster: 'boolean', taken: 'boolean', fromExtra: 'boolean',
+  noMaterial: 'boolean', normalSummoned: 'boolean', normalSummonable: 'boolean', lists: 'string', notTaken: 'boolean', heldMonster: 'boolean', equipCard: 'boolean', taken: 'boolean', fromExtra: 'boolean',
   uidsIn: 'array', rankMin: 'number', atkChanged: 'boolean', notRace: 'string', counterOf: 'string', countersMin: 'number',
 };
 

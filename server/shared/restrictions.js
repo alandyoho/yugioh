@@ -552,7 +552,7 @@ export function locksFromUsing(card, { by, turn }) {
 // An Equip Spell on either field that stops the monster it's equipped to attacking ("The equipped
 // monster cannot attack", Mask of the Accursed; "A non Machine-Type monster equipped with this card
 // cannot attack", Paralyzing Potion), or null.
-const EQUIP_NO_ATTACK = /(?:^|\.\s+)The equipped monster loses \d+ ATK and cannot change its battle position or declare an attack\b|(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b|equip this card from your hand to that monster\. It cannot attack\b|equip it with this card\. It cannot attack\b/i;
+const EQUIP_NO_ATTACK = /(?:^|\.\s+)The equipped monster loses \d+ ATK and cannot change its battle position or declare an attack\b|(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b(?! the turn)|equip this card from your hand to that monster\. It cannot attack\b|equip it with this card\. It cannot attack\b/i;
 // Gravekeeper's Vassal: the battle damage it inflicts to its controller's opponent is effect damage.
 // room: before the attack ended; board: who took the damage.
 export function vassalHit(room, board) {

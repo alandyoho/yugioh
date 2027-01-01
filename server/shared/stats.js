@@ -438,6 +438,9 @@ export function untilLive(u, duel) {
   if (passed === 1) return !their || before;
   return passed === 2 && their && before && u.phase !== 'end';
 }
+const HALVERS = ['Mirror Wall', 'The Wicked Dreadroot'];
+// The Wicked Dreadroot halves what the other changes leave.
+const halversLast = (list) => (list.some((x) => x.card.name === 'The Wicked Dreadroot') ? [...list.filter((x) => x.card.name !== 'The Wicked Dreadroot'), ...list.filter((x) => x.card.name === 'The Wicked Dreadroot')] : list);
 export function currentStats(room, board, index) {
   const monster = cardIn(room?.[board]?.m1?.[index]);
   // originalAtk: the original ATK a card set for itself (Hieratic Dragon of Eset Summoned without Tributes).
@@ -528,7 +531,7 @@ export function currentStats(room, board, index) {
   }
   const duel = room.duel || {};
   const ownerOf = (b) => (b === 'hostBoard' ? room.host : room.opponent);
-  for (const src of sources(room)) {
+  for (const src of halversLast(sources(room))) {
     // A monster unaffected by Spells (Horus the Black Flame Dragon LV6) doesn't get an Equip or Field Spell's change.
     if (src.card !== monster && unaffected(room, board, monster, src.card)) continue;
     // Changes of the card's own kind (stat-rules.js).
@@ -537,8 +540,8 @@ export function currentStats(room, board, index) {
       const got = statRuleChange(src.card, { room, m: monster, c: src.card, own: room[src.board], foe: room[otherBoard(src.board)], side: src.board === board ? 'yours' : 'theirs',
         isSelf: src.zone === 'm1' && src.board === board && src.index === index, base: { atk: baseAtk, def: baseDef }, now: { atk: result.atk, def: result.def },
         equipped: !!to && to.board === board && to.index === index && (to.id === undefined || sameCopy(to, monster)) });
-      // (Mirror Wall halves, so it isn't turned around.)
-      const by = got && src.card.name !== 'Mirror Wall' ? { atk: adds(got.atk), def: adds(got.def) } : got;
+      // (Mirror Wall and The Wicked Dreadroot halve, so it isn't turned around.)
+      const by = got && !HALVERS.includes(src.card.name) ? { atk: adds(got.atk), def: adds(got.def) } : got;
       if (by) { result.atk += by.atk; result.def += by.def; result.changes.push({ name: src.card.name, atk: by.atk, def: by.def }); }
       continue;
     }

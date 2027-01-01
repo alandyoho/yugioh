@@ -28,8 +28,7 @@ export default {
   },
   'Zolga': {
     // "The owner of this card gains": the effect resolves from the owner's GY, so its controller is the owner.
-    // No trigger the duel checks for being Tributed for a Tribute Summon: the player uses it when it happens.
-    text: 'When a monster is Tribute Summoned by Tributing this card: Gain 2000 LP.',
+    effects: [{ text: 'When a monster is Tribute Summoned by Tributing this card: The owner of this card gains 2000 Life Points.', steps: [{ do: 'lp', who: 'me', amount: 2000 }], note: null, from: ['graveyard'], whenText: 'when a monster is Tribute Summoned by Tributing this card' }],
   },
   'Regenerating Mummy': {
     // "Return this card to the hand": from the GY, so added to your hand.

@@ -16,8 +16,8 @@ const mark = (key, p, say) => ({ do: 'mark', pick: p, set: { [key]: 'turn' }, sa
 export default {
   'Voltanis the Adjudicator': { effects: [
     effect('After 1 of your Counter Trap Cards has resolved: You can Tribute all monsters you control to Special Summon this card from your hand, then you can destroy cards your opponent controls, up to the number of Fairy monsters you Tributed.', [
-      move(all('monsters', 'mine', M), GY, { cost: true, tribute: true }), summon(FROM_HAND, null, { keepMoved: true }),
-      destroy(pick(['monsters', 'spelltraps'], 'theirs', CARD, { upTo: true, countLast: { filter: { race: 'Fairy' } } }))], { from: ['hand'], trigger: 'counterTrap', boardNeeds: [{ side: 'mine', min: 1, filter: M }] })] },
+      move(all('monsters', 'mine', M), GY, { cost: true, tribute: true }), summon(FROM_HAND, null, { keepMoved: true, addPicks: true }),
+      destroy(pick(['monsters', 'spelltraps'], 'theirs', CARD, { upTo: true, countLast: { filter: { race: 'Fairy', except: 'Voltanis the Adjudicator' } } }))], { from: ['hand'], trigger: 'counterTrap', boardNeeds: [{ side: 'mine', min: 1, filter: M }] })] },
   'Naturia Stag Beetle': { effects: [
     effect("Once per turn, during this card's attack, when your opponent activates a card or effect: You can Special Summon 1 \"Naturia\" monster from your Graveyard.", [
       summon(pick(GY, 'mine', { ...M, named: 'Naturia' }))], { ...once(), timing: { turn: 'mine', phases: ['battle'] }, ownNeeds: { attackedNow: true }, whenText: 'when your opponent activates a card or effect' })] },

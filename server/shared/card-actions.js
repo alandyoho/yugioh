@@ -472,6 +472,8 @@ export function matchesFilter(card, filter = {}) {
   if (filter.notIds && hasIt(filter.notIds, card)) return false;
   // Monster Recovery: "a monster you control that is owned by you" (not one you took control of).
   if (filter.notTaken && card.controlTaken) return false;
+  // Equipped to a monster now: an Equip Spell, or a monster or Trap equipped by an effect.
+  if (filter.equipCard && !(card.equippedTo && ((/Spell/.test(type) && card.race === 'Equip') || !card.equippedTo.bond))) return false;
   if (filter.heldMonster && !card.equipMonster) return false; // Meklord Emperor Skiel
   if (filter.taken && !card.controlTaken) return false; // Rescue Warrior: "that you own"
   // Oath of Companionship: a Fusion, Synchro or Xyz Monster Special Summoned, and not from anywhere else (card.summonedFrom).
@@ -5420,12 +5422,14 @@ function liveMonsters(mine, theirs) {
 //   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
 //   levelMaxLastPlusSelf      its Level is at most that card's plus this card's (Unibird)
 //   levelSumOfLast            its Level is the total of the cards of the steps before (Psychic Feel Zone)
-const PICK_NOW = ['atkToTheirLp', 'rankMaxOfBattled', 'usableSpell', 'sameRankAsLast', 'nJudged', 'paidThisTurn', 'copyable', 'nReturned', 'tuckedBySelf', 'turnedDefense', 'heldBySelf', 'wearsNamed', 'wornBySelf', 'unionWorn', 'wearsUnion', 'nGained', 'listedSet', 'hasUnion', 'unionFits', 'madeFrom', 'tributedForSelf', 'listedOnBattled', 'materialsOfLast', 'heldTo', 'lvBelowLast', 'purged', 'ownColumn', 'nCounters', 'levelMaxSumOfLast', 'rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['levelOverTheirs', 'atkToTheirLp', 'rankMaxOfBattled', 'usableSpell', 'sameRankAsLast', 'nJudged', 'paidThisTurn', 'copyable', 'nReturned', 'tuckedBySelf', 'turnedDefense', 'heldBySelf', 'wearsNamed', 'wornBySelf', 'unionWorn', 'wearsUnion', 'nGained', 'listedSet', 'hasUnion', 'unionFits', 'madeFrom', 'tributedForSelf', 'listedOnBattled', 'materialsOfLast', 'heldTo', 'lvBelowLast', 'purged', 'ownColumn', 'nCounters', 'levelMaxSumOfLast', 'rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 const holding = (b) => ((b && b.hand) || []).filter(Boolean).length + ['m1', 'st'].reduce((n, r) => n + ((b && b[r]) || []).map(cardIn).filter(exists).length, 0);
 function pickNow(step, { mine, theirs, self, lastPicks, turn }) {
   const p = { ...step.pick };
   const extra = {};
   const before = lastPicks[0] && lastPicks[0].card;
+  // Shreddder's cost: a Level that reaches at least one of their face-up monsters.
+  if (p.levelOverTheirs) { const lv = liveMonsters(mine, theirs).filter((m) => m.side === 'theirs').map((m) => cardIn(theirs.m1[m.index])).filter((c) => exists(c) && !c.set).map((c) => Number(c.levelNow ?? c.level) || 0).filter((n) => n > 0 ); extra.levelMin = lv.length ? Math.min(...lv) : 99; }
   // Ring of Destruction: ATK no higher than its controller's LP.
   if (p.atkToTheirLp) extra.places = liveMonsters(mine, theirs).filter((m) => m.side === 'theirs' && m.atk <= Number(theirs && theirs.lifePoints)).map((m) => `${m.side}:${m.index}`);
   if (p.aboveSelf || p.belowSelfNow) {
@@ -6035,7 +6039,7 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.do === 'lp' && step.perHit) { const c = self && mine && cardIn((mine.st || [])[self.index]); step = { ...step, perHit: undefined, amount: (step.amount || 0) + step.perHit * (c && c.hits && c.hits.turn === turn ? c.hits.n : 0) }; }
   if (step && step.do === 'theirStep' && step.step && step.step.pick && step.step.pick.nMoved) step = { ...step, step: { ...step.step, pick: { ...step.step.pick, nMoved: undefined, n: Math.max(1, Number(lastMoved) || 0) } } };
   // Spawn Alligator: a monster this card was Tribute Summoned with.
-  if (step && step.pick && step.pick.usedForSelf) step = { ...step, pick: { ...step.pick, usedForSelf: undefined, filter: { ...step.pick.filter, names: ((self && self.card && self.card.tributes) || []).map((t) => t && t.name).filter(Boolean).concat('(none)') } } };
+  if (step && step.pick && step.pick.usedForSelf) step = { ...step, pick: { ...step.pick, usedForSelf: undefined, filter: { ...step.pick.filter, names: ((self && self.card && (self.card.tributes || (self.card.left && (self.card.left.used || []).map((name) => ({ name }))))) || []).map((t) => t && t.name).filter(Boolean).concat('(none)') } } };
   // Nordic Relic Laevateinn: a monster that destroyed another by battle this turn (card.killedBy on that one).
   if (step && step.pick && step.pick.killerNow) step = { ...step, pick: { ...step.pick, killerNow: undefined, filter: { ...step.pick.filter, ids: [mine, theirs].flatMap((b) => [...((b && b.graveyard) || []), ...((b && b.banishedZone) || [])]).filter((c) => c && c.killedBy && c.killedBy.turn === turn).map((c) => c.killedBy.uid || c.killedBy.id) } } };
   // Dawn of the Herald: the monsters Tributed for the Ritual Summon it saw (self.battled).
