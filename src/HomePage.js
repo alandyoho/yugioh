@@ -5,7 +5,7 @@ import { colors } from './ui/theme';
 import { firestore } from '../backend/client';
 import { myDuels, myRank } from '../backend/client';
 import { openDuelInvites, declineDuelInvite, setOpenRoom } from '../backend/methods';
-import { registerForPushNotifications, onNotificationOpened, getDuelOnScreen } from './utils/pushNotifications';
+import { registerForPushNotifications, onNotificationOpened, getDuelOnScreen, isFriendNews } from './utils/pushNotifications';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { createUser } from "./actions"
@@ -66,6 +66,7 @@ class HomePage extends Component {
         // "It's your turn": into that duel, if it's still going. Another one on screen is paused.
         this.stopNotificationTaps = onNotificationOpened(async (data) => {
             if (data && data.type === 'review' && this.props.user && !getDuelOnScreen()) return this.props.navigation.navigate("TutorialPage")
+            if (isFriendNews(data) && this.props.user && !getDuelOnScreen()) return this.showFriends()
             if (!data || data.type !== 'yourTurn' || !this.props.user) return
             if (!data.room || getDuelOnScreen() === data.room) return
             const { duels } = await myDuels(this.props.user.username).catch(() => ({ duels: [] }))
@@ -234,6 +235,11 @@ class HomePage extends Component {
             await this.stopAudio()
         }
     }
+    // From a notification, over whichever page is open. A new key loads the lists again if it was open.
+    showFriends = () => {
+        this.props.navigation.navigate("HomePage")
+        this.setState(s => ({ friendsPopupVisible: true, friendsKey: (s.friendsKey || 0) + 1, settingsPopupVisible: false, duelingRoomSelectPageVisible: false, deckSelectPageVisible: false }))
+    }
     toggleFriendsPopup = () => {
 
         this.setState({ friendsPopupVisible: !this.state.friendsPopupVisible })
@@ -336,7 +342,7 @@ class HomePage extends Component {
                     >
                         <DialogContent style={{ flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "flex-start", paddingLeft: 0, paddingRight: 0, paddingBottom: 0 }}>
                             <View style={{ width: Dimensions.get('window').width * 0.90, height: Dimensions.get("window").height * 0.60, overflow: "hidden", paddingTop: 8 }}>
-                                <FriendsPopup user={this.props.user} onOpen={this.openFriend} inviteToDuel={this.inviteToDuel} friendsList={this.props.friendsList} updateFriendsList={this.props.updateFriendsList} addFriendToList={this.props.addFriendToList} />
+                                <FriendsPopup key={this.state.friendsKey || 0} user={this.props.user} onOpen={this.openFriend} inviteToDuel={this.inviteToDuel} friendsList={this.props.friendsList} updateFriendsList={this.props.updateFriendsList} addFriendToList={this.props.addFriendToList} />
                             </View>
                         </DialogContent>
                     </Dialog>

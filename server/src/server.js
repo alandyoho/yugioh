@@ -53,7 +53,7 @@ import { openDatabase } from './db.js';
 import { handleUpdates } from './updates.js';
 import { createAuth, AuthError, RESET_CODE_MS } from './auth.js';
 import { resetCodeEmail } from './mailer.js';
-import { duelInviteNotification, reviewNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification } from './push.js';
+import { duelInviteNotification, reviewNotification, deckGiftNotification, turnNotification, responseNotification, resumeNotification, friendNews, friendNotification } from './push.js';
 import { createPresence, PING_MS } from './presence.js';
 import { badgesOf } from '../shared/badges.js';
 import { arrangeDeck } from '../shared/side-deck.js';
@@ -320,6 +320,21 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       for (const r of results || []) if (r && r.gone) db.deletePushToken(r.token);
     }).catch((err) => log.error("Couldn't send the duel notification:", err.message));
     return true;
+  };
+
+  // "bob sent you a friend request", "bob accepted your friend request".
+  const pushFriendNews = (to, previous, next) => {
+    const news = push && push.configured() && friendNews(previous, next);
+    const tokens = news ? db.pushTokensFor(to) : [];
+    if (!tokens.length) return;
+    // Asked, turned down and asked again: not a notification every time.
+    const pair = `${news.kind}\n${news.from}\n${to}`;
+    try { limiter.friendPushPerPair.check(pair); } catch (err) { if (err instanceof LimitError) return; throw err; }
+    limiter.friendPushPerPair.hit(pair);
+    const message = friendNotification(news.kind, playerName(news.from));
+    push.send(tokens, { ...message, data: { ...message.data, from: news.from } }).then((results) => {
+      for (const r of results || []) if (r && r.gone) db.deletePushToken(r.token);
+    }).catch((err) => log.error("Couldn't send the friend notification:", err.message));
   };
 
   // "bob is back": a player opened a duel they'd left a while ago, and the other one doesn't have
@@ -1249,6 +1264,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           });
           if (!outcome.skipped) notify(collection, id);
           if (!outcome.skipped && collection === 'rooms') pushTurn(id, outcome.previous, outcome.data);
+          // Someone else's write to this player's profile: a request to be friends, or a yes to one.
+          if (!outcome.skipped && collection === 'users' && outcome.previous && outcome.previous.email !== me.email) pushFriendNews(id, outcome.previous, outcome.data);
           if (!outcome.skipped && collection === 'rooms') rejoinBot(id, outcome.data, `http://127.0.0.1:${req.socket.localPort}`);
           // Not the document itself: it reaches the app as a live update, and a duel is large.
           return send(res, 200, { id, exists: outcome.data !== null });

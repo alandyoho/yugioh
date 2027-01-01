@@ -11,6 +11,9 @@ let duelOnScreen = null
 export const setDuelOnScreen = (room) => { duelOnScreen = room }
 export const getDuelOnScreen = () => duelOnScreen
 
+// A friend request, or someone accepting yours.
+export const isFriendNews = (data) => !!data && (data.type === 'friendRequest' || data.type === 'friendAccepted')
+
 // What the server sent with a notification. On an iPhone, content.data is only a push's "body";
 // the whole push is in trigger.payload.
 const dataOf = (notification) => {
@@ -19,13 +22,14 @@ const dataOf = (notification) => {
 }
 
 // While the app is open, invites pop up inside it instead of as a banner. News of a duel shows,
-// unless it's the one on screen.
+// unless it's the one on screen; news of friends does, except during a duel.
 if (Platform.OS === 'ios') {
     Notifications.setNotificationHandler({
         handleNotification: async (notification) => {
             const data = dataOf(notification)
             const otherDuel = data.type === 'yourTurn' && !!data.room && data.room !== duelOnScreen
-            return { shouldShowBanner: otherDuel, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }
+            const friends = isFriendNews(data) && !duelOnScreen
+            return { shouldShowBanner: otherDuel || friends, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }
         },
     })
 }
@@ -50,7 +54,7 @@ export async function registerForPushNotifications(username) {
 }
 
 // Tapping a notification: calls onOpen(data) with what the server sent (data.type: 'yourTurn',
-// 'duelInvite', 'deckGift'), also for the tap that opened the app. Returns a function that stops
+// 'duelInvite', 'deckGift', 'friendRequest', 'friendAccepted'), also for the tap that opened the app. Returns a function that stops
 // listening.
 export function onNotificationOpened(onOpen) {
     if (Platform.OS !== 'ios') return () => {}

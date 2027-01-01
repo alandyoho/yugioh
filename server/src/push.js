@@ -239,6 +239,21 @@ export const reviewNotification = () => ({
   collapse: 'tutorial-review',
 });
 
+// A friend request, or a yes to one: what another player's write added to this player's profile.
+// Returns { kind, from } or null. (Who may add which name: access.js.)
+export function friendNews(previous, next) {
+  for (const [list, kind] of [['friendRequests', 'friendRequest'], ['friends', 'friendAccepted']]) {
+    const had = (previous && previous[list]) || [], from = ((next && next[list]) || []).find((name) => !had.includes(name));
+    if (from) return { kind, from };
+  }
+  return null;
+}
+export const friendNotification = (kind, from) => ({
+  title: kind === 'friendRequest' ? 'Friend request' : 'New friend',
+  body: kind === 'friendRequest' ? `${from} sent you a friend request.` : `${from} accepted your friend request.`,
+  data: { type: kind, from },
+});
+
 export function deckGiftNotification(from, deck) {
   return {
     title: 'A deck for you',
