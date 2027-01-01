@@ -124,6 +124,14 @@ const sharesType = (room, pending, s) => {
 
 // The responder's options: [{ key, card, index, entry }] (entry null: worded for a Summon, not
 // carried out). Only set cards set before this turn.
+// A Set Spell or Trap is turned face-up as it's activated, and a Continuous one stays that way. The
+// zones with it turned up, or null when it's face-up already or isn't there.
+export function turnedUp(st, self) {
+  const now = self && self.zone === 'spelltraps' ? cardIn((st || [])[self.index]) : null;
+  if (!exists(now) || !now.set || (self.card && !sameCopy(now, self.card))) return null;
+  return st.map((slot, i) => (i === self.index ? { ...now, set: false } : slot));
+}
+
 export function findSummonResponses({ board: own, duel, pending, room }) {
   const out = [];
   if (!own || !pending) return out;

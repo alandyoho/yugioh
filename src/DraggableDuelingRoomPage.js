@@ -35,7 +35,7 @@ import { lockedOut } from "../server/shared/lockdown"
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal, fewerTributes, setsFaceUp } from "../server/shared/lasting-rules"
 import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
-import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from "../server/shared/summon-responses"
+import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions, turnedUp } from "../server/shared/summon-responses"
 import { lockProblems, xyzLevelLock, effectActions, damageTurned, NAME_LOCK } from "../server/shared/turn-locks"
 import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
@@ -809,6 +809,7 @@ class DraggableDuelingRoomPage extends Component {
         const start = { mine, theirs }
         let stepsDone = 0
         let wasNegated = false
+        let wasSet = false
         const undoable = (st) => st.cost && (["uncounter", "needCounters", "detach", "lp"].includes(st.do) || (st.do === "move" && st.pick && !st.pick.from.some(z => z === "deck" || z === "extraDeck")))
         const stop = (message) => Object.assign(new Error(message || ""), { quiet: !message })
         // The cards the last step chose, for "equal to its ATK" and "for each monster Special
@@ -882,6 +883,16 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.askEnd && step.do === "move" && !movedNone(step)) step = { ...step, ...((await this.askChoice(card.name, "Place it on the top or the bottom of your Deck?", ["Top", "Bottom"])) === 0 ? { top: true } : { bottom: true }) }
                 // "that many" when nothing was moved before (Brionac with no discards): nothing to do.
                 if (movedNone(step)) { lastMoved = 0; continue }
+                // Used while Set (it answers a Summon): it's activated now, so it's turned face-up.
+                const up = step.cost ? null : turnedUp(mine.st, self)
+                if (up) {
+                    const after = { ...mine, st: up }
+                    await this.writeBoards(after, theirs, { mine, theirs })
+                    mine = after
+                    wasSet = true
+                    card = { ...card, set: false }
+                    self = { ...self, card: { ...(self.card || card), set: false } }
+                }
                 // Costs paid: the other player may now negate it (Solemn Judgment, Magic Jammer...).
                 if (!asked && !step.cost && step.do !== "lasting") {
                     asked = true
@@ -2682,6 +2693,12 @@ class DraggableDuelingRoomPage extends Component {
             }
         }
         const activated = done.length > 0 || wasNegated
+        // Cancelled before it did anything: Set again, as it was.
+        if (wasSet && !activated) {
+            const b = this.state[thisBoard], slot = b.st[self.index], here = slot && slot.card ? slot.card : slot
+            if (here && here.exists && !here.set && sameCopy(here, card)) await this.updateDuel({ [`${thisBoard}.st`]: b.st.map((z, i) => (i === self.index ? { ...here, set: true } : z)) }).catch(() => { })
+            await this.waitForRoom(s => { const z = s[thisBoard].st[self.index], c = z && z.card ? z.card : z; return !!(c && c.set) }, 3000)
+        }
         if (done.length) {
             const { duel } = this.state
             const locks = duel ? locksFromUsing(card, { by: me, turn: duel.turn }) : []
