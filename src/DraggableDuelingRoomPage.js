@@ -1,5 +1,5 @@
 import { sameCopy, uidOf, copyKey, isIt, hasIt } from "../server/shared/copies.js"
-import { leftMeanwhile } from "../server/shared/left-while-choosing.js"
+import { changedMeanwhile, sourceNow } from "../server/shared/left-while-choosing.js"
 import { detachFromChosen, standIns, standInProblem, useStandIns } from "../server/shared/xyz.js"
 import { clearWorldOn } from "../server/shared/clear-world.js"
 import React, { Component } from "react"
@@ -751,9 +751,9 @@ class DraggableDuelingRoomPage extends Component {
     // Writes what changed between two versions of the boards, in one update.
     writeBoards = async (mine, theirs, before, extra = {}) => {
         const { thisBoard, thatBoard } = this.state
-        // An effect's first save: a card removed while it asked its questions stays gone.
-        const gone = this.runningEffect && this.effectUnsaved ? leftMeanwhile({ before: [before.mine, before.theirs], now: [mine, theirs], live: [this.state[thisBoard], this.state[thatBoard]] }) : null
-        if (gone) throw Object.assign(new Error(`${gone.name} left the field or was turned face-down while you were choosing, so the effect wasn't carried out.`), { gone: true })
+        // An effect's first save: what changed while it asked its questions stays as it is.
+        const gone = this.runningEffect && this.effectUnsaved ? changedMeanwhile({ before: [before.mine, before.theirs], now: [mine, theirs], live: [this.state[thisBoard], this.state[thatBoard]] }) : null
+        if (gone) throw Object.assign(new Error(`The field changed while you were choosing (${gone.name}), so the effect wasn't carried out.`), { gone: true })
         this.effectUnsaved = false
         const fields = { ...extra }
         for (const [name, now, was] of [[thisBoard, mine, before.mine], [thatBoard, theirs, before.theirs]]) {
@@ -872,6 +872,7 @@ class DraggableDuelingRoomPage extends Component {
         // materials, cards from the field or hand), not ones that took cards from the Deck.
         const start = { mine, theirs }
         this.effectUnsaved = true
+        let again = null
         let stepsDone = 0
         let wasNegated = false
         let wasSet = false
@@ -2736,6 +2737,8 @@ class DraggableDuelingRoomPage extends Component {
                 }
             }
         } catch (error) {
+            // The field changed while you were choosing, and nothing was paid: choose again on it as it is.
+            if (error.gone && !done.length && !wasSet) again = sourceNow(self, [this.state[thisBoard], this.state[thatBoard]])
             if (error.negated) {
                 wasNegated = true
                 Alert.alert(card.name, `${error.negated.by} negated it with ${error.negated.name || "a card"}.`)
@@ -2750,12 +2753,20 @@ class DraggableDuelingRoomPage extends Component {
                 if (once) fields[`${this.state.thisBoard}.${once.row}`] = once.list
                 if (Object.keys(fields).length) await this.updateDuel(fields).catch(() => { })
             }
-            if (!error.quiet) Alert.alert(`Couldn't finish ${card.name}`, error.message)
+            if (!error.quiet && !again) Alert.alert(`Couldn't finish ${card.name}`, error.message)
             if (error.quiet && !error.negated && done.length && effect.steps.slice(0, stepsDone).every(undoable)) {
                 await this.writeBoards(start.mine, start.theirs, { mine, theirs }).catch(() => { })
                 done.length = 0
                 tributed.length = 0
             }
+        }
+        if (again) {
+            this.runningEffect = false
+            this.effectUnsaved = false
+            if ((await this.askChoice(card.name, "The field changed while you were choosing. Choose again?", ["Choose Again", "Stop"])) !== 0) return
+            const still = sourceNow(again, [this.state[thisBoard], this.state[thatBoard]])
+            if (!still) return Alert.alert(card.name, "It isn't where it was any more.")
+            return this.runEffectSteps(card, written, still, { chained, link, paid })
         }
         const activated = done.length > 0 || wasNegated
         // Cancelled before it did anything: Set again, as it was.
