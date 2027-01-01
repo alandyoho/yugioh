@@ -33,7 +33,9 @@
 // Players write turn, turnPlayer and phase themselves (the "Next phase" button); the server
 // adds the coin toss, the log and the result.
 
-import { matchWinningAttack, newMatch, scoreDuel } from './match.js';
+import { isDeepStrictEqual } from 'node:util';
+import { matchGoing, matchWinningAttack, newMatch, scoreDuel } from './match.js';
+import { freshBoards } from './rematch.js';
 import { sameCopy } from '../shared/copies.js';
 import { hasExodia } from '../shared/special-flips.js';
 import { counterWinners } from '../shared/counters.js';
@@ -381,15 +383,41 @@ function decideResult(room, duel) {
   return null;
 }
 
+// A guest who leaves empties their place, and the host can wait for another opponent. What was going
+// on is set aside as room.left = { by, duel, match }: the same player coming back goes on with it, and
+// for anyone else the boards start over. Only the server changes it. (duel: only one not decided.)
+function setAside(previous, next) {
+  const { duel, match, left, ...rest } = next;
+  const was = previous && previous.opponent && previous.duel;
+  if (!was) return { ...rest, ...(left && previous && previous.left ? { left: previous.left } : {}) };
+  // The host opening a new room in its place: its boards are new too.
+  if (!isDeepStrictEqual([next.hostBoard, next.guestBoard], [previous.hostBoard, previous.guestBoard])) return rest;
+  const going = !was.result || matchGoing(previous);
+  return { ...rest, left: { by: previous.opponent, ...(going ? { duel: was, ...(previous.match ? { match: previous.match } : {}) } : {}) } };
+}
+
+// The room before this write, or as the player who just came back had left it: what was written
+// down of their duel goes on from there.
+export const beforeLeaving = (previous, next) => (previous && previous.left && previous.left.duel && next && next.duel && next.opponent === previous.left.by && !previous.opponent
+  ? { ...previous, opponent: previous.left.by, duel: previous.left.duel, ...(previous.left.match ? { match: previous.left.match } : {}) } : previous);
+
 export function applyDuelRules(previous, next, { now = Date.now(), random = Math.random } = {}) {
   if (!next) return next;
   // No opponent (yet, or any more): no duel.
   if (!next.opponent) {
-    if (!next.duel && !next.match) return next;
-    const { duel, match, ...rest } = next;
-    return rest;
+    if (!next.duel && !next.match && !next.left && !(previous && previous.opponent && previous.duel)) return next;
+    return setAside(previous, next);
   }
   const opponentJustJoined = !previous || previous.opponent !== next.opponent;
+  if (next.left) {
+    const { left: sent, ...rest } = next;
+    const left = opponentJustJoined && previous && previous.left;
+    if (left && left.duel && left.by === next.opponent) {
+      const duel = { ...left.duel, log: [...(left.duel.log || []), { at: now, text: `${left.by} left the duel and came back.` }] };
+      return { ...rest, duel, ...(left.match ? { match: left.match } : {}) };
+    }
+    next = left ? { ...rest, ...freshBoards() } : rest;
+  }
   // A Match (match.js): only the server changes it, and it starts over with a new opponent.
   if (opponentJustJoined) {
     const { match, ...rest } = next;

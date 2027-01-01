@@ -67,6 +67,7 @@ import { createWrites } from './writes.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { FINISHED, recordDuel } from './finishedDuels.js';
 import { RECORDS, monsterTypes } from './duelRecords.js';
+import { beforeLeaving } from './duel.js';
 import { addOlderDuels, duelMoves, historyOf } from './duelHistory.js';
 import { rivalsOf, statsOf, versus } from './playerStats.js';
 import { roomFor, liveDuels } from './spectate.js';
@@ -1128,8 +1129,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             if (collection === 'rooms') {
               next = writes.save(id, previous, next, { by: writer, ...write, fields: req.method === 'PUT' ? body.data : body.fields });
               writes.remember(me.email, write.id);
-              recordReplay(db, id, previous, next);
-              keepDuel(id, previous, next, writer, updated.duel && updated.duel.pendingActivation);
+              const before = beforeLeaving(previous, next);
+              recordReplay(db, id, before, next);
+              keepDuel(id, before, next, writer, updated.duel && updated.duel.pendingActivation);
             } else db.putDocument(collection, id, next);
             return { data: next, previous };
           });

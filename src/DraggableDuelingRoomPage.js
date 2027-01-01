@@ -6475,7 +6475,7 @@ class DraggableDuelingRoomPage extends Component {
     // Leaving ends a duel for both players, so it asks first: "leave", "pause" or null.
     askBeforeLeaving = () => new Promise((resolve) => {
         const rival = this.state.host === this.props.user.username ? this.state.opponent : this.state.host
-        Alert.alert(`Leave your duel with ${rival}?`, "It ends for both of you and can't be resumed. Pause it to come back later.", [
+        Alert.alert(`Leave your duel with ${rival}?`, this.state.hosting ? "It ends for both of you and can't be resumed. Pause it to come back later." : "It stops for both of you, unless you join this room again while it's open. Pause it to come back later.", [
             { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
             { text: "Pause Duel", onPress: () => resolve("pause") },
             { text: "Leave Duel", style: "destructive", onPress: () => resolve("leave") },

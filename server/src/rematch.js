@@ -32,6 +32,9 @@ export const freshBoard = () => ({
   banishedZone: [],
 });
 
+// Both of them, and the two zones between them, for a duel that starts from nothing.
+export const freshBoards = () => ({ hostBoard: freshBoard(), guestBoard: freshBoard(), linkZones: zones(2, { defensePosition: false, user: '' }) });
+
 // Returns { room, started, waitingFor }. room is the room to save.
 export function applyRematch(room, username, { first = null, now = Date.now(), random = Math.random } = {}) {
   if (!room) throw new RematchError(404, 'That duel room is gone');
@@ -50,7 +53,7 @@ export function applyRematch(room, username, { first = null, now = Date.now(), r
   if (room.match) rest.match = going ? { ...room.match, number, first: null } : newMatch();
   duel.log = [{ at: now, text: going ? `Duel ${number} of the Match.` : room.match ? 'New Match!' : 'Rematch!' }, ...duel.log];
   return {
-    room: { ...rest, hostBoard: freshBoard(), guestBoard: freshBoard(), linkZones: zones(2, { defensePosition: false, user: '' }), duel, rematch: [] },
+    room: { ...rest, ...freshBoards(), duel, rematch: [] },
     started: true,
     waitingFor: null,
   };
