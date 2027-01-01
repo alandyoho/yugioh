@@ -122,7 +122,7 @@ test('"When/If this card" bodies: Great Tornado halves, Dark World bonuses split
   const tornado = parseActions(mon('Elemental HERO Great Tornado', { type: 'Fusion Monster', desc: 'If this card is Fusion Summoned: Halve the ATK and DEF of all face-up monsters your opponent currently controls.' }));
   const step = tornado.effects[0].steps[0];
   assert.deepEqual([step.do, step.set], ['stats', { atk: 'half', def: 'half' }]);
-  const broww = parseActions(mon('Broww, Huntsman of Dark World', { type: 'Effect Monster', desc: "If this card is discarded to the Graveyard by a card effect: Draw 1 card, plus another card if this card was discarded from your hand to your Graveyard by an opponent's card effect." }));
+  const broww = parseActions(mon('A Dark World monster with no handler', { type: 'Effect Monster', desc: "If this card is discarded to the Graveyard by a card effect: Draw 1 card, plus another card if this card was discarded from your hand to your Graveyard by an opponent's card effect." }));
   assert.equal(broww.effects[0].steps[0].do, 'draw');
   assert.equal(broww.left.length, 1);
 });

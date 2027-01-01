@@ -30,7 +30,7 @@ export default {
     effect('When this card is targeted for an attack: You can choose a number from 1 to 3, then send that many cards from the top of your Deck to the Graveyard; this card gains 500 DEF for each card sent, until the End Phase.', [
       { do: 'mill', n: 3, choose: true }, stats('self', 0, 500, 'turn', { perMoved: true })], { trigger: 'attackTargeted' })]),
   'Phoenixian Cluster Amaryllis': some(['If this card attacks, it is destroyed', 'At the end of the Damage Step, if this card attacked', 'During your End Phase'], [
-    effect('If this card attacks, it is destroyed after damage calculation.', [destroy(SELF)], { trigger: 'attacks', noResponse: true, whenText: 'if this card attacks, after damage calculation' }),
+    effect('If this card attacks, it is destroyed after damage calculation.', [destroy(SELF)], { trigger: 'battled', attacker: true, orDirect: true, noResponse: true }),
     effect('During your End Phase, you can remove from play 1 Plant-Type monster from your Graveyard to Special Summon this card from your Graveyard in Defense Position.', [
       move(pick(GY, 'mine', { ...M, race: 'Plant' }, { notSelf: true }), 'banished', cost), summon({ ...SELF, from: [GY] }, 'defense')], { from: [GY], trigger: 'phase', phase: 'end', turn: 'mine' })]),
   'Alector, Sovereign of Birds': some(['If your opponent controls 2 or more', 'Once per turn: You can target 1 face-up card'], [

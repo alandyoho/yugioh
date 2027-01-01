@@ -71,6 +71,7 @@ export const STEPS = {
     banishAll: 'boolean', damage: 'number', withSelf: 'boolean', gainPerMaterial: 'number', counted: 'boolean', reviveGain: 'object', atkDamage: 'boolean', whileSelf: 'boolean', amount: 'number',
   },
   level: {
+    levelCap: 'number',
     killed: 'boolean',
     set: 'number', levelOfLast: 'boolean', of: 'object', ofWords: 'string', by: 'number', perPicked: 'boolean',
     untilEndPhase: 'boolean', choose: 'number', chooseMin: 'number', optional: 'boolean', perMoved: 'boolean', until: 'string', combine: 'string', byLevelOfLast: 'number', byHand: 'boolean', sumOthers: 'boolean', paid: 'boolean', perPaid: 'number',
@@ -195,7 +196,7 @@ const PICK = {
   random: 'boolean', atLeastSelf: 'boolean', equipped: 'boolean', theirChoice: 'boolean',
   attacker: 'boolean', notBattled: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
-  key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean|string', countOf: 'object', aboveSelf: 'boolean',
+  key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean|string', countOf: 'object', aboveSelf: 'boolean', atkToTheirLp: 'boolean',
   zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', levelMaxLastPlusSelf: 'boolean', levelSumOfLast: 'boolean', countEquips: 'boolean', copies: 'number', downTo: 'number', attributeOfLast: 'boolean', notAttributeOfLast: 'boolean', lowerOrDown: 'boolean', raceOfLast: 'boolean',
   nDiscarded: 'boolean', sameRankAsLast: 'boolean', usableSpell: 'boolean', nJudged: 'boolean', listedSet: 'boolean', hasUnion: 'boolean|string', unionFits: 'boolean|string', unionWorn: 'boolean', wearsNamed: 'string', wearsExactly: 'boolean', wornBySelf: 'boolean', nReturned: 'string', paidThisTurn: 'boolean', copyable: 'boolean', tuckedBySelf: 'boolean', evenSplit: 'boolean', turnedDefense: 'boolean', heldBySelf: 'boolean', wearsUnion: 'boolean', nGained: 'boolean', madeFrom: 'boolean', fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',
   tributedFor: 'boolean', sameAtkAsLast: 'boolean', notNameOfLast: 'boolean', atkMaxDamage: 'boolean',
