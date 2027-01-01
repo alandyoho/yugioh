@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
-import { TouchableOpacity, View, StyleSheet, Text, ActivityIndicator, PanResponder } from "react-native"
+import { TouchableOpacity, View, StyleSheet, Text, ActivityIndicator } from "react-native"
 import Alert from "./components/duelAlert"
-import { FadeScaleImage } from './ComplexComponents';
+import SwipeCards from './components/SwipeCards';
 import { limitOf, statusOf } from '../server/shared/banlist';
 import { colors, radius, type } from './ui/theme';
 
@@ -10,39 +10,6 @@ class ExaminePopupContent extends Component {
     constructor() {
         super()
         this.state = { savingQuantity: null }
-        this._panResponder = PanResponder.create({
-            // Ask to be the responder:
-            onStartShouldSetPanResponder: (evt, gestureState) => true,
-            onStartShouldSetPanResponderCapture: (evt, gestureState) => true,
-            onMoveShouldSetPanResponder: (evt, gestureState) => true,
-            onMoveShouldSetPanResponderCapture: (evt, gestureState) => true,
-
-            onPanResponderGrant: (evt, gestureState) => {
-                // The gesture has started. Show visual feedback so the user knows
-                // what is happening!
-                // gestureState.d{x,y} will be set to zero now
-            },
-            onPanResponderMove: (evt, gestureState) => {
-                if (gestureState.dy > 10) this.props.dismissExaminePopup()
-                // The most recent move distance is gestureState.move{X,Y}
-                // The accumulated gesture distance since becoming responder is
-                // gestureState.d{x,y}
-            },
-            onPanResponderTerminationRequest: (evt, gestureState) => true,
-            onPanResponderRelease: (evt, gestureState) => {
-                // The user has released all touches while this view is the
-                // responder. This typically means a gesture has succeeded
-            },
-            onPanResponderTerminate: (evt, gestureState) => {
-                // Another component has become the responder, so this gesture
-                // should be cancelled
-            },
-            onShouldBlockNativeResponder: (evt, gestureState) => {
-                // Returns whether this component should block native components from becoming the JS
-                // responder. Returns true by default. Is currently only supported on android.
-                return true;
-            },
-        });
     }
     // One quantity change at a time: the tapped number shows a spinner until the deck is saved.
     setQuantity = async (value) => {
@@ -65,16 +32,21 @@ class ExaminePopupContent extends Component {
         if (!card) return null
         // elsewhere: copies in the deck's other parts. moves: [{ title, onPress }], to another part.
         const { elsewhere = 0, moves = [], where = "in this deck" } = this.props
+        // cards: the deck's cards in the order they're shown, to swipe through.
+        const at = (this.props.cards || []).findIndex((c) => c.id === card.id)
+        const list = at < 0 ? [card] : this.props.cards
+        const index = Math.max(0, at)
         const maxQuant = limitOf(card)
         const status = statusOf(card)
         const saving = this.state.savingQuantity
         return (
             <View style={styles.container}>
-                <View {...this._panResponder.panHandlers} style={styles.imageArea}>
+                <View style={styles.imageArea}>
                     <View style={styles.grabber} />
-                    <FadeScaleImage resizeMode={"contain"} source={{ uri: card.card_images[0].image_url }} style={styles.image} />
+                    <SwipeCards cards={list} index={index} locked={saving !== null} onChange={(i) => this.props.onSelect(list[i])} onClose={this.props.dismissExaminePopup} />
                 </View>
                 <View style={styles.footer}>
+                    {list.length > 1 ? <Text style={styles.position}>{`${index + 1} of ${list.length}`}</Text> : null}
                     <Text style={styles.heading} numberOfLines={1} adjustsFontSizeToFit>{card.name}</Text>
                     {status ?
                         <View style={[styles.badge, { backgroundColor: maxQuant === 0 ? colors.danger : colors.warning }]}>
@@ -127,10 +99,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.border,
         marginBottom: 10,
     },
-    image: {
-        flex: 1,
-        width: "100%",
-    },
+    position: { fontSize: 12, color: colors.textFaint, marginBottom: 4 },
     footer: {
         alignItems: "center",
         paddingTop: 14,

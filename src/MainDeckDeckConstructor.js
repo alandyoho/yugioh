@@ -6,11 +6,9 @@ import searchCards from "./api/searchCards"
 import { searchResultCardSize } from "./utils/cardSize"
 import { FlatList } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
-import { bindActionCreators } from 'redux';
-import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, moveCardCopy, reorderDeckCards, setDeckToken } from "../backend/methods"
+import { retrieveCardsFromDeck, addCardsToDeck, deleteCard, removeCardsFromDeck, moveCardCopy, reorderDeckCards } from "../backend/methods"
 import SortableGrid from "./components/SortableGrid"
 import { FadeScaleImage, ShakingImage } from './ComplexComponents';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import CARDS from "./cards.js"
 import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAnimation, SlideAnimation } from './components/Dialog';
 import KeyboardSpacer from './components/KeyboardSpacer';
@@ -26,11 +24,6 @@ import { DeckRulesNote, copiesElsewhere, explainAddResult, explainSideFull, Stat
 import { SIDE_MAX } from "../server/shared/side-deck"
 import { colors, radius, type } from './ui/theme';
 import { deckLoaded, onDeckLoaded } from './utils/sharedDeck';
-import DeckTitle from './components/DeckTitle';
-import { updateSelectedDeck } from './actions';
-import DeckStatsDialog from './components/DeckStatsDialog';
-import ShareDeckDialog from './components/ShareDeckDialog';
-import TokenPickerDialog from './components/TokenPickerDialog';
 // How search results can be sorted; ATK, DEF and Level only make sense for monsters.
 const SORTS = [
     { key: "relevance", label: "Best match" },
@@ -448,31 +441,7 @@ class MainDeckDeckConstructor extends Component {
     }
     render() {
         return (
-            <SafeAreaView style={styles.container} edges={["top"]}>
-
-                <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
-                    <DeckTitle username={this.props.user.username} deck={this.props.selectedDeck} onRenamed={this.props.updateSelectedDeck} />
-                    <TouchableOpacity onPress={() => this.setState({ tokenVisible: true })} style={[styles.headerIcon, { marginRight: 8 }]}
-                        accessibilityRole="button" accessibilityLabel="Deck Token picture" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                        <Icon name="hexagon" size={18} color={colors.accent} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => this.setState({ statsVisible: true })} style={[styles.headerIcon, { marginRight: 8 }]}
-                        accessibilityRole="button" accessibilityLabel="Deck stats" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                        <Icon name="bar-chart-2" size={18} color={colors.accent} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => this.setState({ shareVisible: true })} style={styles.headerIcon}
-                        accessibilityRole="button" accessibilityLabel="Share deck" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                        <Icon name="send" size={18} color={colors.accent} />
-                    </TouchableOpacity>
-                </View>
-                <DeckStatsDialog visible={!!this.state.statsVisible} deck={this.state.deck} name={this.props.selectedDeck} onClose={() => this.setState({ statsVisible: false })} />
-                {this.state.tokenVisible && <TokenPickerDialog deckName={this.props.selectedDeck} current={(this.state.deck && this.state.deck.token) || null}
-                    onPick={async token => {
-                        await setDeckToken({ username: this.props.user.username, deck: this.props.selectedDeck, token })
-                        this.setState(s => ({ deck: { ...(s.deck || {}), token } }))
-                    }}
-                    onClose={() => this.setState({ tokenVisible: false })} />}
-                {this.state.shareVisible && <ShareDeckDialog username={this.props.user.username} deck={this.props.selectedDeck} onClose={() => this.setState({ shareVisible: false })} />}
+            <View style={styles.container}>
                 {this.state.shaking &&
                     <View style={styles.editBar}>
                         <Icon name="move" size={16} color={colors.onAccent} />
@@ -568,10 +537,10 @@ class MainDeckDeckConstructor extends Component {
                     }}
                 >
                     <DialogContent style={{ flex: 1, paddingTop: 14, paddingBottom: 0 }}>
-                        <ExaminePopupContent elsewhere={copiesElsewhere(this.state.deck, this.state.selectedCard, "mainDeck")} moves={[{ title: "Move 1 to Side Deck", onPress: () => this.moveToSide(this.state.selectedCard) }]} updateCardQuantity={this.updateCardQuantity} dismissExaminePopup={() => this.setState({ popUpVisible: false })} selectedCard={this.state.selectedCard} selectedCard={this.state.selectedCard} user={this.props.user} selectedDeck={this.props.selectedDeck} />
+                        <ExaminePopupContent cards={[...this.state.monsters, ...this.state.spells, ...this.state.traps]} onSelect={this.expandCard} elsewhere={copiesElsewhere(this.state.deck, this.state.selectedCard, "mainDeck")} moves={[{ title: "Move 1 to Side Deck", onPress: () => this.moveToSide(this.state.selectedCard) }]} updateCardQuantity={this.updateCardQuantity} dismissExaminePopup={() => this.setState({ popUpVisible: false })} selectedCard={this.state.selectedCard} selectedCard={this.state.selectedCard} user={this.props.user} selectedDeck={this.props.selectedDeck} />
                     </DialogContent>
                 </Dialog>
-            </SafeAreaView>
+            </View>
         );
     }
 }
@@ -582,22 +551,16 @@ const mapStateToProps = (state) => {
     const { user, cards, selectedDeck, preferences, storedCards } = state
     return { user, cards, selectedDeck, preferences, storedCards }
 };
-const mapDispatchToProps = dispatch => (
-    bindActionCreators({
-        updateSelectedDeck
-    }, dispatch)
-);
 
 // Each card's cell in the deck grid: 30 above the card, 100 for the card.
 const CELL_HEIGHT = 130
 
-export default connect(mapStateToProps, mapDispatchToProps)(MainDeckDeckConstructor);
+export default connect(mapStateToProps)(MainDeckDeckConstructor);
 
 const styles = StyleSheet.create({
     addTo: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, marginBottom: 8 },
     addToLabel: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
     section: { ...StyleSheet.flatten(type.section), paddingVertical: 10, paddingHorizontal: 20 },
-    headerIcon: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: colors.accent, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
     editBar: {
         flexDirection: "row",
         alignItems: "center",

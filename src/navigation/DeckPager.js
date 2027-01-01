@@ -1,4 +1,5 @@
 // The deck constructor's pages, side by side: swipe between them, or use the bar below.
+// header() stays still above them.
 // A page that needs sideways drags for itself turns swiping off with the option swipeEnabled: false.
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -12,7 +13,7 @@ import { colors } from '../ui/theme';
 const FLICK = 500; // points a second: faster than this turns the page however short the swipe
 const SPRING = { damping: 32, stiffness: 320, mass: 0.9, overshootClamping: true };
 
-function DeckPager({ initialRouteName, children, screenOptions, tabBar }) {
+function DeckPager({ initialRouteName, children, screenOptions, header, tabBar }) {
   const { state, navigation, descriptors, NavigationContent } = useNavigationBuilder(TabRouter, { initialRouteName, children, screenOptions, backBehavior: 'none' });
   const page = useNavigation(); // the deck constructor's own place among the app's screens
   const { width } = useWindowDimensions();
@@ -67,6 +68,7 @@ function DeckPager({ initialRouteName, children, screenOptions, tabBar }) {
     <NavigationContent>
       <View style={styles.screen}>
         <MazeBackdrop />
+        {header && header()}
         <GestureDetector gesture={pan}>
           <Animated.View style={[styles.row, { width: width * routes.length }, row]}>
             {routes.map((route, i) => (

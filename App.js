@@ -28,6 +28,7 @@ import Forgot from './src/screens/Forgot';
 import { colors } from './src/ui/theme';
 import { withLegacyNavigation, navigationRef } from './src/navigation/legacyNavigation';
 import { createDeckPager } from './src/navigation/DeckPager';
+import DeckHeader from './src/components/DeckHeader';
 import DeckConstructorTabBar from './src/navigation/DeckConstructorTabBar';
 
 const store = createStore(userReducer);
@@ -70,6 +71,7 @@ function DeckConstructorTabs() {
   return (
     <DeckTabs.Navigator
       initialRouteName="MainDeckDeckConstructor"
+      header={() => <DeckHeader />}
       tabBar={(props) => <DeckConstructorTabBar {...props} />}
     >
       <DeckTabs.Screen name="MainDeckDeckConstructor" component={Screens.MainDeckDeckConstructor} />
