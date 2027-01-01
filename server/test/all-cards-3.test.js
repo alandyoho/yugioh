@@ -56,7 +56,7 @@ test("a card's own banished monster comes back, not another copy's", () => {
 
 test("Vampire's Curse and the Helios monsters come back with more ATK", () => {
   const run = (name, i, from, to) => {
-    const card = mon(name, { exists: false, user: 'yugi' }), step = HANDLERS[name].effects[0].steps[i];
+    const card = mon(name, { exists: false, user: 'yugi' }), step = HANDLERS[name].effects.at(-1).steps[i];
     const entry = laterEntry(duel(), step, { me: 'yugi', ids: laterIds(step, card, []), source: name });
     const at = (d) => ({ ...room({ graveyard: [card] }, { ...d, later: [entry] }) });
     const slot = applyLaterRule(at(from), at(to)).hostBoard.m1[1], c = slot.card || slot;

@@ -260,7 +260,7 @@ export function findTriggers(before, after, { me, board }) {
     // Dragunity Arma Leyvaten: the monsters that were equipped to it (self.wore).
     const wore = fromField ? (was.st || []).map(on).filter((c) => c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card)).map(copyKey) : [];
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}), ...(wore.length ? { wore } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
-      (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (fromField ? e.cause === cause : e.cause === 'effect' && !missed && !!card.sentBy && card.sentBy.turn === (after.duel && after.duel.turn))) && (!e.byOpponent || byOpponent)
+      (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField) && (!e.destroyed || destroyed) && (!e.cause || (e.cause === 'notBattle' ? cause !== 'battle' : fromField ? e.cause === cause : e.cause === 'effect' && !missed && !!card.sentBy && card.sentBy.turn === (after.duel && after.duel.turn))) && (!e.byOpponent || byOpponent)
         // Dark Mimic LV3: Summoned by the effect of "Dark Mimic LV1", or not.
         && (!(e.onlySummonedBy || e.notSummonedBy) || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && (e.onlySummonedBy ? c.summonedBy && c.summonedBy.name === e.onlySummonedBy : !(c.summonedBy && c.summonedBy.name === e.notSummonedBy)))))
         // Vampire Vamp: it had a monster equipped by its effect.
@@ -662,7 +662,10 @@ export function findTriggers(before, after, { me, board }) {
       && !(e.ownNeeds && e.ownNeeds.levelBelow && (Number(card.levelNow || card.level) || 0) >= e.ownNeeds.levelBelow)
       && (!e.marked || !!card[e.marked])
       // Fire King Avatar Barong: destroyed by a card effect since the last Standby Phase.
-      && (!e.ruinedLast || (Number(card.destroyedTurn) >= nsDuel.turn - 1 && !(card.killedBy && card.killedBy.turn === card.destroyedTurn)))
+      && (!e.ruinedLast || (Number(card.destroyedTurn) >= nsDuel.turn - Number(e.ruinedLast) && !(card.killedBy && card.killedBy.turn === card.destroyedTurn)))
+      // Sun Dragon Inti: destroyed last turn, in any way. Malice Doll of Demise: sent from the field by such a card's effect since your last Standby Phase.
+      && (!e.lostLast || [card.destroyedTurn, card.killedBy && card.killedBy.turn].some((t) => t != null && Number(t) === nsDuel.turn - 1))
+      && (!e.sentLast || (!!card.sentBy && !!card.wentToGrave && card.wentToGrave.turn === card.sentBy.turn && card.sentBy.turn >= nsDuel.turn - 2 && new RegExp(e.sentLast.type).test(card.sentBy.type || '') && card.sentBy.race === e.sentLast.race))
       // Skystarray: it hit directly this turn. Dark Lucius: in your next turn after it destroyed a monster by battle.
       && (!e.hitNow || card.hitDirect === nsDuel.turn) && (!e.slewLast || (card.slewTurn != null && nsDuel.turn > card.slewTurn && nsDuel.turn <= card.slewTurn + 2))
       // Poison Chain: "if you did not attack" (in your own turn, every battle is one of your attacks).

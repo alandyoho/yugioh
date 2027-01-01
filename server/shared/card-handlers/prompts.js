@@ -68,6 +68,22 @@ export const ADDED = {
   // Part of its answer to a discard (activation-responses.js).
   'Gemini Imps': [[/^Then draw 1 card/, null]],
   'Artifact Caduceus': [[/^During your opponent's turn, each time/, { whenText: 'when an "Artifact" monster is Special Summoned' }]],
+  // Effects used from the Graveyard, or from the field, as their own text says.
+  'Volcanic Shell': [[/^Once per turn: You can pay 500 LP/, { from: ['graveyard'] }]],
+  'Darklord Marie': [[/^Once per turn, during your Standby Phase/, { from: ['graveyard'] }]],
+  'Imprisoned Queen Archfiend': [[/^During your Standby Phase: Target/, { from: ['graveyard'], boardNeeds: [{ onField: 'Pandemonium' }] }]],
+  'Driving Snow': [[/^When 1 or more of your Trap Cards/, { from: ['spelltraps'] }]],
+  'Neko Mane King': [[/^During your opponent's turn, when this card/, { from: ['graveyard'], whenText: "when this card in your possession is sent to your Graveyard by an opponent's card effect", noResponse: true }]],
+  'Light of Judgment': [[/^If "The Sanctuary in the Sky" is on the field/, { boardNeeds: [{ onField: 'The Sanctuary in the Sky' }] }]],
+  'Gogogo Gigas': [[/^While this card is in your Graveyard, if you Special Summon/, { whenText: 'when you Special Summon a "Gogogo" monster' }]],
+  'Naturia Cherries': [[/^If this card is sent from the field/, { byOpponent: true }]],
+  'Oyster Meister': [[/^If this card is sent from the field/, { cause: 'notBattle' }]],
+  'Morphtronic Boomboxen': [[/^Once per turn, while in Defense Position/, { whenText: 'when a face-up "Morphtronic" monster you control is targeted for an attack', ownNeeds: { faceUpDefense: true } }]],
+  'Mecha Phantom Beast Tetherwolf': [[/^Once per battle, during the Damage Step/, { trigger: 'damageStep', dsWhen: 'before', dsRole: 'any', dsFoe: {}, dsSelf: {} }]],
+  // Offered in the Standby Phase they name, from the Graveyard (ruinedLast, lostLast, sentLast: triggers.js).
+  'Inari Fire': [[/^Once per turn, during your next Standby Phase/, { trigger: 'phase', phase: 'standby', turn: 'mine', ruinedLast: 2, noResponse: true }]],
+  'Malice Doll of Demise': [[/^During your next Standby Phase/, { trigger: 'phase', phase: 'standby', turn: 'mine', sentLast: { type: 'Spell', race: 'Continuous' }, noResponse: true }]],
+  'Sun Dragon Inti': [[/^Once per turn, during the Standby Phase of the next turn/, { from: ['graveyard'], trigger: 'phase', phase: 'standby', turn: 'both', lostLast: true }]],
   'Guard Mines': [[/^Then inflict 500 damage/, null]],
   'Dark Lucius LV4': [[/^Once per turn, during the Standby Phase/, NEXT_STANDBY]],
   'Dark Lucius LV6': [[/^Once per turn, during the Standby Phase/, { ...NEXT_STANDBY, ownNeeds: { summonedByNamed: 'Dark Lucius LV4' } }]],
