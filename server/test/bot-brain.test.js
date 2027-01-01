@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseSummon, chooseExtraSummon, chooseFusion, fusionTerms, usableEffect, planEffect, chooseAttack, choosePositionChanges, valueOf } from '../scripts/bot-brain.js';
+import { chooseSummon, chooseExtraSummon, chooseFusion, usableEffect, planEffect, chooseAttack, choosePositionChanges, valueOf } from '../scripts/bot-brain.js';
+import { fusionTerms } from '../shared/card-actions.js';
 
 const empty = () => ({ card: { exists: false } });
 const board = (m = [], st = [], extra = {}) => {
@@ -114,8 +115,8 @@ test('Fusion Summons: Polymerization with the materials the Fusion Monster names
   const bewd = (id) => ({ id, name: 'Blue-Eyes White Dragon', type: 'Normal Monster', race: 'Dragon', level: 8, atk: 3000, def: 2500, desc: '' });
   const ultimate = { id: 23995346, name: 'Blue-Eyes Ultimate Dragon', type: 'Fusion Monster', frameType: 'fusion', level: 12, atk: 4500, def: 3800, desc: '"Blue-Eyes White Dragon" + "Blue-Eyes White Dragon" + "Blue-Eyes White Dragon"' };
   const dragonKnight = { id: 7, name: 'Some Dragon Knight', type: 'Fusion Monster', frameType: 'fusion', level: 6, atk: 2500, def: 1000, desc: '"Battle Ox" + 1 Dragon-Type monster' };
-  assert.deepEqual(fusionTerms(ultimate), [{ name: 'Blue-Eyes White Dragon' }, { name: 'Blue-Eyes White Dragon' }, { name: 'Blue-Eyes White Dragon' }]);
-  assert.equal(fusionTerms({ desc: '2+ "Elemental HERO" monsters' }), null, 'not read: left alone');
+  assert.deepEqual(fusionTerms(ultimate).terms, [{ name: 'Blue-Eyes White Dragon' }, { name: 'Blue-Eyes White Dragon' }, { name: 'Blue-Eyes White Dragon' }]);
+  assert.ok(fusionTerms({ desc: '2+ "Elemental HERO" monsters' }).more, 'any number: the bot leaves it alone');
   const ox = mon('Battle Ox', 1700, 1000);
   // Two in the hand and one on the field: the Ultimate Dragon.
   const me = board([bewd(3)], [], { hand: [bewd(1), bewd(2), ox] });

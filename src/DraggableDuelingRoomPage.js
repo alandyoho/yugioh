@@ -63,7 +63,7 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { targetsNeeded, prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, ownsNow, copyableEffects, fusionProblem, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { targetsNeeded, prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, ownsNow, copyableEffects, fusionProblem, mayBeMaterial, canFuse, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
 import { findTriggers, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
@@ -1818,7 +1818,9 @@ class DraggableDuelingRoomPage extends Component {
                     // Gladiator Beast Tygerius, the Dustons: "cannot be used as a Fusion Material".
                     const withSelf = step.materials.withSelf && self && self.zone === "monsters" ? [{ key: `mine:monsters:${self.index}`, card, side: "mine", zone: "monsters", index: self.index }] : []
                     const materials = [...withSelf, ...candidates({ ...look, step: materialStep })].filter(o => (withSelf.includes(o) || !(self && sameCopy(o.card, card) && o.zone === self.zone && o.index === self.index)) && !materialBlock(o.card, "fusion", fusion.card))
-                    if (materials.length < Math.min(2, need.count)) throw stop(`You don't have enough monsters for ${fusion.card.name}'s Fusion Materials.`)
+                    const fitting = materials.filter(o => withSelf.includes(o) || mayBeMaterial(fusion.card, o.card))
+                    materials.splice(0, materials.length, ...fitting)
+                    if (materials.length < Math.min(2, need.count) || !canFuse(fusion.card, materials.map(o => o.card))) throw stop(`You don't have enough monsters for ${fusion.card.name}'s Fusion Materials.`)
                     const materialKeys = await this.pickCards({ title: fusion.card.name, question: `Fusion Materials: ${need.text}`, options: materials, n: need.upTo ? materials.length : Math.min(need.count, materials.length), upTo: need.upTo })
                     if (!materialKeys || !materialKeys.length) throw stop(null)
                     const used = materials.filter(o => materialKeys.includes(o.key)).map(o => ({ ...o }))
@@ -3531,9 +3533,11 @@ class DraggableDuelingRoomPage extends Component {
                 if (!keys || !keys.length) return
                 const shown = fusions.find(o => keys.includes(o.key)).card
                 const need = fusionMaterials(shown)
-                const options = (this.state.mainDeck || []).map((c, index) => ({ key: `mine:deck:${c.id}:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => /Monster/.test(o.card.type || ""))
+                const options = (this.state.mainDeck || []).map((c, index) => ({ key: `mine:deck:${c.id}:${index}`, card: c, side: "mine", zone: "deck", index })).filter(o => /Monster/.test(o.card.type || "") && mayBeMaterial(shown, o.card))
                 const picked = await this.pickCards({ title: shown.name, question: `Send its Fusion Materials from your Deck: ${need.text}`, options, n: need.upTo ? options.length : Math.min(need.count, options.length), upTo: need.upTo })
                 if (!picked) return
+                const unfit = fusionProblem(shown, options.filter(o => picked.includes(o.key)).map(o => o.card))
+                if (unfit) return Alert.alert(card.name, unfit)
                 const graveyard = [...(board.graveyard || [])]
                 for (const o of options.filter(o => picked.includes(o.key))) {
                     const taken = await this.deckOp("take", { pile: "mainDeck", id: o.card.id, uid: o.card.uid })
