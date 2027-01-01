@@ -1,6 +1,7 @@
 import { Canvas } from '@shopify/react-native-skia';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import './canvasNumbers';
 
 /**
  * A canvas filling the space behind a screen. On iPhone, a Skia canvas that's taken out of its parent
