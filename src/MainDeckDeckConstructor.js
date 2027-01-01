@@ -25,7 +25,7 @@ import { cardSearchFilters } from "../backend/client"
 import { DeckRulesNote, copiesElsewhere, explainAddResult, explainSideFull, StatusBadge } from "./DeckRulesNote"
 import { SIDE_MAX } from "../server/shared/side-deck"
 import { colors, radius, type } from './ui/theme';
-import { MazeBackdrop } from './ui/terminal';
+import { deckLoaded, onDeckLoaded } from './utils/sharedDeck';
 import DeckTitle from './components/DeckTitle';
 import { updateSelectedDeck } from './actions';
 import DeckStatsDialog from './components/DeckStatsDialog';
@@ -78,6 +78,7 @@ class MainDeckDeckConstructor extends Component {
 
     componentDidMount = () => {
         this.refreshCards()
+        this.stopSharing = onDeckLoaded(this.showDeck)
         this.stopFocus = this.props.navigation.addListener("focus", () => this.refreshCards()) // cards move between the deck pages
         this.openSearchIfRequested(null) // a request that arrived as this tab was first shown
     }
@@ -98,6 +99,10 @@ class MainDeckDeckConstructor extends Component {
 
     refreshCards = async () => {
         const deck = await retrieveCardsFromDeck({ username: this.props.user.username, deck: this.props.selectedDeck })
+        this.showDeck(deck)
+        deckLoaded(deck, this.showDeck)
+    }
+    showDeck = (deck) => {
         const mainDeck = (deck && deck.mainDeck) || []
         let monsters = []
         let spells = []
@@ -161,6 +166,7 @@ class MainDeckDeckConstructor extends Component {
     componentWillUnmount() {
         clearTimeout(this.searchTimer)
         if (this.stopFocus) this.stopFocus()
+        if (this.stopSharing) this.stopSharing()
     }
     // Searches a moment after typing stops, so each letter doesn't start a search.
     onSearchChange = (search) => {
@@ -339,6 +345,8 @@ class MainDeckDeckConstructor extends Component {
     toggleDeleteMode = () => {
         this.setState({ shaking: !this.state.shaking })
     }
+    // Editing drags cards sideways, so swiping to the next page waits until it's done.
+    allowSwipes = (shaking) => this.props.navigation.setOptions({ swipeEnabled: !shaking })
     presentImage = () => {
 
     }
@@ -402,7 +410,8 @@ class MainDeckDeckConstructor extends Component {
             if (fresh) this.loadFilterOptions(params.type)
         }
     }
-    componentDidUpdate(prevProps) {
+    componentDidUpdate(prevProps, prevState) {
+        if (prevState.shaking !== this.state.shaking) this.allowSwipes(this.state.shaking)
         this.openSearchIfRequested(prevProps.navigation.state.params)
     }
 
@@ -440,7 +449,6 @@ class MainDeckDeckConstructor extends Component {
     render() {
         return (
             <SafeAreaView style={styles.container} edges={["top"]}>
-                <MazeBackdrop />
 
                 <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
                     <DeckTitle username={this.props.user.username} deck={this.props.selectedDeck} onRenamed={this.props.updateSelectedDeck} />
@@ -641,7 +649,7 @@ const styles = StyleSheet.create({
 
     container: {
         flex: 1,
-        backgroundColor: colors.backdrop
+        // The background is DeckPager's, behind all three pages.
     },
     searchToolbar: {
         flexDirection: "row",
