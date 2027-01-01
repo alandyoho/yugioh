@@ -83,6 +83,8 @@ export function applyBattleSubstitutes(previous, next) {
   const lines = [];
   const attackerBoard = was.by === previous.host ? 'hostBoard' : 'guestBoard';
   const defenderBoard = attackerBoard === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  // A card answering the attack took the attacker away (Sakuretsu Armor): a card effect, not the battle.
+  const cause = [].concat(next.duel.event || []).some((e) => e && e.kind === 'attackerGone') ? 'effect' : 'battle';
   for (const [board, index, id] of [[attackerBoard, was.attackerIndex, was.attackerUid ?? was.attackerId], [defenderBoard, was.targetIndex, was.targetUid ?? was.targetId]]) {
     if (index == null || id == null) continue;
     const before = cardIn(((previous[board] || {}).m1 || [])[index]);
@@ -92,7 +94,7 @@ export function applyBattleSubstitutes(previous, next) {
     // It went to a graveyard (not banished, not returned to the hand).
     const graveBoard = BOARDS.find((b) => ((out[b] || {}).graveyard || []).some((c) => c && sameCopy(c, before)) && !((previous[b] || {}).graveyard || []).some((c) => c && sameCopy(c, before)));
     if (!graveBoard) continue;
-    const sub = substituteFor({ hostBoard: previous.hostBoard, guestBoard: previous.guestBoard }, { board, zone: 'monsters', index }, before, 'battle', { turn: previous.duel.turn });
+    const sub = substituteFor({ hostBoard: previous.hostBoard, guestBoard: previous.guestBoard }, { board, zone: 'monsters', index }, before, cause, { turn: previous.duel.turn });
     if (!sub) continue;
     // Something else paid instead (shields.js): the monster and its materials back in place first.
     if (sub.kind === 'swap') {

@@ -4411,6 +4411,7 @@ class DraggableDuelingRoomPage extends Component {
         const leftAtOnce = option.from === "st" && !(r.defender.st[option.index] && r.defender.st[option.index].exists && !r.defender.st[option.index].set)
         // A set card turned face-up when it was activated is logged already.
         if (!runsEffect && (option.from !== "st" || leftAtOnce) && !(picked.entry && picked.from === "st")) events.push({ by: me, kind: "usedCard", name: option.card.name, from: option.from })
+        if (r.replaced.length) events.push({ by: me, kind: "spared", lines: r.replaced })
         if (r.stop || r.attackerGone || attackOver) {
             fields["duel.pendingAttack"] = null
             if (this.state.duel && this.state.duel.pendingAttack) events.push({ by: me, kind: r.attackerGone ? "attackerGone" : "stopped" })

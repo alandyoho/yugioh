@@ -12,7 +12,7 @@
 // Boards are the room's hostBoard/guestBoard: m1 and st hold card objects, or an empty slot
 // ({ card: { exists: false } }); graveyard, banishedZone and hand are lists of cards.
 
-import { parseActions } from './card-actions.js';
+import { parseActions, applyStep } from './card-actions.js';
 import { sameCopy, isIt } from './copies.js';
 import { isUnaffected } from './restrictions.js';
 import { materialsOf, detach } from './xyz.js';
@@ -192,16 +192,17 @@ const copy = (board) => ({
 });
 
 // Uses one of the defender's options. Returns the new boards and what follows:
-//   { defender, attacker, stop, endBattle, modifiers, draw, attackerGone, usedFrom }
+//   { defender, attacker, stop, endBattle, modifiers, draw, attackerGone, usedFrom, replaced }
+// replaced: log lines for monsters that weren't destroyed, or what was destroyed instead.
 // defenderName/attackerName are usernames: a card goes to its owner's pile (card.user).
 // For an option without an entry this only does the visible part (flip the set card, discard
 // or summon the hand monster, banish the graveyard card); the player carries out the rest.
 export function applyResponse({ option, defender, attacker, pending, defenderName, attackerName, turn }) {
-  const d = copy(placeFromHand(defender, option.card, option.index));
-  const a = copy(attacker);
+  let d = copy(placeFromHand(defender, option.card, option.index));
+  let a = copy(attacker);
   const owner = (card) => (card.user === defenderName ? d : card.user === attackerName ? a : d);
   const entry = option.entry;
-  const result = { stop: false, endBattle: false, modifiers: {}, draw: 0, attackerGone: false, usedFrom: option.from };
+  const result = { stop: false, endBattle: false, modifiers: {}, draw: 0, attackerGone: false, usedFrom: option.from, replaced: [] };
   const { fromHand, ...card } = option.card;
 
   // 1. Move the card itself.
@@ -240,17 +241,22 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
     else home[pile].push(leaving(attackerCard));
     result.attackerGone = true;
   };
-  const destroyAt = (i) => {
-    const c = a.m1[i];
-    if (!exists(c) || shielded(c)) return;
-    a.m1[i] = emptySlot();
-    // Destroyed, not just sent (shared/triggers.js reads destroyedTurn).
-    owner(c).graveyard.push({ ...leaving(c), destroyedTurn: turn || true });
-    if (i === ai) result.attackerGone = true;
+  // Destroyed like by any other card effect (card-actions.js), so what protects a monster counts here
+  // too: "destroy 1 of those cards instead" (Sea Lancer), "cannot be destroyed by card effects". A
+  // monster that stays goes on with its attack.
+  const destroyAt = (...places) => {
+    const picks = places.filter((i) => exists(a.m1[i]) && !shielded(a.m1[i])).map((i) => ({ key: `theirs:monsters:${i}`, card: a.m1[i], side: 'theirs', zone: 'monsters', index: i }));
+    if (!picks.length) return;
+    const step = { do: 'move', destroy: true, to: 'graveyard', pick: { from: ['monsters'], side: 'theirs', filter: { kind: 'monster' }, n: picks.length, all: entry.destroy === 'attackPosition', upTo: false, ...(entry.destroy === 'attacker' ? { target: true } : {}) } };
+    const out = applyStep({ mine: d, theirs: a, step, picks, me: defenderName, opponent: attackerName, turn, self: { card, id: card.id, uid: card.uid, zone: 'spelltraps', index: option.index }, phase: 'battle' });
+    d = out.mine;
+    a = out.theirs;
+    result.replaced.push(...(out.replaced || []));
+    if (attackerCard && !(exists(a.m1[ai]) && sameCopy(a.m1[ai], attackerCard))) result.attackerGone = true;
   };
   const attackPosition = SLOTS.filter((i) => exists(a.m1[i]) && !a.m1[i].set && !a.m1[i].defensePosition);
   if (entry.destroy === 'attacker' && attackerCard) destroyAt(ai);
-  if (entry.destroy === 'attackPosition') attackPosition.forEach(destroyAt);
+  if (entry.destroy === 'attackPosition') destroyAt(...attackPosition);
   if (entry.destroy === 'highestAtk' && attackPosition.length) {
     // Ties go to the attacking monster, since that's the usual choice.
     const best = Math.max(...attackPosition.map((i) => atk(a.m1[i])));

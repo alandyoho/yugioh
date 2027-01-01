@@ -254,6 +254,8 @@ const EVENTS = {
   summonResponse: (by, e) => `${by} responded to the Summon with ${e.name || 'a card'}${e.destroyed && e.destroyed.length ? `: ${e.destroyed.join(', ')} ${e.banish ? 'banished' : 'destroyed'}` : ''}.`,
   responded: (by) => `${by} responded to the attack.`,
   continued: () => 'The attack continued.',
+  // What a card answering the attack didn't destroy, or destroyed instead: { lines }.
+  spared: (by, e) => (Array.isArray(e.lines) ? e.lines : []).filter((t) => typeof t === 'string').slice(0, 6).map((t) => t.slice(0, 160)).join(' ') || null,
   stopped: (by) => `${by} stopped the attack.`,
   fizzled: (by, e) => `${e.name || 'The card'} had no effect: the attack it answered was over.`,
   manual: (by) => `${by} chose to resolve the attack by hand.`,
