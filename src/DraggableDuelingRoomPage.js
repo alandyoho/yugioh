@@ -1,4 +1,5 @@
 import { sameCopy, uidOf, copyKey, isIt, hasIt } from "../server/shared/copies.js"
+import { leftMeanwhile } from "../server/shared/left-while-choosing.js"
 import { detachFromChosen, standIns, standInProblem, useStandIns } from "../server/shared/xyz.js"
 import { clearWorldOn } from "../server/shared/clear-world.js"
 import React, { Component } from "react"
@@ -750,6 +751,10 @@ class DraggableDuelingRoomPage extends Component {
     // Writes what changed between two versions of the boards, in one update.
     writeBoards = async (mine, theirs, before, extra = {}) => {
         const { thisBoard, thatBoard } = this.state
+        // An effect's first save: a card removed while it asked its questions stays gone.
+        const gone = this.runningEffect && this.effectUnsaved ? leftMeanwhile({ before: [before.mine, before.theirs], now: [mine, theirs], live: [this.state[thisBoard], this.state[thatBoard]] }) : null
+        if (gone) throw Object.assign(new Error(`${gone.name} left the field or was turned face-down while you were choosing, so the effect wasn't carried out.`), { gone: true })
+        this.effectUnsaved = false
         const fields = { ...extra }
         for (const [name, now, was] of [[thisBoard, mine, before.mine], [thatBoard, theirs, before.theirs]]) {
             for (const key of ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]) {
@@ -866,6 +871,7 @@ class DraggableDuelingRoomPage extends Component {
         // Cancelling before anything but its costs happened gives the costs back (counters, LP,
         // materials, cards from the field or hand), not ones that took cards from the Deck.
         const start = { mine, theirs }
+        this.effectUnsaved = true
         let stepsDone = 0
         let wasNegated = false
         let wasSet = false
@@ -2782,6 +2788,7 @@ class DraggableDuelingRoomPage extends Component {
         if (this.aimedAtGrave && activated && ((this.state[thatBoard] || {}).st || []).some(z => { const c = z && z.card ? z.card : z; return c && c.exists && !c.set && !c.negated && c.name === "Out of the Blue" })) await this.updateDuel({ "duel.graveAim": { by: me, at: Date.now() } }).catch(() => { })
         this.aimedAtGrave = false
         this.runningEffect = false
+        this.effectUnsaved = false
         if (done.length && tributed.length) await this.offerTributeTriggers(tributed)
     }
     // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
