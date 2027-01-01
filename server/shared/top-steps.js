@@ -218,6 +218,8 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   if (step.do === 'placeSpell') {
     for (const p of picks) {
       const zone = SLOTS.find((i) => vacant(boards.mine.st[i]));
+      // Already taken from the Deck (Brotherhood of the Fire Fist - Gorilla): it goes back there.
+      if (!zone && p.zone === 'taken' && p.card) { result.toDeck.push({ side: 'mine', card: leaving(p.card) }); (result.replaced = result.replaced || []).push(`Your Spell & Trap Zones are full, so ${p.card.name} went back to the Deck.`); continue; }
       if (!zone) { result.blocked = 'Your Spell & Trap Zones are full.'; break; }
       const card = takeOut(boards, p);
       if (!card) continue;

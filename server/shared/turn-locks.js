@@ -79,6 +79,12 @@ export function turnLocksOf(card) {
     if (named) { out.push({ kind: 'namedNoAttack', when: 'activate', names: [named[1]] }); continue; }
     // Backup Warrior: "You cannot Synchro Summon the turn you Special Summon this card."
     if (/^You cannot Synchro Summon the turn you Special Summon this card\.?$/i.test(s)) { out.push({ kind: 'noSynchro', when: 'specialSummoned' }); continue; }
+    // Variety Comes Out.
+    if (/^You cannot Synchro Summon the turn you activate this card\.?$/i.test(s)) { out.push({ kind: 'noSynchro', when: 'activate' }); continue; }
+    // Gimmick Puppet Nightmare: "If this card is Special Summoned, you cannot ..." however it was; Battlin' Boxer
+    // Sparrer: "You can Special Summon this card. If you do, you cannot conduct your Battle Phase".
+    if (/^If this card is Special Summoned[,:] you cannot Special Summon any monsters for the rest of this turn, except "([^"]+)" monsters\.?$/i.test(s)) { out.push({ kind: 'noSpecialSummon', when: 'onceSpecial', except: { kind: 'monster', named: s.match(/"([^"]+)"/)[1] } }); continue; }
+    if (/^If you do, you cannot conduct your Battle Phase for the rest of this turn\.?$/i.test(s) && /you can Special Summon this card/i.test(card.desc)) { out.push({ kind: 'noBattlePhase', when: 'onceSpecial' }); continue; }
     // Spellbook Library of the Crescent: no Spell Cards that turn but "Spellbook" ones.
     const spells = s.match(/^You cannot activate any Spell Cards the turn you activate this card, except "([^"]+)" Spell Cards\.?$/i);
     if (spells) { out.push({ kind: 'onlyNamedActivations', when: 'activate', named: spells[1], spells: true }); continue; }
@@ -100,6 +106,8 @@ export function turnLocksOf(card) {
     const kind = (ACTION.find(([, re]) => re.test(verb)) || [])[0];
     const when = (WHEN.find(([, re]) => re.test(m[1])) || [])[0];
     if (!kind || !when) continue;
+    // "You cannot Special Summon or conduct your Battle Phase the turn you activate this card." (both)
+    if (kind === 'noSpecialSummon' && /conduct your Battle Phase/i.test(verb)) out.push({ kind: 'noBattlePhase', when });
     let except = null;
     const ex = m[1].match(/,? except (?:for )?((?:[^,(]|\([^)]*\))+?)(?:,|$)/i);
     if (ex) {
@@ -225,6 +233,7 @@ export function lockProblems(room, user, action) {
       const own = others ? (did.specials || []).findIndex((c) => c.name === card.name) : -1;
       const specials = (did.specials || []).filter((c, i) => !(l.except && matchesFilter(c, l.except)) && i !== own);
       if (l.kind === 'noSpecialSummon' && specials.length) out.push(`${card.name} can't be activated the turn you Special Summon${l.except || others ? ' other monsters' : ''}, and you already have.`);
+      if (l.kind === 'noSynchro' && (did.specials || []).some((c) => /Synchro/.test(c.type || ''))) out.push(`${card.name} can't be activated the turn you Synchro Summon, and you already have.`);
       if (l.kind === 'noNormalSummon' && did.normal) out.push(`${card.name} can't be activated the turn you Normal Summon or Set, and you already have.`);
       if (l.kind === 'noSummon' && (did.summoned || specials.length)) out.push(`${card.name} can't be activated the turn you Summon another monster, and you already have.`);
       if (l.kind === 'noAttack' && (duel.attacks || []).length && duel.turnPlayer === user) out.push(`${card.name} can't be activated the turn you declare an attack, and you already have.`);
@@ -338,7 +347,7 @@ export function applyTurnRecord(previous, next) {
       const d = mine(user);
       d.specials.push(...specials.map(snap));
       d.specialEvents += 1;
-      for (const c of specials) lockFrom(c, user, 'specialSummoned');
+      for (const c of specials) { lockFrom(c, user, 'specialSummoned'); lockFrom(c, user, 'onceSpecial'); }
     }
     // Flip Summons (the duel screen marks the monster card.flipSummoned = the turn): Summon Limit counts them.
     const flippedBefore = new Set((before.m1 || []).map(on).filter((c) => c && c.flipSummoned === turn).map(copyKey));
