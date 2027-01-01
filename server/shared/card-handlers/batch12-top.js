@@ -89,7 +89,7 @@ export default {
     effect("Once per turn: You can discard 1 card; look at your opponent's hand and choose 1 monster; if you control no monster with ATK as high as its ATK, take 500 damage.", [
       move(pick('hand', 'mine', { kind: 'card' }), 'graveyard', { cost: true, discard: true }), { do: 'look' }, lp('me', -500)], once())] },
   'Destiny HERO - Dasher': some(['One time only, when you draw a Monster Card during your Draw Phase while this card is in your Graveyard: You can reveal it; Special Summon it.'], [
-    effect('One time only, when you draw a monster during your Draw Phase while this card is in your Graveyard: You can reveal it; Special Summon it.', [summon(pick('hand', 'mine', { kind: 'monster' }))],
+    effect('One time only, when you draw a monster during your Draw Phase while this card is in your Graveyard: You can reveal it; Special Summon it.', [summon(pick('hand', 'mine', { kind: 'monster', gained: true }))],
       { from: ['graveyard'], limit: { per: 'duel', index: 1 }, whenText: 'when you draw a monster in your Draw Phase (choose that monster)', timing: { turn: 'mine', phases: ['draw'] } })]),
   'Mecha Phantom Beast O-Lion': some('You can banish this card from your Graveyard; immediately after this effect resolves, Normal Summon 1 "Mecha Phantom Beast" monster from your hand.', [
     effect('You can banish this card from your Graveyard; you can Normal Summon 1 "Mecha Phantom Beast" monster from your hand, in addition to your Normal Summon.', [move({ ...SELF, from: ['graveyard'] }, 'banished', { cost: true }), { do: 'bonusNormal', name: 'Mecha Phantom Beast' }], { from: ['graveyard'] })]),

@@ -1269,6 +1269,16 @@ export function applyTopRules(previous, next, writer) {
     out = { ...out, [board]: { ...out[board], lifePoints: lp(previous[board]) + n } };
     say(`Rainbow Life: ${userOf(out, board)} gains ${n} LP instead of taking the damage.`);
   }
+  // Prime Material Dragon: "Any effect that would inflict damage to a player increases their Life Points by the
+  // same amount, instead" (either player; two of them still turn it only once).
+  const prime = !battle && writerBoard && lasting('Prime Material Dragon').find((x) => !x.c.negated);
+  if (prime) {
+    const board = other(writerBoard), n = lp(previous[board]) - lp(out[board]);
+    if (n > 0 && lp(next[board]) < lp(previous[board]) && !upNamed(next, 'Number C6: Chronomaly Chaos Atlandis').some((x) => x.board === writerBoard && lp(next[board]) === 100)) {
+      out = { ...out, [board]: { ...out[board], lifePoints: lp(previous[board]) + n } };
+      say(`Prime Material Dragon: ${userOf(out, board)} gains ${n} LP instead of taking the damage.`);
+    }
+  }
   // Doppelganger: the damage its player took from the effect of a monster, for the opponent too.
   const last = duel.did && duel.did.turn === turn && duel.did.lastUse;
   if (!battle && last && last.kind === 'monster') for (const x of lasting('Doppelganger')) {

@@ -5,6 +5,7 @@ import { loadLibrary } from './support/library.js';
 import { parseActions, ownNeedsProblem, applyStep, withCount, candidates } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { applyTopRules } from '../shared/top-rules.js';
+import { applyUpkeepRule } from '../shared/upkeep.js';
 import { lockProblems } from '../shared/turn-locks.js';
 import { applyRoomRules } from '../src/rules.js';
 import { battleStats } from '../shared/stats.js';
@@ -170,4 +171,59 @@ test("Archfiend's Roar and Perditious Puppeteer: what those monsters can be used
   const taken = card('Kuriboh', { controlTaken: true, ...Object.fromEntries(Object.keys(marks).map((k) => [k, 3])) });
   assert.ok(tributeBlock(taken, 'cost') && materialBlock(taken, 'synchro'));
   assert.ok(!materialBlock(taken, 'xyz'));
+});
+
+test('Imperial Order is paid for in both Standby Phases', { skip }, () => {
+  const order = card('Imperial Order');
+  const at = (turnPlayer, phase, lifePoints = 8000) => room(board({ st: row(order), lifePoints }), board(), { turnPlayer, phase });
+  for (const who of ['yugi', 'kaiba']) {
+    const r = applyUpkeepRule(at(who, 'draw'), at(who, 'standby'));
+    assert.deepEqual([r.hostBoard.lifePoints, r.guestBoard.lifePoints, !!r.hostBoard.st[1].exists], [7300, 8000, true], who);
+  }
+  const broke = applyUpkeepRule(at('kaiba', 'draw', 500), at('kaiba', 'standby', 500));
+  assert.deepEqual([(broke.hostBoard.st[1].card || broke.hostBoard.st[1]).exists, broke.hostBoard.graveyard.length], [false, 1]);
+  // Paid once, not again at the next update of the same phase.
+  assert.equal(applyUpkeepRule(at('kaiba', 'standby'), at('kaiba', 'standby')).hostBoard.lifePoints, 8000);
+});
+
+test('Prime Material Dragon turns effect damage into Life Points, not battle damage or costs', { skip }, () => {
+  const d = card('Prime Material Dragon');
+  const at = (mine, foe, duel) => room(board({ m1: row(d), lifePoints: mine }), board({ lifePoints: foe }), duel);
+  assert.equal(applyTopRules(at(8000, 8000), at(7500, 8000), 'kaiba').hostBoard.lifePoints, 8500);
+  assert.equal(applyTopRules(at(8000, 8000), at(8000, 7500), 'yugi').guestBoard.lifePoints, 8500);
+  assert.equal(applyTopRules(at(8000, 8000), at(7500, 8000), 'yugi').hostBoard.lifePoints, 7500);
+  const attack = { by: 'kaiba', attackerId: 1, attackerIndex: 1, targetIndex: null, at: 5 };
+  assert.equal(applyTopRules(at(8000, 8000, { pendingAttack: attack }), at(7000, 8000, { pendingAttack: null }), 'kaiba').hostBoard.lifePoints, 7000);
+});
+
+test('Psi-Curse counts the monster just destroyed; Seito brings as many as fit; Captain Tenacious only what it saw', { skip }, () => {
+  const psychic = library.filter((c) => c.race === 'Psychic' && /Monster/.test(c.type) && !/synchro|xyz|fusion/i.test(c.type)).slice(0, 2), killed = { killedBy: { turn: 3 } };
+  const curse = effects('Psi-Curse')[0].steps.find((s) => s.do === 'choose');
+  let mine = board({ graveyard: psychic.map((c) => card(c.name, killed)) });
+  assert.deepEqual(pickAll(withCount(curse, mine, [], 1, null, { theirs: board(), turn: 3 }), mine).map((o) => o.card.name), [psychic[1].name]);
+
+  const fist = library.find((c) => /Fire Fist/.test(c.name) && /Effect Monster/.test(c.type)), seito = effects('Ultimate Fire Formation - Seito')[0].steps[1];
+  const gy = [0, 1, 2].map((i) => card(fist.name, { uid: `f${i}` }));
+  const need = (m1) => { const s = withCount(seito, board({ graveyard: gy, m1 }), [], 7, null, { theirs: board(), turn: 3 }); return [s.pick.n, !!s.pick.upTo]; };
+  assert.deepEqual([need(row()), need(row(...[1, 2, 3, 4].map((i) => card('Kuriboh', { uid: `k${i}` }))))], [[3, false], [1, false]]);
+
+  const hero = card('Destiny HERO - Diamond Dude', { killedBy: { turn: 4 } }), step = effects('Destiny HERO - Captain Tenacious')[0].steps[0];
+  const seen = (summonedTurn) => { const c = card('Destiny HERO - Captain Tenacious', { summonedTurn }); mine = board({ m1: row(c), graveyard: [hero] }); return pickAll(withCount(step, mine, [], 0, null, { theirs: board(), turn: 5, self: { side: 'mine', zone: 'monsters', index: 1, card: c } }), mine).length; };
+  assert.deepEqual([seen(3), seen(5)], [1, 0]);
+});
+
+test("Monster Recovery: not while holding the opponent's card", { skip }, () => {
+  const c = card('Monster Recovery'), e = effects(c.name)[0];
+  const ask = (user) => ownNeedsProblem(e, board({ hand: [c, card('Kuriboh', { user })] }), c, { turn: 3 }, board());
+  assert.equal(ask('yugi'), null);
+  assert.ok(ask('kaiba'));
+});
+
+test('Destiny HERO - Dasher Summons only the monster just drawn', { skip }, () => {
+  const d = card('Destiny HERO - Dasher'), held = card('Dark Magician'), drawn = card('Kuriboh'), phase = { phase: 'draw' };
+  const was = board({ graveyard: [d], hand: [held], deckCount: 20 }), now = board({ graveyard: [d], hand: [held, drawn], deckCount: 19 });
+  const [t] = offered(room(was, board(), phase), room(now, board(), { ...phase, event: { type: 'draw', by: 'yugi', n: 1 } }), d.name);
+  assert.ok(t);
+  const step = withCount(t.effect.steps[0], now, [], 0, null, { theirs: board(), turn: 3, self: t.self });
+  assert.deepEqual(pickAll(step, now, { self: t.self }).map((o) => o.card.name), [drawn.name]);
 });

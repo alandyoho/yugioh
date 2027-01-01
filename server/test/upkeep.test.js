@@ -21,9 +21,12 @@ test('the Standby Phase: Imperial Order is paid for at once, Messenger of Peace 
   assert.equal(r.hostBoard.lifePoints, 7300);
   assert.deepEqual(r.duel.upkeep.map((e) => e.name), ['Messenger of Peace']);
   assert.ok(r.duel.log.some((l) => /paid 700 LP to keep Imperial Order/.test(l.text)));
-  // The opponent's Standby Phase: nothing (they're Ann's cards).
+  // The opponent's Standby Phase: Imperial Order says "the Standby Phase", so it's paid for then too;
+  // Messenger of Peace ("each of your Standby Phases") isn't.
   const theirs = room(empty(), host, 'draw'); const n2 = structuredClone(theirs); n2.duel.phase = 'standby';
-  assert.equal(applyRoomRules(theirs, n2).guestBoard.lifePoints, 8000);
+  const other = applyRoomRules(theirs, n2);
+  assert.equal(other.guestBoard.lifePoints, 7300);
+  assert.ok(!(other.duel.upkeep || []).length);
   // Destroying Messenger of Peace.
   const d = resolveUpkeep(r.hostBoard, r.duel.upkeep[0], false, 'ann');
   assert.equal(d.board.st[2].card.exists, false);

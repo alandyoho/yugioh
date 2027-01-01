@@ -2072,6 +2072,7 @@ export function ownNeedsProblem(effect, mine, card, duel, theirs = null) {
   }
   if (n.killed && !((mine && mine.graveyard) || []).some((c) => c && matchesFilter(c, { ...n.killed, killedNow: (duel && duel.turn) || true }))) return 'None of your monsters it counts were destroyed by battle this turn.';
   if (n.killedNamed && !((mine && mine.graveyard) || []).some((c) => c && matchesFilter(c, { kind: 'monster', named: n.killedNamed, killedNow: (duel && duel.turn) || true }))) return `A "${n.killedNamed}" monster of yours must have been destroyed by battle and sent to the graveyard this turn.`;
+  if (n.ownHand && card && card.user && ((mine && mine.hand) || []).some((c) => c && c.user && c.user !== card.user)) return `You can't activate ${card.name} while a card your opponent owns is in your hand.`;
   if (n.emptyHand && withoutOne(mine && mine.hand, card).some(Boolean)) return 'You must have no cards in your hand to use this effect.';
   // Elemental HERO Dark Neos: "If this card is not already targeting a monster with its effect".
   if (n.notHolding && card && [mine, theirs].some((b) => ((b && b.m1) || []).map(cardIn).some((c) => exists(c) && c.heldBy && sameCopy(c.heldBy, card)))) return `${card.name} is already targeting a monster with its effect.`;
@@ -5456,7 +5457,7 @@ function liveMonsters(mine, theirs) {
 //   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
 //   levelMaxLastPlusSelf      its Level is at most that card's plus this card's (Unibird)
 //   levelSumOfLast            its Level is the total of the cards of the steps before (Psychic Feel Zone)
-const PICK_NOW = ['notLevelOfSelf', 'levelOverTheirs', 'atkToTheirLp', 'rankMaxOfBattled', 'usableSpell', 'sameRankAsLast', 'nJudged', 'paidThisTurn', 'copyable', 'nReturned', 'tuckedBySelf', 'turnedDefense', 'heldBySelf', 'wearsNamed', 'wornBySelf', 'unionWorn', 'wearsUnion', 'nGained', 'listedSet', 'hasUnion', 'unionFits', 'madeFrom', 'tributedForSelf', 'listedOnBattled', 'materialsOfLast', 'heldTo', 'lvBelowLast', 'purged', 'ownColumn', 'nCounters', 'levelMaxSumOfLast', 'rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['newest', 'fill', 'notLevelOfSelf', 'levelOverTheirs', 'atkToTheirLp', 'rankMaxOfBattled', 'usableSpell', 'sameRankAsLast', 'nJudged', 'paidThisTurn', 'copyable', 'nReturned', 'tuckedBySelf', 'turnedDefense', 'heldBySelf', 'wearsNamed', 'wornBySelf', 'unionWorn', 'wearsUnion', 'nGained', 'listedSet', 'hasUnion', 'unionFits', 'madeFrom', 'tributedForSelf', 'listedOnBattled', 'materialsOfLast', 'heldTo', 'lvBelowLast', 'purged', 'ownColumn', 'nCounters', 'levelMaxSumOfLast', 'rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 const holding = (b) => ((b && b.hand) || []).filter(Boolean).length + ['m1', 'st'].reduce((n, r) => n + ((b && b[r]) || []).map(cardIn).filter(exists).length, 0);
 function pickNow(step, { mine, theirs, self, lastPicks, turn }) {
   const p = { ...step.pick };
@@ -5524,6 +5525,10 @@ function pickNow(step, { mine, theirs, self, lastPicks, turn }) {
     extra.ids = p.unionWorn ? worn.map(copyKey) : ((mine && mine.m1) || []).map(cardIn).filter((m) => exists(m) && worn.some((u) => sameCopy(u.equippedTo, m))).map(copyKey);
   }
   // Vylon Element: as many as the cards its moment is about.
+  // Psi-Curse: "your destroyed Psychic-Type monster", the last one to get there.
+  if (p.newest) { const fits = ((mine && mine.graveyard) || []).filter((c) => c && matchesFilter(c, { ...p.filter, ...(p.filter && p.filter.killedNow === true ? { killedNow: turn || true } : {}) })); extra.ids = fits.slice(-1).map(copyKey); }
+  // Ultimate Fire Formation - Seito: "as many ... as possible", by your free Monster Zones.
+  if (p.fill) { const free = [1, 2, 3, 4, 5].filter((i) => vacant(((mine && mine.m1) || [])[i])).length; p.n = Math.max(1, Math.min(free, ((mine && mine.graveyard) || []).filter((c) => c && matchesFilter(c, p.filter || {})).length)); }
   if (p.nGained) { p.n = ((self && self.gained) || []).length; if (!p.n) extra.names = []; }
   // Particle Fusion: the materials of the monster its moment is about (self.gained).
   if (p.madeFrom) extra.names = ((mine && mine.m1) || []).map(cardIn).filter((c) => exists(c) && self && (self.gained || []).includes(copyKey(c))).flatMap((c) => (c.materialsUsed || []).map((u) => u.name));
@@ -5738,6 +5743,11 @@ export function withCount(step, mine, lastPicks = [], lastMoved = 0, declared = 
   if (step && step.pick && step.pick.filter && step.pick.filter.battledNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battledNow: turn } } };
   if (step && step.pick && step.pick.filter && step.pick.filter.destroyedNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, destroyedNow: turn } } };
   if (step && step.pick && step.pick.filter && step.pick.filter.killedNow === true && turn != null) step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, killedNow: turn } } };
+  // Captain Tenacious: only those destroyed while it was face-up on your field.
+  if (step && step.pick && step.pick.filter && step.pick.filter.lostBesideSelf) {
+    const { lostBesideSelf, battleLost, ...f } = step.pick.filter, own = self && (self.card || cardIn(((mine && mine.m1) || [])[self.index]));
+    step = { ...step, pick: { ...step.pick, filter: { ...f, battleLost: { since: Math.max((Number(turn) || 0) - (Number(battleLost) || 0), Number(own && own.summonedTurn) || 0) } } } };
+  }
   if (step && step.pick && step.pick.filter && typeof step.pick.filter.battleLost === 'number') step = { ...step, pick: { ...step.pick, filter: { ...step.pick.filter, battleLost: { since: (Number(turn) || 0) - step.pick.filter.battleLost } } } };
   // Maju Garzett: the original ATK of every monster Tributed for it.
   if (step && step.do === 'stats' && step.sumTributed) { const c = self && cardIn(((mine && mine.m1) || [])[self.index]); step = { do: 'mark', say: step.say, set: { originalAtk: ((c && c.tributes) || []).reduce((n, t) => n + Math.max(0, Number(t.atk) || 0), 0), ...(step.withDef ? { originalDef: ((c && c.tributes) || []).reduce((n, t) => n + Math.max(0, Number(t.def) || 0), 0) } : {}) } }; }

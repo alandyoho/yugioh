@@ -11,7 +11,7 @@ export default {
   'Ultimate Fire Formation - Seito': some('Banish 7 "Fire Formation" Spell/Trap Cards from your Graveyard', [
     spell('Banish 7 "Fire Formation" Spell/Trap Cards from your Graveyard; Special Summon as many "Fire Fist" monsters as possible from your Graveyard, then you can Set "Fire Formation" Spell/Trap Cards from your Deck, up to the number Summoned.', [
       move(pick(GY, 'mine', FORMATION, { n: 7 }), 'banished', { cost: true }),
-      summon(pick(GY, 'mine', { ...M, named: 'Fire Fist' }, { n: 5, upTo: true })),
+      summon(pick(GY, 'mine', { ...M, named: 'Fire Fist' }, { n: 1, fill: true })),
       { do: 'placeSpell', set: true, pick: pick('deck', 'mine', { ...FORMATION, notNames: ['Ultimate Fire Formation - Seito'] }, { n: MOVED_N, upTo: true }), say: 'Set "Fire Formation" Spells/Traps from your Deck, up to the number Summoned' }], {
       boardNeeds: [{ pile: GY, min: 7, filter: FORMATION }, { pile: GY, min: 1, filter: { ...M, named: 'Fire Fist' } }] })]),
   'Chronomaly Crystal Chrononaut': some('Once per turn, when this card is targeted for an attack', [
