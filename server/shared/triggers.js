@@ -341,7 +341,9 @@ export function findTriggers(before, after, { me, board }) {
     if (old && sameCopy(old, card)) {
       if (old.set) {
         if (!card.flipSilenced) add(card, 'flip', { zone: 'monsters', index: i }, 'was flipped face-up');
-        add(card, 'summoned', { zone: 'monsters', index: i }, 'was Flip Summoned', (e) => ['flip', 'normalOrFlip', 'all'].includes(e.how));
+        add(card, 'summoned', { zone: 'monsters', index: i }, 'was Flip Summoned', (e) => ['flip', 'normalOrFlip', 'all'].includes(e.how)
+          // The Arcana Forces: "When this card is Summoned", in any way.
+          || (e.how === 'any' && /^(?:When|If) this card is Summoned\b/i.test(e.text || '')));
       }
       return;
     }
