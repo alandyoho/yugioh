@@ -5,9 +5,10 @@
 //   either side        Savage Colosseum, "All monsters must attack"
 // The duel screen reminds the player when they leave the Battle Phase; attackProblems checks the target.
 import { copyKey, isIt } from './copies.js';
+import { asWorn } from './worn.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const up = (c) => !!(c && c.exists && !c.set && !c.negated);
-const cards = (b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn)).filter(up);
+const cards = (b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map((slot) => asWorn(cardIn(slot), row))).filter(up);
 export const MUST_ATTACK = /This card must attack if able/i;
 export const ALL_MUST = /(?:^|\. ?)All monsters must attack, if able/i;
 export const THEIRS_MUST = /(?:^|\. ?|\n)All monsters your opponent controls must attack, if able/i;

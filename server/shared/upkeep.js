@@ -20,6 +20,7 @@ const leaving = (card) => ({ ...card, exists: false, set: false, defensePosition
 
 import { sameCopy, uidOf, isIt } from './copies.js';
 import { parseWhich, matchesFilter, notePaid } from './card-actions.js';
+import { asWorn } from './worn.js';
 
 const UPKEEP = /(?:Once per turn, )?during (?:each of )?(?:your|the) (Standby|End) Phases?, (you must )?pay (\d+) (?:LP|Life Points)( \(this is not optional\))?,? or (?:destroy this (?:card|Token)|this card is destroyed)/i;
 // Koa'ki Meiru, Iron Core Specimen Lab: "destroy this card unless you send X from your hand to the
@@ -91,7 +92,7 @@ export function upkeepDue(room) {
   // Pandemonium: nobody pays Life Points for "Archfiend" monsters in the Standby Phase.
   const free = duel.phase === 'standby' && [room.hostBoard, room.guestBoard].some((x) => ((x && x.st) || []).map(cardIn).some((c) => exists(c) && !c.set && !c.negated && c.name === 'Pandemonium'));
   for (const row of ['m1', 'st']) for (const i of SLOTS[row]) {
-    const c = cardIn((b[row] || [])[i]);
+    const c = asWorn(cardIn((b[row] || [])[i]), row);
     if (!exists(c) || c.set || c.negated) continue;
     const u = upkeepOf(c);
     if (free && u && u.pay && row === 'm1' && /Archfiend/.test(c.name || '')) continue;

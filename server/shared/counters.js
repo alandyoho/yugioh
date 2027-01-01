@@ -6,6 +6,7 @@
 // from this card") are card-actions.js steps.
 
 import { sameCopy, copyKey, sameAttack } from './copies.js';
+import { asWorn } from './worn.js';
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
@@ -426,7 +427,7 @@ function countersBy(previous, next) {
   for (const [board] of BOARDS) {
     for (const row of ['m1', 'st']) {
       ((next[board] || {})[row] || []).forEach((slot, i) => {
-        const c = on(slot);
+        const c = asWorn(on(slot), row);
         if (!c || c.set) return;
         const rules = lpRules(c);
         if (!rules.length) return;
