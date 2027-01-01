@@ -1572,6 +1572,8 @@ async function answerAttack(pending) {
       fields[`hostBoard.${key}`] = r.attacker[key];
     }
     if (r.endBattle && latest.duel.phase === 'battle') fields['duel.phase'] = 'main2';
+    // Threatening Roar: this attack goes on, and no more are declared this turn.
+    if (r.then && r.then.do === 'lockOpponent') fields['duel.locks'] = [...(latest.duel.locks || []).filter((l) => l && l.turn >= latest.duel.turn), opponentLock(latest.duel, r.then, { opponent: HOST, source: option.card.name })];
     log(`Used ${option.card.name} against ${attacker.name}.`);
     if (r.replaced.length) events.push({ by: BOT, kind: 'spared', lines: r.replaced });
     if (r.stop || r.attackerGone || attackOver) {

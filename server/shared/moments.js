@@ -417,7 +417,7 @@ const OTHERS = [
   // Summons.
   // Automatic Laser.
   // Forced Requisition: monsters, Spells and Traps that went from your hand to the graveyard.
-  [/^you discard from your hand$/i, (m, x) => { const n = x.f.left.filter((y) => y.side === 'mine' && y.zone === 'graveyard' && y.fromHand).length; return n ? { discarded: n } : null; }],
+  [/^you discard from your hand$/i, (m, x) => { const n = x.f.left.filter((y) => y.side === 'mine' && y.zone === 'graveyard' && y.fromHand && !(y.sentBy && y.sentBy.sent)).length; return n ? { discarded: n } : null; }],
   [/^your opponent Normal or Special Summons a monster with (\d+) or more ATK$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'theirs' && ['normal', 'special'].includes(y.how) && !y.card.set && Number(y.card.atk) >= Number(m[1])); return s ? about(s) : null; }],
   [/^(your opponent|you) (Normal or Flip|Normal or Special|Normal|Flip|Special|Tribute|Synchro|Xyz)? ?Summons? (?:an? )?(.*?)(?:monsters?|Monsters?|"([^"]+)")( from their hand| from the Extra Deck| from their Main Deck)?$/i, (m, x) => {
     const side = /opponent/i.test(m[1]) ? 'theirs' : 'mine', how = (m[2] || '').toLowerCase();
@@ -577,7 +577,7 @@ const OTHERS = [
   }],
   // Berserker Soul.
   [/^a monster you control inflicts (\d+) or less battle damage to your opponent by a direct attack$/i, (m, x) => { const a = x.f.finished; return a && a.mine && a.direct && a.attacker && x.f.lp.theirs < 0 && -x.f.lp.theirs <= Number(m[1]) ? { damage: -x.f.lp.theirs } : null; }],
-  [/^the battle position of a face-up (.*?)monster you control is changed$/i, (m, x) => { const f = filterOf(m[1]); const t = f && x.f.turned.find((y) => y.side === 'mine' && fits(y.card, f)); return t ? about(t) : null; }],
+  [/^the battle position of an? (?:face-up )?(.*?)monster you control is changed$/i, (m, x) => { const f = filterOf(m[1]); const t = f && x.f.turned.find((y) => y.side === 'mine' && fits(y.card, f)); return t ? about(t) : null; }],
   // Chain Whirlwind: any card on the field, by an effect.
   // Shiba-Warrior Taro.
   [/^a card on the field is destroyed by battle or by a card effect$/i, (m, x) => (x.f.left.some((l) => l.field && l.destroyed && !sameCopy(l.card, x.card)) ? true : null)],

@@ -19,7 +19,7 @@ import { simpleLockProblems } from './simple-rules.js';
 import { fieldRuleProblems } from './field-rules.js';
 import { lastingLockProblems } from './lasting-rules.js';
 import { topLockProblems } from './top-rules.js';
-import { parseWhich, matchesFilter } from './card-actions.js';
+import { parseWhich, matchesFilter, parseActions } from './card-actions.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
@@ -88,6 +88,9 @@ export function turnLocksOf(card) {
       out.push({ kind: 'noSpecialSummon', when: 'activate', ...(frames ? { except: { anyOf: frames.map((frame) => ({ kind: 'monster', frame })) } } : {}) });
       continue;
     }
+    // Temperance of Prophecy, Prior of the Ice Barrier: lower Levels, and Xyz Monsters (which have none), are allowed.
+    const high = s.match(/^You cannot Special Summon (?:another|any)(?: other)? Level (\d+) or higher monsters? (?:during )?the turn you (?:activate|use) this (?:card|effect)\.?$/i);
+    if (high) { out.push({ kind: 'noSpecialSummon', when: 'activate', except: { anyOf: [{ kind: 'monster', levelMax: Number(high[1]) - 1 }, { kind: 'monster', frame: 'xyz' }] } }); continue; }
     const m = s.match(/\byou cannot (.+?)(?:\.|$)/i);
     if (!m) continue;
     // The action is what comes before "the turn ..." (Lava Golem: "Normal Summon/Set the turn you Special Summon this card").
@@ -304,14 +307,15 @@ export function applyTurnRecord(previous, next) {
     }
   };
   // A card activated: a Spell or Trap put face-up, or an effect announced (pendingActivation).
-  const activated = (card, user, board) => {
+  const activated = (card, user, board, mayAttack = false) => {
     const d = mine(user);
     if (!card || d.activated.includes(card.id)) return;
     d.activated.push(card.id);
     if (/Spell/.test(card.type || '') && String(card.name || '').includes('Chronomaly')) d.chronomalySpell = true; // Chronomaly Aztec Mask Golem
+    if (/Spell/.test(card.type || '') && String(card.name || '').includes('Spellbook')) d.spellbookSpell = true; // Temperance of Prophecy
     lockFrom(card, user, 'activate');
     for (const [kind, key] of [['selfNoAttack', 'noAttackTurn'], ['selfNoDirect', 'noDirectTurn']]) {
-      if (!turnLocksOf(card).some((l) => l.kind === kind) || !board) continue;
+      if (!turnLocksOf(card).some((l) => l.kind === kind) || !board || (mayAttack && kind === 'selfNoAttack')) continue;
       const m1 = (next[board].m1 || []).map((slot) => { const c = cardIn(slot); return c && c.exists && sameCopy(c, card) ? { ...c, [key]: turn } : slot; });
       next = { ...next, [board]: { ...next[board], m1 } };
     }
@@ -363,11 +367,23 @@ export function applyTurnRecord(previous, next) {
   const pa = duel.pendingActivation || shown;
   if (pa && (!previous.duel.pendingActivation || previous.duel.pendingActivation.at !== pa.at) && pa.by) {
     const board = BOARDS.find((b) => who[b] === pa.by);
-    activated(findCard(next, pa.id) || { name: pa.name, id: pa.id }, pa.by, board);
+    activated(findCard(next, pa.id) || { name: pa.name, id: pa.id }, pa.by, board, !!pa.mayAttack);
     // Scrap Shark, Spellstone Sorcerer Karood (top-rules.js): the last activation, only while one is face-up.
     if (BOARDS.some((b) => (next[b].m1 || []).map(on).some((c) => c && !c.set && ['Scrap Shark', 'Spellstone Sorcerer Karood'].includes(c.name)) || (next[b].st || []).map(on).some((c) => c && !c.set && ['Powersink Stone', 'Doppelganger'].includes(c.name)))) did.lastUse = { by: pa.by, at: pa.at, kind: pa.kind, id: pa.uid || pa.id };
   }
   const didChanged = fresh || JSON.stringify(did) !== JSON.stringify(duel.did);
   if (!didChanged && !added.length) return next;
   return { ...next, duel: { ...next.duel, did, ...(added.length ? { locks: [...locks, ...added] } : {}) } };
+}
+
+// "This card cannot attack during the turn you activate this effect." is about the effect it follows:
+// true for the card's other effects (Mecha Phantom Beast Dracossack making Tokens).
+export function attackStaysFree(card, effect) {
+  const flat = (t) => String(t || '').replace(/\s+/g, ' ');
+  const desc = flat(card && card.desc);
+  const at = desc.search(/This card cannot attack (?:during )?the turn (?:you activate this effect|this effect is activated)/i);
+  if (at < 0 || !effect) return false;
+  const end = (t) => t.trim().replace(/[.\s]+$/, '').slice(-25).toLowerCase();
+  const owns = (e) => end(flat(e.text).replace(/This card cannot attack (?:during )?the turn .*$/i, '')) === end(desc.slice(0, at));
+  return !owns(effect) && parseActions(card).effects.some(owns);
 }

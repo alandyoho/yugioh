@@ -315,7 +315,7 @@ export const GOES_WITH = /(?:Destroy this card when "(?=[^"]+" leaves the field)
 export const ONLY_WHILE = /(?:Activate only while "(?=[^"]+" is (?:face-up )?on the field)|You can only activate this card while there is a face-up "(?=[^"]+" on your side of the field))([^"]+)"/i;
 export const NON_ATTRIBUTE = /If there is a non-(LIGHT|DARK|EARTH|WATER|FIRE|WIND) monster on your side of the field, destroy this face-up card/i;
 // The Inzektors: "While this card is equipped to a monster, that monster's Level is increased by 3".
-export const LEVEL_WHILE_EQUIPPED = /While this card is equipped to a monster, that monster's Level is increased by (\d+)/i;
+export const LEVEL_WHILE_EQUIPPED = /(?:While this card is equipped to a monster, that monster's|The equipped monster gains \d+ ATK, and its) Level is increased by (\d+)/i;
 export const LEVEL_OF_TOKENS = /This card's Level is increased by the total Levels of all "([^"]+?)s?" you control/i;
 // The Guardians: "Cannot be Summoned unless you control a "Gravity Axe - Grarl"."
 export const SUMMON_NEEDS = /^(?:This card )?(?:C|c)annot be Summoned unless you control an? (?:face-up )?"([^"]+)"/im;

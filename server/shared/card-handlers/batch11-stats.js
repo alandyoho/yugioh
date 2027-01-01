@@ -31,7 +31,7 @@ export default {
   'Beelze of the Diabolic Dragons': one("If you take damage from an attack involving this card, or from an opponent's card effect: This card gains ATK equal to the damage you took.", null, [
     effect('If you take damage from an attack involving this card, or from an opponent\'s card effect: This card gains ATK equal to the damage you took.', [stats('self', 0, 0, null, { ofDamage: { atk: 1 } })], { trigger: 'tookDamage', selfBattled: true })]),
   'Card Trooper': one('Once per turn: You can choose a number from 1 to 3, then send that many cards from the top of your Deck to the GY; this card gains 500 ATK for each card sent to the GY this way, until the end of this turn.', null, [
-    effect('Once per turn: You can send up to 3 cards from the top of your Deck to the GY; this card gains 500 ATK for each, until the end of this turn.', [{ do: 'mill', n: 3, choose: true }, stats('self', 500, 0, 'turn', { perMoved: true })], turn1())]),
+    effect('Once per turn: You can send up to 3 cards from the top of your Deck to the GY; this card gains 500 ATK for each, until the end of this turn.', [{ do: 'mill', n: 3, choose: true, cost: true }, stats('self', 500, 0, 'turn', { perMoved: true })], turn1())]),
   'Vision HERO Adoration': { effects: [
     effect("Once per turn: You can target 1 other \"HERO\" monster you control and 1 face-up monster your opponent controls; the opponent's monster loses ATK and DEF equal to the ATK of yours, until the end of this turn.",
       [{ do: 'choose', pick: { ...target('mine', { named: 'HERO' }), notSelf: true } }, stats(target('theirs'), 0, 0, 'turn', { equal: { of: 'last', stats: ['atk', 'def'], from: ['atk', 'atk'], original: false, half: false, sign: -1, set: false } })], turn1())] },

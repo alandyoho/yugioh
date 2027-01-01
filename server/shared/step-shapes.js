@@ -94,7 +94,7 @@ export const STEPS = {
   mill: { choose: 'boolean', to: 'string' },
   millTheirs: { to: 'string' },
   move: {
-    to: 'string', position: 'null|string', bond: 'boolean', tribute: 'boolean', noAttackThisTurn: 'boolean',
+    to: 'string', position: 'null|string', bond: 'boolean', tribute: 'boolean', noAttackThisTurn: 'boolean', neverAttacks: 'boolean', sends: 'boolean',
     destroy: 'boolean', endPhase: 'string', control: 'boolean', whileFaceUp: 'boolean', top: 'boolean',
     discard: 'boolean', holds: 'boolean', banishOnLeave: 'boolean', zero: 'object', comesBack: 'object',
     negateSummoned: 'boolean', untilEndPhase: 'boolean', untilMyEnd: 'boolean', directWhenTaken: 'boolean', toTheirs: 'boolean',

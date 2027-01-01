@@ -703,6 +703,7 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   // Great Poseidon Beetle: its extra attacks are on the monster it just battled.
   if (attacker.beetle && attacker.beetle.turn === turn && attacker.beetle.at && !(target && isIt(target, attacker.beetle.at))) problems.push(`${attacker.name} can only attack the same monster again.`);
   if (attacker.noAttackTurn === turn) problems.push(`${attacker.name} can't attack this turn.`);
+  if (attacker.neverAttacks) problems.push(`${attacker.name} can't attack (the effect that Summoned it).`);
   if (duel && (duel.locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === duel.turn) && /synchro|xyz/i.test(`${attacker.frameType || ''} ${attacker.type || ''}`)) problems.push(`Grisaille Prison: ${attacker.name} can't attack.`);
   if (attacker.starredBy != null) problems.push(`${attacker.name} can't attack (Prevention Star).`);
   if (attacker.chainedNoAttack) problems.push(`${attacker.name} can't attack (${attacker.chainedNoAttack}).`);
@@ -1228,6 +1229,7 @@ export function describeRestrictions(card, turn, ctx) {
     if (text) out.push(`${text}.`);
   }
   if (card.noAttackTurn === turn) out.push("Can't attack this turn.");
+  if (card.neverAttacks) out.push("Can't attack.");
   if (card.noDirectTurn === turn) out.push("Can't attack directly this turn.");
   if (card.starredBy != null) out.push("Can't attack or change its battle position (Prevention Star).");
   if (card.chainedNoAttack) out.push(`Can't attack (${card.chainedNoAttack}).`);
@@ -1249,7 +1251,7 @@ export function restrictionLabels(card, turn, ctx) {
   if (card.negated && card.exists) out.push('Negated');
   const leaves = countdownLabel(card, turn);
   if (leaves) out.push(leaves);
-  if (r.cannotAttack || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn) || (r.cannotAttackTurnSpecial && card.summonedTurn === turn && card.specialSummoned) || (ctx && equipStopsAttack(card, [ctx.own, ctx.other]))) out.push("Can't attack");
+  if (r.cannotAttack || card.neverAttacks || card.noAttackTurn === turn || (r.cannotAttackTurnSummoned && card.summonedTurn === turn) || (r.cannotAttackTurnSpecial && card.summonedTurn === turn && card.specialSummoned) || (ctx && equipStopsAttack(card, [ctx.own, ctx.other]))) out.push("Can't attack");
   if (r.indestructibleByBattle || (r.indestructibleByBattleOnce && card.battleSavedTurn !== turn)) out.push('Battle-proof');
   if (r.piercing) out.push('Piercing');
   if (r.canAttackDirectly) out.push('Direct attack');
@@ -1342,6 +1344,8 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (!card.negated && /For each Equip Card equipped to this card, it gains 1 additional attack/i.test(String(card.desc || ''))) return 1 + (Number(card.equipCount) || 0);
   if (!card.negated && ['Chain Thrasher', 'Tyrant Dragon', 'Helios Trice Megistus', 'Rose Tentacles', 'Vision HERO Trinity'].includes(card.name)) return 1 + (Number(card.moreAttacks) || 0);
   if (turn && card.attackTwiceTurn === turn) return 1 + (card.attackExtra != null ? Number(card.attackExtra) || 0 : 1);
+  // Shooting Quasar Dragon: as many times as it had non-Tuner Synchro Materials.
+  if (!card.negated && /maximum number of attacks per Battle Phase equals the number of non-Tuner monsters used as its Synchro Material/i.test(String(card.desc || ''))) return Math.max(1, (card.materialsUsed || []).filter((m) => m && !m.tuner).length);
   // Chimeratech Overdragon: as many times as it had Fusion Materials.
   if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;
   if (card.negated) return 1;

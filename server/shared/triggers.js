@@ -267,12 +267,13 @@ export function findTriggers(before, after, { me, board }) {
         // Esper Girl: with a card it banished; House Duston: face-up when it was destroyed.
         && (!e.tuckedCard || (now.banishedZone || []).some((c) => c && isIt(card, c.tuckedBy)))
         && (!e.wasUp || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && !on(s).set))
+        && (!e.leftUp || [was, before[other]].some((b) => ['m1', 'st'].some((row) => ((b && b[row]) || []).some((s) => on(s) && sameCopy(on(s), card) && !on(s).set))))
         && (!e.fromSet || (was.st || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set))
         // Dragunity Javelin: from a Monster Zone, face-up.
         && (!e.fromMonsters || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && !on(s).set))
         // Sand Moth: a face-down monster; Kozaky's Self-Destruct Button: destroyed by its own player.
         && (!e.setMonster || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && on(s).set)) && (!e.byMe || !byOpponent)
-        && (!e.fromHand || fromHand) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
+        && (!e.fromHand || fromHand) && !(e.fromHand && fromHand && card.sentBy && card.sentBy.sent && card.sentBy.turn === after.duel.turn && /discard/i.test(e.text || '')) && (!e.fromDeck || fromDeck) && !(missed && optionalWhen(e)));
     // Face-down and attacked: the attack flipped it face-up before destroying it, so its FLIP
     // effect still activates, from the graveyard (Man-Eater Bug). Destroyed while face-down by a
     // card effect (Trap Hole), it was never flipped.
