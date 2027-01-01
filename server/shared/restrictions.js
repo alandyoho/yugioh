@@ -554,7 +554,7 @@ export function locksFromUsing(card, { by, turn }) {
 // An Equip Spell on either field that stops the monster it's equipped to attacking ("The equipped
 // monster cannot attack", Mask of the Accursed; "A non Machine-Type monster equipped with this card
 // cannot attack", Paralyzing Potion), or null.
-const EQUIP_NO_ATTACK = /(?:^|\.\s+)The equipped monster loses \d+ ATK and cannot change its battle position or declare an attack\b|(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b(?! the turn)|equip this card from your hand to that monster\. It cannot attack\b|equip it with this card\. It cannot attack\b/i;
+const EQUIP_NO_ATTACK = /(?:^|\.\s+)The equipped monster loses \d+ ATK and cannot change its battle position or declare an attack\b|(?:^|\.\s+)(?:The equipped monster|A non[ -]([A-Za-z]+)[ -]Type monster equipped with this card) cannot (?:declare an )?attack\b(?! the turn you activate this effect)(?! the turn)|equip this card from your hand to that monster\. It cannot attack\b|equip it with this card\. It cannot attack\b/i;
 // Gravekeeper's Vassal: the battle damage it inflicts to its controller's opponent is effect damage.
 // room: before the attack ended; board: who took the damage.
 export function vassalHit(room, board) {
@@ -1030,6 +1030,26 @@ export function phaseProblem(phase, duel, username, boards = []) {
 //   boards the Summoning player's board, then the other's; duel and username for locks
 //   using  the card whose effect Summons it: what it stops you doing this turn is about other Summons
 //          (Scapegoat's own Tokens)
+// "This card can only be Special Summoned by ...", "Must be Special Summoned (from your hand) by ...": only by
+// what it says, never brought back from the Graveyard ("Must first be" is another matter: once Summoned
+// properly, it can be).
+const OWN_WAY = new Map();
+function ownWayOnly(card) {
+  const desc = String((card && card.desc) || '').replace(/\s+/g, ' ');
+  if (!OWN_WAY.has(desc)) OWN_WAY.set(desc, readOwnWay(card, desc));
+  return OWN_WAY.get(desc);
+}
+const firstProperly = (card) => /Monster/.test(card.type || '') && /\bMust first be (?:\w+ )?(?:Special |Fusion |Synchro |Xyz |Ritual )?Summoned\b|\bThis (?:card|monster) can only be Special Summoned(?:,| from your (?:hand|Extra Deck)| by| if| while)/i.test(String(card.desc || ''));
+function readOwnWay(card, desc) {
+  if (!/Monster/.test(card.type || '') || /Must first be/i.test(desc)) return null;
+  const fusion = desc.match(/\bMust be (Fusion|Synchro|Xyz|Ritual) Summoned (?:with|using)\b/i);
+  if (fusion) return { method: fusion[1].toLowerCase() };
+  if (/Must be Special Summoned with "Assault Mode Activate" \(or by its own effect\)/i.test(desc)) return { method: 'via', name: 'Assault Mode Activate', own: true };
+  const by = desc.match(/\bMust be Special Summoned (?:by|with)(?: a| an)? "([^"]+)"/i);
+  if (by) return { method: 'named', name: by[1] };
+  if (/Must be Special Summoned by a card effect/i.test(desc)) return null;
+  return /\bThis (?:card|monster) (?:cannot be Special Summoned,? except (?:by|if|while))\b|\bMust be Special Summoned (?:\(from your hand\) )?(?:by|while)\b/i.test(desc) ? { method: 'own' } : null;
+}
 export function summonProblems(card, { how, from, boards = [], duel, username, own = false, using = null, by = null } = {}) {
   const problems = [];
   const others = (l) => !(using && l.source === using.name);
@@ -1071,7 +1091,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     if (r.cannotSpecialSummon && !freely) problems.push(`${card.name} can't be Special Summoned.`);
     // "Must be Fusion Summoned ...": never from the graveyard or banished (it was never "properly"
     // Summoned for a revival), and a Fusion/Synchro/Xyz one only from the Extra Deck.
-    const only = freely ? null : r.onlySummonedBy;
+    const only = freely ? null : r.onlySummonedBy || ownWayOnly(card);
     // by: the name of the card whose effect Summons it (none when it's moved by hand).
     if (only && only.method === 'via') {
       if (!(by && (by.includes(only.name) || (only.own && by === card.name)))) problems.push(`${card.name} can only be Special Summoned by the effect of a "${only.name}" card${only.own ? ' or its own' : ''}.`);
@@ -1083,6 +1103,9 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
       const offPath = ['fusion', 'synchro', 'xyz'].includes(only.method) && (from === 'hand' || from === 'deck');
       if (revived || offPath) problems.push(`${card.name} can only be Special Summoned ${way}, not from the ${{ graveyard: 'graveyard', banished: 'banished cards', hand: 'hand', deck: 'Deck' }[from]}.`);
     }
+    // "Must first be ...", and the older "can only be Special Summoned by ...": back from the Graveyard or
+    // banished only once it has been Summoned properly (card.left: it went there from the field).
+    else if (!freely && !own && (from === 'graveyard' || from === 'banished') && !(card.left && card.left.from === 'field') && firstProperly(card)) problems.push(`${card.name} can't be Special Summoned from there: it must be Summoned the way its text says first.`);
     if ((r.cannotSpecialSummonFrom || []).includes(from)) problems.push(`${card.name} can't be Special Summoned from the ${{ deck: 'Deck', hand: 'hand', banished: 'banished cards' }[from] || 'Graveyard'}.`);
     if (card.name === 'Tyrant Dragon' && from === 'graveyard') problems.push('Tyrant Dragon can only be Special Summoned from the Graveyard if you Tribute 1 Dragon monster.');
     if ((r.cannotSpecialSummonFrom || []).includes('graveUnlessField') && from === 'graveyard' && !(card.left && card.left.from === 'field')) problems.push(`${card.name} can only be Special Summoned from the Graveyard if it was sent there from the field.`);

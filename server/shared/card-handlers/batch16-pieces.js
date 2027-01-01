@@ -34,7 +34,8 @@ export default {
   'Number 57: Tri-Head Dust Dragon': some('If your opponent controls more cards than you do: You can detach 1 Xyz Material', [
     effect('If your opponent controls more cards than you do: You can detach 1 Xyz Material from this card, then choose 1 unused Main Monster Zone or Spell & Trap Zone; while this card is face-up on the field, that zone cannot be used.', [detach(), block({ rows: ['m1', 'st'] })], { boardNeeds: [{ more: 'theirs', by: 1, cards: true }] })]),
   'Phantom Dragon': { effects: [
-    effect('When your opponent Special Summons a monster: You can Special Summon this card from your hand. 2 of your Monster Zones cannot be used.', [summon({ ...SELF, from: ['hand'] }), block({ n: 2, side: 'mine', ifDone: true })], { from: ['hand'], whenText: 'when your opponent Special Summons a monster' })] },
+    effect('When your opponent Special Summons a monster: You can Special Summon this card from your hand. 2 of your Monster Zones cannot be used.', [summon({ ...SELF, from: ['hand'] })], { from: ['hand'], whenText: 'when your opponent Special Summons a monster' }),
+    effect('When this card is Summoned: 2 of your Monster Zones cannot be used while it is face-up.', [block({ n: 2, side: 'mine' })], { trigger: 'summoned', how: 'any', noResponse: true })] },
   'Numbing Grub in the Ice Barrier': { effects: [effect('When this card is Normal Summoned: Select 1 unused Main Monster Zone; it cannot be used while this card is face-up on the field.', [block()], { trigger: 'summoned', how: 'normal', noResponse: true })] },
   'Number 13: Embodiment of Crime': embodiment,
   'Number 31: Embodiment of Punishment': embodiment,

@@ -69,6 +69,7 @@ function paidAsCost(before, after) {
   if (!mark || !Array.isArray(mark.ids) || (old && old.at === mark.at)) return new Set();
   return new Set(Array.isArray(mark.uids) ? mark.uids : mark.ids);
 }
+const YOURS = /\bthis (?:[\w-]+ )*?card (?:you control|in (?:your|its owner's) possession) (?:is|was) (?:destroyed|sent)|\bsent from your side of the field to (?:your|the) G/i;
 const isCost = (costs, card) => costs.has(card.uid) || costs.has(card.id);
 
 const onField = (board, card) => ['m1', 'st'].some((row) => (board && board[row] || []).some((slot) => { const c = on(slot); return c && sameCopy(c, card); }));
@@ -264,11 +265,14 @@ export function findTriggers(before, after, { me, board }) {
     const wore = fromField ? (was.st || []).map(on).filter((c) => c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card)).map(copyKey) : [];
     add(card, 'graveyard', { zone: 'graveyard', index, ...(battled ? { battled } : {}), ...(wore.length ? { wore } : {}) }, cause === 'battle' && fromField ? 'was destroyed by battle' : 'was sent to the graveyard',
       (e) => (!e.left || leftFits(card, e.left, { turn: after.duel.turn, me, board })) && (!e.fromField || fromField)
+        // "this card you control", "in your possession": not one the other player had taken.
+        && !(heldByFoe && !e.heldBy && YOURS.test(String(card.desc || '')))
         // heldBy: whose side it was on when it left (the Dustons, Giant Kozaky: about its controller).
         && (!e.heldBy || (e.heldBy === 'theirs') === heldByFoe) && (!e.destroyed || destroyed) && (!e.cause || (e.cause === 'notBattle' ? cause !== 'battle' : fromField ? e.cause === cause : e.cause === 'effect' && !missed && !!card.sentBy && card.sentBy.turn === (after.duel && after.duel.turn))) && (!e.byOpponent || byOpponent)
         // Dark Mimic LV3: Summoned by the effect of "Dark Mimic LV1", or not.
         && (!(e.onlySummonedBy || e.notSummonedBy) || [was, before[other]].some((b) => ((b && b.m1) || []).map(on).some((c) => c && sameCopy(c, card) && (e.onlySummonedBy ? c.summonedBy && c.summonedBy.name === e.onlySummonedBy : !(c.summonedBy && c.summonedBy.name === e.notSummonedBy)))))
         // Vampire Vamp: it had a monster equipped by its effect.
+        && (!e.hadEquipCard || [was, before[other]].some((b) => ((b && b.st) || []).some((s) => { const c = on(s); return c && !c.set && c.equippedTo && sameCopy(c.equippedTo, card); })))
         && (!e.hadEquips || (was.st || []).some((s) => { const c = on(s); return c && c.equipMonster && c.equippedTo && sameCopy(c.equippedTo, card); }))
         // Esper Girl: with a card it banished; House Duston: face-up when it was destroyed.
         && (!e.tuckedCard || (now.banishedZone || []).some((c) => c && isIt(card, c.tuckedBy)))
@@ -431,7 +435,7 @@ export function findTriggers(before, after, { me, board }) {
           if (sameCopy(d.card, card)) continue;
           add(card, 'otherSummoned', { zone, index: i, battled: { side: d.side, zone: 'monsters', index: d.index, id: d.card.id, ...uidOf(d.card) } }, `saw ${d.card.name} Summoned`, (e) => {
             const w = e.watched || {};
-            if (w.ritualBySelf) return false;
+            if (w.ritualBySelf || (w.sameAttribute && d.card.attribute !== card.attribute)) return false;
             const { faceUp, ...filter } = w.filter || {};
             return (!w.side || w.side === d.side) && (!w.how || w.how.includes(d.how)) && matchesFilter(d.card, filter);
           });
@@ -538,7 +542,7 @@ export function findTriggers(before, after, { me, board }) {
     (now.st || []).forEach((slot, i) => {
       const card = on(slot);
       if (!card || card.set || card.negated || !mine(card) || RESPONSES[card.name]) return;
-      add(card, 'attackDeclared', { zone: 'spelltraps', index: i, ...(attacker ? { battled: attacker } : {}) }, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => (e.from || []).includes('spelltraps') && !!e.onYourMonster && (!e.direct || direct) && (!direct || e.orDirect));
+      add(card, 'attackDeclared', { zone: 'spelltraps', index: i, ...(attacker ? { battled: attacker } : {}) }, `saw ${declared.attackerName || 'a monster'} declare an attack`, (e) => (e.from || []).includes('spelltraps') && !!e.onYourMonster && (!e.onYourMonsterFits || (now.m1 || []).some((s) => { const t = on(s); return t && isIt(t, declared.targetUid || declared.targetId) && matchesFilter(t, e.onYourMonsterFits); })) && (!e.direct || direct) && (!direct || e.orDirect));
     });
     // From the hand (Gentlemander, Junk Defender). Battle Fader and the like are answered from the
     // attack response list (RESPONSES), so they aren't offered here as well.

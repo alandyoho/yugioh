@@ -10,7 +10,7 @@ const choose = (p, more = {}) => ({ do: 'choose', pick: p, ...more });
 const sameNames = { do: 'turnLock', kind: 'name', about: 'lastName', ifDone: true, say: "You can't activate cards or effects with that name this turn" };
 const flamvell = { pile: GY, min: 3, filter: { ...M, named: 'Flamvell' } };
 const shaman = (text, more, extra) => effect(`If this card destroys an opponent's monster by battle while you have 3 or more "Flamvell" monsters in your Graveyard, select 1 card in your opponent's Graveyard and remove it from play. ${text}`, [
-  move(pick(GY, 'theirs', CARD), 'banished'), ...more], { trigger: 'battleKill', noResponse: true, boardNeeds: [flamvell, extra] });
+  move(pick(GY, 'theirs', CARD, { target: true }), 'banished'), ...more], { trigger: 'battleKill', noResponse: true, boardNeeds: [flamvell, extra] });
 
 export default {
   'Vulcan the Divine': { effects: [effect('If this card is Synchro Summoned: Target 1 face-up card you control and 1 face-up card your opponent controls; return those targets to the hand, but for the rest of this turn, you cannot activate cards, or the effects of cards, with the same names.', [

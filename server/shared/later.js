@@ -158,7 +158,7 @@ export function applyLaterRule(previous, next) {
     // Sonic Boom: "destroy all Machine-Type monsters you control".
     // Fishborg Archer: "destroy all monsters you control ... except for WATER monsters".
     // Triangle Power, Counter Gem: every such card you control by then (allOf: a filter; on the field, face-up).
-    const kin = x.allOf ? ['m1', 'st'].flatMap((row) => (out[x.user === out.host ? 'hostBoard' : 'guestBoard'] || {})[row] || []).map(cardIn).filter((c) => c && c.exists && !c.set && matchesFilter(c, x.allOf)).map(copyKey) : x.allRace || x.allBut ? ((out[x.user === out.host ? 'hostBoard' : 'guestBoard'] || {}).m1 || []).map(cardIn).filter((c) => c && c.exists && (x.allBut ? c.set || c.attribute !== x.allBut : !c.set && c.race === x.allRace)).map(copyKey) : null;
+    const kin = x.allOf ? (x.allOf.anySide ? BOARDS : [x.user === out.host ? 'hostBoard' : 'guestBoard']).flatMap((b) => ['m1', 'st'].flatMap((row) => (out[b] || {})[row] || [])).map(cardIn).filter((c) => c && c.exists && !c.set && matchesFilter(c, x.allOf)).map(copyKey) : x.allRace || x.allBut ? ((out[x.user === out.host ? 'hostBoard' : 'guestBoard'] || {}).m1 || []).map(cardIn).filter((c) => c && c.exists && (x.allBut ? c.set || c.attribute !== x.allBut : !c.set && c.race === x.allRace)).map(copyKey) : null;
     for (const id of fought || kin || about) {
       const at = find(id, kin ? {} : x);
       if (!at) continue;

@@ -50,6 +50,33 @@ export const ADDED = {
   ...Object.fromEntries(['Oilman', 'Vylon Tesseract', 'Vylon Pentachloro'].map((n) => [n, [[/^While equipped by this effect, if the equipped monster destroys/, { from: ['spelltraps'], trigger: 'equippedKill', whenText: null }]]])),
   "Koa'ki Meiru Hydro Barrier": [[/^You can return 1 "Iron Core/, { from: ['monsters'], timing: { turn: 'mine', phases: ['main1', 'main2'] } }]],
   "Koa'ki Meiru Tornado": [[/^You can return 1 "Iron Core/, { from: ['monsters'], timing: { turn: 'mine', phases: ['main1', 'main2'] } }]],
+  // "... must be on the field to activate and to resolve this effect" and the like.
+  'Crystal Beacon': [[/^Special Summon 1 "Crystal Beast"/, { boardNeeds: [{ inBackRow: 2, filter: { named: 'Crystal Beast' } }] }]],
+  'The Flute of Summoning Dragon': [[/^Special Summon up to 2 Dragon/, { boardNeeds: [{ onField: 'Lord of D.' }] }]],
+  'Red Screen': [[/^You can target 1 Level 1 Tuner/, { boardNeeds: [{ onField: 'Red Dragon Archfiend' }] }]],
+  'Number C103: Ragnafinity': [[/^When this card is destroyed and sent/, { boardNeeds: [{ pile: 'graveyard', min: 1, filter: { names: ['Number 103: Ragnazero'] } }] }]],
+  'Roar of the Earthbound Immortal': [[/^Once per turn, if an opponent's monster declares/, { ownNeeds: { beatsAttacker: { kind: 'monster', named: 'Earthbound Immortal' } } }]],
+  'Destiny HERO - Doom Lord': [[/^Once per turn: You can target 1 monster/, { ownNeeds: { faceUpAttack: true } }]],
+  ...Object.fromEntries([['Sea Koala', /^Once per turn: You can target/], ['Tree Otter', /^Once per turn: You can target/]].map(([n, re]) => [n, [[re, { boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, race: 'Beast' }, other: true }] }]]])),
+  // Used only when what they wait for happens.
+  'Dark Horus': [[/^Once per turn, after resolving a Spell/, { whenText: 'when a Spell Card is activated', timing: { turn: 'opponent', phases: ['main1', 'main2'] } }]],
+  'Genex Ally Crusher': [[/^Once per turn, when a monster with the same Attribute/, { trigger: 'otherSummoned', watched: { side: 'mine', how: ['normal'], filter: { kind: 'monster' }, sameAttribute: true } }]],
+  'Mimir of the Nordic Ascendant': [[/^Once per turn, at the start of your Standby/, { trigger: 'phase', phase: 'standby', turn: 'mine', timing: { turn: 'mine', phases: ['standby'] }, boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, named: 'Nordic' } }] }]],
+  'Number 9: Dyson Sphere': [[/^Once per Battle Step, during your opponent's turn/, { trigger: 'attackTargeted', timing: { turn: 'opponent', phases: ['battle'] }, materialNeeds: { filter: {}, text: 'at least 1 Xyz Material' } }]],
+  'Cyber Valley': [[/When this card is targeted for an attack/, { trigger: 'attackTargeted' }]],
+  'Vampire Kingdom': [[/during damage calculation only/, null]], // (stats.js adds it)
+  'Vampire Lord': [[/^Once per turn, during your next Standby/, null]], // (the server brings it back: revivals.js)
+  // Each effect once per turn, whichever copy.
+  'Ancient Fairy Dragon': [[/destroy all Field Spells/, { limit: { hard: true, per: 'turn', index: 1 } }]],
+  'Temple of the Kings': [[/from your hand or Deck/, { limit: { hard: true, per: 'turn', shared: 'choice', index: 0 } }], [/from your Extra Deck/, { limit: { hard: true, per: 'turn', shared: 'choice', index: 1 } }]],
+  'Court of Justice': [[/^Once per turn: You can Special Summon/, { limit: { hard: true, per: 'turn', index: 0 } }]],
+  ...Object.fromEntries(['Constellar Pollux', 'Dverg of the Nordic Alfar'].map((n) => [n, [[/you can Normal Summon 1/i, { limit: { hard: true, per: 'turn', index: 7 } }]]])),
+  'Meklord Factory': [[/is targeted for an attack/, { onYourMonsterFits: { kind: 'monster', named: 'Meklord' } }]],
+  'Vylon Soldier': [[/declares an attack/, { ownNeeds: { wearsEquip: true } }]],
+  'Vylon Vanguard': [[/is destroyed by a card effect/, { hadEquipCard: true }]],
+  'Sylvan Sagequoia': [[/^When a "Sylvan" monster is sent/, { outsideDamage: true }]],
+  'Aegis of Gaia': [[/is removed from the field/, { from: ['graveyard', 'banished', 'hand', 'deck'], whenText: 'when this face-up card leaves the field' }]],
+  'The Dragon Dwelling in the Deep': [[/^When this card is removed from the field/, { from: ['graveyard', 'banished', 'hand', 'deck'] }]],
   'Gusto Falco': [[/^When this face-up card on the field is sent/, { cause: 'notBattle' }]],
   'Defenders Intersect': [[/^During the Battle Phase/, { boardNeeds: [{ side: 'theirs', min: 1, filter: { kind: 'monster', defense: true } }] }]],
   'Numbers Overlay Boost': [[/^Target 1 "Number" Xyz Monster/, { boardNeeds: [{ pile: 'hand', min: 2, filter: { kind: 'monster' } }] }]],

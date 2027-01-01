@@ -45,8 +45,8 @@ export default {
   'Sage of Stillness': some('If this card destroys', [effect("If this card destroys an opponent's monster by battle, your opponent cannot activate Trap Cards during the next turn.", [lock('noTraps', "Your opponent can't activate Trap Cards during the next turn", { turns: [1] })], kills)]),
   Wattfox: some('If this card is destroyed by your opponent', [effect("If this card is destroyed by your opponent's card, your opponent cannot Special Summon or activate cards or effects for the rest of this turn.", [
     lock('noSpecialSummon', "Your opponent can't Special Summon this turn"), lock('noOtherActivations', "Your opponent can't activate cards or effects this turn")], byFoe)]),
-  Wattlemur: some('If this card in its owner', [effect("If this card is destroyed by your opponent's card: Your opponent cannot conduct their Battle Phase during their next turn.", [
-    lock('noBattlePhase', 'Your opponent skips their next Battle Phase', { turns: ['theirNext'] })], byFoe)]),
+  Wattlemur: some('If this card in its owner', [effect("If this card in your possession is destroyed by your opponent's card: Your opponent cannot conduct their Battle Phase during their next turn.", [
+    lock('noBattlePhase', 'Your opponent skips their next Battle Phase', { turns: ['theirNext'] })], { from: [GY], whenText: "if this card in your possession is destroyed by your opponent's card and sent to the Graveyard" })]),
   'Blue Dragon Ninja': some('Once per turn, during either', [effect('Once per turn, during either player\'s turn: You can discard 1 "Ninja" monster and 1 "Ninjitsu Art" card to target 1 face-up monster your opponent controls; negate its effects this turn, also it cannot attack.', [
     move(pick('hand', 'mine', { ...M, named: 'Ninja' }), GY, { cost: true, discard: true }), move(pick('hand', 'mine', { ...CARD, named: 'Ninjitsu Art' }), GY, { cost: true, discard: true }),
     { do: 'negate', pick: target('theirs'), untilEndOfTurn: true, noAttack: true }], { ...once(), timing: { turn: null, phases: null } })]),
