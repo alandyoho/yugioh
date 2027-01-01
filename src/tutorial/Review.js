@@ -11,16 +11,16 @@ import { haptic, palette } from '../ui/terminal';
 import useReduceMotion from '../utils/useReduceMotion';
 import Question from './Question';
 import { reviewOf } from './reviews';
-import Speech, { PORTRAITS } from './Speech';
+import Speech, { NAMES, PORTRAITS } from './Speech';
 
 /** review: { lesson, n, more } from the server. */
 export function ReviewCard({ review, onPress }) {
   const asked = reviewOf(review.lesson, review.n);
   if (!asked) return null;
-  const { title } = asked.lesson;
+  const { title, coach = 'juno' } = asked.lesson;
   return (
-    <TouchableOpacity onPress={() => { haptic('light'); onPress(); }} style={styles.card} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Juno has a question about ${title}`}>
-      <Image source={PORTRAITS.juno.hint} style={styles.face} />
+    <TouchableOpacity onPress={() => { haptic('light'); onPress(); }} style={styles.card} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`${NAMES[coach]} has a question about ${title}`}>
+      <Image source={PORTRAITS[coach].hint} style={styles.face} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>Remember this one?</Text>
         <Text style={styles.about} numberOfLines={1}>{title}{review.more ? ` · ${review.more} more after it` : ''}</Text>
@@ -54,7 +54,7 @@ export function ReviewWindow({ review, username, onNext, onClose }) {
         </View>
         <View style={styles.talk}><Speech line={line} onNext={null} reduce={reduce} /></View>
         <Question step={step} onRight={right}
-          onWrong={() => { missed.current = true; setLine({ who: 'juno', mood: 'hint', say: 'Not quite. Try another. I’ll ask you again tomorrow.' }); }} />
+          onWrong={() => { missed.current = true; setLine({ who: lesson.coach || 'juno', mood: 'hint', say: 'Not quite. Try another. I’ll ask you again tomorrow.' }); }} />
         {next ? <AppButton title={review.more ? 'Next' : 'Done'} onPress={close} style={styles.done} /> : null}
       </SafeAreaView>
     </View>

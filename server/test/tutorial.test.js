@@ -82,6 +82,17 @@ function wanted(step, board) {
   return { type: 'attack', from: zoneOf(board.mine, step.card), to: foe < 0 ? null : foe, ...(step.use && { tricks: step.use }) };
 }
 
+test('a lesson has one coach from start to finish: Juno, or Han standing in', () => {
+  for (const lesson of LESSONS) {
+    const coach = lesson.coach || 'juno';
+    for (const step of lesson.steps) {
+      assert.ok(['vex', coach].includes(step.who), `${lesson.id}: ${step.who} says “${step.say}”`);
+      for (const line of [step.lose, step.short]) if (line) assert.ok(['vex', coach].includes(line[0]), lesson.id);
+    }
+  }
+  assert.deepEqual(LESSONS.filter((l) => l.coach).map((l) => l.id), ['price', 'cards-are-fuel', 'better-together', 'straight-through', 'keep-the-pressure']);
+});
+
 test('every lesson can be played from start to finish', () => {
   for (const lesson of LESSONS) {
     let board = null;

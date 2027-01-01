@@ -6,9 +6,10 @@ import { windowSize } from '../utils/screenSize';
 export const PORTRAITS = {
   vex: { smug: require('../../assets/tutorial/vex-smug.png'), shock: require('../../assets/tutorial/vex-shock.png'), respect: require('../../assets/tutorial/vex-respect.png') },
   juno: { calm: require('../../assets/tutorial/juno-calm.png'), hint: require('../../assets/tutorial/juno-hint.png'), joy: require('../../assets/tutorial/juno-joy.png') },
+  han: { calm: require('../../assets/tutorial/han-calm.png'), hint: require('../../assets/tutorial/han-hint.png'), joy: require('../../assets/tutorial/han-joy.png'), stern: require('../../assets/tutorial/han-stern.png') },
 };
-export const NAMES = { vex: 'Vex', juno: 'Juno' };
-const COLORS = { vex: { frame: '#F26A1B', name: '#A83F06' }, juno: { frame: '#18B2BE', name: '#00677A' } };
+export const NAMES = { vex: 'Vex', juno: 'Juno', han: 'Han' };
+const COLORS = { vex: { frame: '#F26A1B', name: '#A83F06' }, juno: { frame: '#18B2BE', name: '#00677A' }, han: { frame: '#FAC81C', name: '#7A5600' } };
 const LETTER = 18; // ms
 
 /**
