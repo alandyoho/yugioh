@@ -322,6 +322,12 @@ const EVENTS = {
     const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
     return `${by} ${e.how === 'banish' ? 'banished' : 'shuffled'} ${list}${e.how === 'banish' ? '' : ' into the Deck'} to Contact Fusion ${e.name.slice(0, 80)}.`;
   },
+  // Attach Material, from the Xyz Monster's menu: { name, materials: [card names] }
+  attached: (by, e) => {
+    const all = (Array.isArray(e.materials) ? e.materials : []).filter((n) => typeof n === 'string').slice(0, 10).map((n) => n.slice(0, 80));
+    if (!all.length || typeof e.name !== 'string') return null;
+    return `${by} attached ${all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`} to ${e.name.slice(0, 80)} as Xyz Material.`;
+  },
   tribute: (by, e) => {
     const names = (Array.isArray(e.tributes) ? e.tributes : []).filter((n) => typeof n === 'string').slice(0, 5);
     if (!names.length) return null;
