@@ -2954,8 +2954,32 @@ function endDelayFromNote(e) {
 }
 const usesDeclared = (st) => !!(st && st.do === 'excavateTop' && st.filter && st.filter.kind === DECLARED) || !!(st && (st.saidRoll != null || st.setSaid || st.timesSaid)) || !!(st && st.ifLastIs && Object.values(st.ifLastIs).includes(DECLARED)) || !!(st && st.set && Object.values(st.set).includes('declared')) || !!(st && (st.do === 'keepDeclared' || st.do === 'theirStep')) || !!(st && st.pick && st.pick.filter && (st.pick.filter.race === DECLARED || st.pick.filter.attribute === DECLARED || st.pick.filter.notAttribute === DECLARED));
 const lonelyDeclare = (e) => e.steps.some((st) => st.do === 'declare') && !e.steps.some((st) => st.set && st.set.kindNow) && !e.steps.some(usesDeclared);
+// A limit written by the card's name that no effect has yet, whoever made the effects (the reader, a
+// card handler): "You can only use the effect of "X" once per turn", "You can only activate 1 "X" per
+// turn", "You can only use this effect of "X" once per turn" (the effect written just before it).
+const NAMED_LIMITS = [
+  [/You can only activate 1 "[^"]+" per (turn|Duel)\b/i, (m) => ({ per: m[1], shared: 'activate' })],
+  [/You can only activate "[^"]+" once per (turn|Duel)\b/i, (m) => ({ per: m[1], shared: 'activate' })],
+  [/You can only use the effect of "[^"]+" once per (turn|Duel)\b/i, (m) => ({ per: m[1], shared: 'effect' })],
+  [/You can only use this effect of "[^"]+" once per (turn|Duel)\b/i, (m) => ({ per: m[1], last: true })],
+  [/You can use this effect of "[^"]+" up to twice per (turn)\b/i, (m) => ({ per: m[1], last: true, times: 2 })],
+];
+function withNamedLimit(card, read) {
+  const { effects } = read, desc = String((card && card.desc) || '');
+  // (card.handled: part of a card handler being read; the whole card comes back through here.)
+  if (!effects.length || card.handled || effects.some((e) => e.limit)) return read;
+  for (const [pattern, limitOf] of NAMED_LIMITS) {
+    const m = desc.match(pattern);
+    if (!m) continue;
+    const { last, shared, ...rest } = limitOf(m), only = effects.length === 1;
+    const written = (e) => { const words = String(e.text || '').replace(/\s+/g, ' ').trim(); for (const part of [words.slice(-30), words.slice(0, 30)]) { const at = part.length > 9 ? desc.replace(/\s+/g, ' ').lastIndexOf(part, desc.replace(/\s+/g, ' ').indexOf(m[0])) : -1; if (at >= 0) return at; } return -1; };
+    const before = last ? effects.reduce((best, e, i) => (written(e) >= written(effects[best]) ? i : best), 0) : -1;
+    return { ...read, effects: effects.map((e, i) => (last && i !== before ? e : { ...e, limit: { hard: true, ...rest, per: rest.per.toLowerCase(), ...(shared && (shared === 'activate' || !only) ? { shared } : {}), index: i } })) };
+  }
+  return read;
+}
 export function parseActions(card) {
-  const read = withPrompts(card, parseActionsRead(card));
+  const read = withNamedLimit(card, withPrompts(card, parseActionsRead(card)));
   const r = read.effects.some((e) => e.note && END_DELAY.test(String(e.note).trim())) ? { ...read, effects: read.effects.map(endDelayFromNote) } : read;
   if (r !== read) {
     const moved = new Set(read.effects.filter((e, i) => e.note && r.effects[i].note === null).map((e) => String(e.note).trim().replace(/\.$/, '')));
@@ -4770,6 +4794,8 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
     for (const p of at) { boards[p.side].m1[p.index] = { ...cardIn(boards[p.side].m1[p.index]), levelNow: sum }; result.moved++; }
     return { mine: boards.mine, theirs: boards.theirs, ...result };
   }
+  // Card handlers write a Level change for the turn as until: 'turn' (Tragoedia), the reader as untilEndPhase.
+  if (step.do === 'level' && step.until === 'turn' && !step.untilEndPhase) step = { ...step, untilEndPhase: true };
   if (step.do === 'level' && step.by) {
     for (const p of picks) {
       // Star Blast: a monster in the hand, which keeps the Level once it's Summoned.

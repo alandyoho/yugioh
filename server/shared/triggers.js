@@ -352,12 +352,14 @@ export function findTriggers(before, after, { me, board }) {
     const fromHand = (handBefore.get(copyKey(card)) || 0) > (handNow.get(copyKey(card)) || 0);
     const special = !!card.specialSummoned || !fromHand;
     const frame = String(card.frameType || '').toLowerCase();
-    const how = { synchro: 'synchro', xyz: 'xyz', fusion: 'fusion', ritual: 'ritual' }[frame];
+    // Brought back (Monster Reborn on Black Rose Dragon): Special Summoned, but not Synchro Summoned.
+    const revived = ['graveyard', 'banished'].includes(card.summonedFrom) || [was, before[other]].some((b) => ['graveyard', 'banishedZone'].some((z) => ((b && b[z]) || []).some((c) => c && sameCopy(c, card))));
+    const how = revived ? null : { synchro: 'synchro', xyz: 'xyz', fusion: 'fusion', ritual: 'ritual' }[frame];
     const tribute = !special && fromHand && Number(card.level) >= 5;
     // Tiger Dragon: the monsters that left your field with it (its Tributes), by Type.
     const tributeRaces = (was.m1 || []).map(on).filter((c) => c && c.exists && !(now.m1 || []).some((x) => sameCopy(on(x), c))).map((c) => c.race);
     add(card, 'summoned', { zone: 'monsters', index: i }, special ? 'was Special Summoned' : 'was Normal Summoned', (e) => (e.cameBack && !card.cameBack) || (e.noTributes && (card.tributeSummoned || tribute && tributeRaces.length)) || (e.withMaterial && !(card.xyzMaterials || []).some((x) => x && x.name === e.withMaterial)) ? false : e.how === 'any' || e.how === 'all'
-      || (e.how === 'special' && special) || (e.how === how && special)
+      || (e.how === 'special' && special) || (how && e.how === how && special)
       || ((e.how === 'normal' || e.how === 'normalOrFlip') && !special) || (e.how === 'tribute' && tribute && (!e.tributeRace || tributeRaces.includes(e.tributeRace))));
   });
 
@@ -588,6 +590,15 @@ export function findTriggers(before, after, { me, board }) {
       if (at && at.zone !== 'monsters' && !attacked) add(card, 'equippedBattled', { zone: 'spelltraps', index: i }, 'saw the monster it is equipped to attack', (e) => !!e.orDirect); // Cyclone Blade
       if (at && at.zone === 'monsters') add(card, 'equippedBattled', { zone: 'spelltraps', index: i, battled: { side: at.side, zone: at.zone, index: at.index, id: foeId } }, `saw the monster it is equipped to ${attacked ? 'battle' : 'attack'} a monster`, (e) => !attacked || !!e.eitherRole);
     });
+  }
+  // The monster they attacked was yours and it did the damage (Elemental HERO Voltic, Magna Drago).
+  if (attack && attack.by !== me && attack.targetId != null && !after.duel.pendingAttack && !vassalHit(before, other)) {
+    const target = on((now.m1 || [])[attack.targetIndex]), stood = on((was.m1 || [])[attack.targetIndex]);
+    const lost = Number(before[other].lifePoints) - Number(after[other].lifePoints);
+    if (isIt(target, attack.targetId) && isIt(stood, attack.targetId) && !stood.set && !target.negated && lost > 0) {
+      const battled = locate(after, attack.attackerId, board, other);
+      add(target, 'battleDamage', { zone: 'monsters', index: attack.targetIndex, ...(battled ? { battled } : {}) }, `inflicted ${lost} battle damage`, (e) => !e.direct && !/by attacking|when this (?:card attacks|attacking card)/i.test(e.text || ''));
+    }
   }
   // Inflicted battle damage: your attack finished and your opponent's LP went down. A direct
   // attack has no target.
