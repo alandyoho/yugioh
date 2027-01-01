@@ -193,6 +193,8 @@ const WORDINGS = [
   // with "Cyber Laser Dragon" ..." / "except by the effect of "...""): { method, name }.
   ['onlySummonedBy', /^(?:This card )?(?:Must be (Fusion|Synchro|Xyz|Ritual) Summoned(?: with the above (?:Fusion )?Materials?(?: Monsters)?)?,? and cannot be Special Summoned by other ways|Must be Special Summoned (?:with|by) ("[^"]+"|its own effect),? and cannot be Special Summoned by other ways|(?:This card )?cannot be Special Summoned,? except (?:with|by the effect of|by) ("[^"]+"|its own effect))$/i,
     (m) => { const how = m[1] ? m[1].toLowerCase() : null; const by = m[2] || m[3]; return how ? { method: how } : /own effect/i.test(by) ? { method: 'own' } : { method: 'named', name: by.replace(/"/g, '') }; }],
+  // Dark Paladin, Elemental HERO Nova Master: "Must be Fusion Summoned.", with nothing after it.
+  ['onlySummonedBy', /^(?:This card )?Must be (Fusion|Synchro|Xyz|Ritual) Summoned$/i, (m) => ({ method: m[1].toLowerCase() })],
   // Cyberdark Dragon, Ultimate Axon Kicker, Ally of Justice Field Marshal; Evil HERO Malicious Fiend, Masked HERO Acid.
   ['onlySummonedBy', /^This (?:card|monster) (?:cannot be Special Summoned except by|can only be Special Summoned by) (Fusion|Synchro) Summon(?: \(from the Extra Deck\)?)?$/i, (m) => ({ method: m[1].toLowerCase() })],
   ['onlySummonedBy', /^Must be Special Summoned by a (\w+)-Type Xyz Monster's effect in your possession,? and cannot be Special Summoned by other ways$/i, (m) => ({ method: 'viaXyz', race: m[1] })],
