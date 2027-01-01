@@ -21,7 +21,7 @@ class DraggableOpponentBoard extends PureComponent {
         this.props.highlightCard(location)
     }
     render() {
-        const { boardsRetrieved, thatBanishedZone, thatBoard, thatGraveyard, examineCard, requestAccessToOpponentGraveyard } = this.props
+        const { boardsRetrieved, thatBanishedZone, thatBoard, thatGraveyard, examineCard, showOpponentGraveyard } = this.props
         const deckTop = boardsRetrieved === true && thatBoard.deckTop && (thatBoard.deckTop.card_images || [])[0] ? thatBoard.deckTop : null
         return (
             <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end" }}>
@@ -50,7 +50,7 @@ class DraggableOpponentBoard extends PureComponent {
                         {boardsRetrieved === true && this.props.statsAt && <StatBadge stats={this.props.statsAt(cardIndex)} upsideDown />}
                         {boardsRetrieved === true && <RestrictionTag card={thatBoard.m1[cardIndex]} turn={this.props.turn} context={this.props.restrictionContext} upsideDown />}
                     </TouchableOpacity>))}
-                <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onLongPress={requestAccessToOpponentGraveyard} >
+                <TouchableOpacity style={{ ...styles.viewStyles, borderWidth: 0 }} onPress={showOpponentGraveyard} onLongPress={showOpponentGraveyard} accessibilityRole="button" accessibilityLabel="Opponent's Graveyard">
                     {boardsRetrieved === true && thatGraveyard.length > 0 && <FadeScaleImage source={{ uri: thatGraveyard[thatGraveyard.length - 1].card_images[0].image_url_small }} resizeMode={"contain"} style={cardOnTile()} />}
                     <ZoneFrame pile label="GY" count={boardsRetrieved === true ? thatGraveyard.length : 0} upsideDown />
                 </TouchableOpacity>

@@ -68,6 +68,7 @@ import searchCards from "./api/searchCards"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import SideDeckDialog from "./DuelingRoomPageComponents/SideDeckDialog"
+import GraveyardDialog from "./DuelingRoomPageComponents/GraveyardDialog"
 import ReplayDialog from "./DuelingRoomPageComponents/ReplayDialog"
 import StatBadge from "./DuelingRoomPageComponents/StatBadge"
 import { canAttack, resolveBattle, battleWrite } from "./utils/battle"
@@ -227,7 +228,7 @@ class DraggableDuelingRoomPage extends Component {
             graveyardPopupVisible: false,
             extraDeckPopupVisible: false,
             banishedZonePopupVisible: false,
-            requestAccessToOpponentGraveyardPopupVisible: true,
+            opponentGraveyardVisible: false,
             lifePointsCircleExpanded: false,
             requestingAccessToHand: false,
             hasBeenFlippedBefore: false
@@ -6529,9 +6530,16 @@ class DraggableDuelingRoomPage extends Component {
         }
         this.props.navigation.navigate("HomePage")
     }
-    requestAccessToOpponentGraveyard = async () => {
+    // Looking through your opponent's Graveyard is a right, so it opens without asking them.
+    showOpponentGraveyard = () => {
+        if (!this.state.boardsRetrieved || !this.state.opponent) return
         Haptics.impactAsync("heavy")
-        this.setState({ requestAccessToOpponentGraveyardPopupVisible: !this.state.requestAccessToOpponentGraveyardPopupVisible })
+        this.logView("graveyard", this.state.host === this.props.user.username ? this.state.opponent : this.state.host)
+        this.setState({ opponentGraveyardVisible: true })
+    }
+    // Taking a card out of it still needs their yes: then it opens with cards you can drag.
+    requestAccessToOpponentGraveyard = async () => {
+        this.setState({ opponentGraveyardVisible: false })
         await requestAccessToGraveyard({ hostUsername: this.state.hostedBy, board: this.state.thatBoard })
     }
     // The asked player says no (the request popup's button, or tapping outside it).
@@ -6768,7 +6776,7 @@ class DraggableDuelingRoomPage extends Component {
                         scrollEnabled={true}
                         style={{ position: "absolute", top: -90, left: 0, right: 0, zIndex: 5, transform: [{ rotate: '180deg' }] }} />
                     <View style={{ flex: 12 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-start", transform: [{ rotate: '180deg' }] }}>
-                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} turn={this.state.duel && this.state.duel.turn} restrictionContext={{ own: this.state[thatBoard], other: this.state[thisBoard] }} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} onDeckTop={() => this.showDeckTop(thatBoard)} requestAccessToOpponentGraveyard={this.requestAccessToOpponentGraveyard} />
+                        <DraggableOpponentBoard windowKey={this.state.windowKey} statsAt={(i) => this.statsAt(thatBoard, i)} turn={this.state.duel && this.state.duel.turn} restrictionContext={{ own: this.state[thatBoard], other: this.state[thisBoard] }} highlightCard={this.highlightCard} examineCard={this.examineCard} boardsRetrieved={boardsRetrieved} thatBanishedZone={thatBanishedZone} thatBoard={this.state[thatBoard]} thatGraveyard={thatGraveyard} onDeckTop={() => this.showDeckTop(thatBoard)} showOpponentGraveyard={this.showOpponentGraveyard} />
                     </View>
                     {/* Your board sits at the bottom, its Spell & Trap row right above your hand. */}
                     <View style={{ flex: 20 / 32, flexDirection: 'row', flexWrap: 'wrap', justifyContent: "center", alignItems: "flex-end", alignContent: "flex-end" }}>
@@ -6840,6 +6848,10 @@ class DraggableDuelingRoomPage extends Component {
                     {this.state.synchroSummon && !this.state.synchroSummon.asking && this.renderSynchroSummon()}
                     {this.state.ritualSummon && !this.state.ritualSummon.asking && this.renderRitualSummon()}
                     {this.state.handDiscard && this.renderHandDiscard()}
+                    {this.state.opponentGraveyardVisible && this.state.opponent ? (
+                        <GraveyardDialog owner={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} cards={thatGraveyard} storedCards={this.props.storedCards}
+                            onAsk={this.requestAccessToOpponentGraveyard} onClose={() => this.setState({ opponentGraveyardVisible: false })} />
+                    ) : null}
                     {this.state.replayVisible && this.state.opponent ? (
                         <ReplayDialog host={this.state.hostedBy || this.hostedBy} me={this.props.user.username} opponent={this.state.host === this.props.user.username ? this.state.opponent : this.state.host}
                             myBoard={this.state.thisBoard} onClose={() => this.setState({ replayVisible: false })} />
@@ -7044,7 +7056,7 @@ class DraggableDuelingRoomPage extends Component {
                             useNativeDriver: true
                         })}
                         // overlayOpacity={0}
-                        dialogStyle={{ position: "absolute", width: "100%", height: "20%", top: Dimensions.get("window").width * 0.02, backgroundColor: "transparent" }}>
+                        dialogStyle={{ position: "absolute", width: "100%", height: "20%", top: TOP_INSET + 8, backgroundColor: "transparent" }}>
                         <DialogContent style={{ width: "100%", height: "100%", flexDirection: "row", justifyContent: "center", alignItems: "center", top: 0, backgroundColor: "transparent" }}>
                             <RequestAccessToOpponentGraveyardPopup dismissRequestAccessToGraveyard={this.declineAccessToGraveyard} approveAccessToGraveyard={this.approveAccessToGraveyard} opponent={this.state.opponent} host={this.state.host} user={this.props.user.username} />
                         </DialogContent>
