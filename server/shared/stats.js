@@ -2,6 +2,7 @@ import { sameCopy } from './copies.js';
 import { statRuleOf, statRuleChange, battleRuleOf } from './stat-rules.js';
 import { parseCount, countOf, geminiAsleep, geminiIsNormal, isEffectMonster } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
+import { asWorn, isWorn } from './worn.js';
 // Current ATK and DEF: a monster's printed stats plus every lasting effect now on the field.
 //
 // Nothing here is stored. Each time it's asked, it looks at what is face-up on both fields
@@ -285,8 +286,9 @@ function sources(room) {
     const b = room && room[board];
     if (!b) continue;
     for (const i of ST_SLOTS.concat(FIELD_ZONE)) {
-      const c = cardIn((b.st || [])[i]);
-      if (faceUp(c)) out.push({ card: c, board, zone: 'st', index: i });
+      const c = asWorn(cardIn((b.st || [])[i]), 'st');
+      // (Nothing about equipping in its text: an equipped monster that changes nothing.)
+      if (faceUp(c) && (c.desc || c.unionEquip || !isWorn(c, 'st'))) out.push({ card: c, board, zone: 'st', index: i });
     }
     for (const i of MONSTER_SLOTS) {
       const c = cardIn((b.m1 || [])[i]);

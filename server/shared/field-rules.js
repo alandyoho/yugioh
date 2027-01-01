@@ -28,6 +28,7 @@
 import { isEffectMonster } from './card-actions.js';
 import { sameCopy, copyKey } from './copies.js';
 import { applyLastingRules } from './lasting-rules.js';
+import { asWorn } from './worn.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 export const KEEP_WAIT_MS = 60000;
@@ -175,7 +176,7 @@ export function activeFieldRules(room) {
     const b = room[board] || {};
     for (const row of ['m1', 'st']) {
       for (const slot of b[row] || []) {
-        const c = cardIn(slot);
+        const c = asWorn(cardIn(slot), row);
         if (!faceUp(c) || c.negated) continue;
         // Evilswarm Ophion: "While this card has Xyz Material, ...".
         if (/^While this (?:face-up )?card has (?:Xyz )?Materials?, /im.test(String(c.desc || '').replace(/\. /g, '.\n')) && !(c.xyzMaterials || []).length && whileMaterialOnly(c)) continue;

@@ -26,6 +26,7 @@
 import { grantedPiercing } from './xyz-grants.js';
 import { sameCopy, copyKey, hasIt } from './copies.js';
 import { parseWhich, matchesFilter, printedKind, levelOf } from './card-actions.js';
+import { asWorn } from './worn.js';
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
@@ -250,7 +251,7 @@ export function activeLastingRules(room) {
     if (!b) continue;
     for (const row of ['m1', 'st']) {
       for (const slot of b[row] || []) {
-        const c = cardIn(slot);
+        const c = asWorn(cardIn(slot), row);
         if (!faceUp(c) || c.negated) continue;
         // Harpie's Pet Phantasmal Dragon: "This card's effects can only be applied/resolved while it has Xyz Material."
         const needs = /This card's effects can only be applied\/resolved while it has Xyz Material/i.test(c.desc || '');

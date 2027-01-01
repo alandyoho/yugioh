@@ -7,6 +7,7 @@ import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
 export { mustAttack };
 import { countdownLabel } from './countdowns.js';
 import { lastingAttackProblems, lastingPiercing, lastingDirect, lastingProtection } from './lasting-rules.js';
+import { asWorn } from './worn.js';
 // Restrictions: what a card says can't (or can) happen, read from its text, and checks the duel
 // screen and the server use with them.
 //
@@ -462,7 +463,8 @@ export const restrictionsOf = (card) => rulesOf(card).always;
 const cardIn = (z) => (z && z.card ? z.card : z);
 const faceUp = (card) => !!(card && card.exists && !card.set);
 const monstersOf = (board) => [1, 2, 3, 4, 5].map((i) => cardIn(board && board.m1 && board.m1[i])).filter((c) => c && c.exists);
-const faceUpCardsOf = (board) => [...((board && board.m1) || []), ...((board && board.st) || [])].map(cardIn).filter(faceUp);
+// A monster equipped to another (worn.js) counts as the Equip Spell it is there, without its monster effects.
+const faceUpCardsOf = (board) => [...((board && board.m1) || []).map(cardIn), ...((board && board.st) || []).map((z) => asWorn(cardIn(z), 'st'))].filter(faceUp);
 const isToken = (c) => /Token/.test(`${c.type || ''} ${c.name || ''}`);
 const isToon = (c) => /Toon/.test(c.type || '') || /^Toon /.test(c.name || '');
 
@@ -1451,7 +1453,7 @@ export function spellTrapProof(card, boards) {
   if (!card || card.set) return false;
   if (ruinsSafe(card, boards)) return true;
   if (!card.negated && (card.name === 'Rising Sun Slash' || inPlay(card).indestructibleByEffects === 'any')) return true;
-  const ups = boards.flatMap((b) => ['m1', 'st'].flatMap((row) => ((b && b[row]) || []).map(cardIn))).filter((c) => c && c.exists && !c.set && !c.negated);
+  const ups = boards.flatMap(faceUpCardsOf).filter((c) => !c.negated);
   if (/Spell/.test(card.type || '') && card.race === 'Field' && ups.some((c) => FIELDS_SAFE.test(c.desc || ''))) return true;
   return /Trap/.test(card.type || '') && card.race === 'Continuous' && card.name !== 'Imperial Custom' && ups.some((c) => TRAPS_SAFE.test(c.desc || ''));
 }
