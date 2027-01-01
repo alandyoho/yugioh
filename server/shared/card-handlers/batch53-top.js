@@ -14,7 +14,7 @@ const choose = (p) => ({ do: 'choose', pick: p });
 const NORMAL = { ...M, frame: 'normal' };
 const inzektor = [effect('Once per turn: You can equip 1 "Inzektor" monster from your hand or Graveyard to this card.', [
   { do: 'equipTo', pick: pick(['hand', GY], 'mine', { ...M, named: 'Inzektor' }, { notSelf: true }) }], { ...once(), ...MAIN })];
-const duston = (what, step) => some('When this card on the field is destroyed', [effect(`When this card on the field is destroyed: ${what}`, [step], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true })]);
+const duston = (what, step) => some('When this card on the field is destroyed', ['mine', 'theirs'].map((heldBy) => effect(`When this card on the field is destroyed: ${what}`, [step(heldBy)], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true, heldBy })));
 
 export default {
   'Emperor of Prophecy': some(['You can banish both 1 face-up Spellcaster', 'You can only use the effect of', 'This card cannot attack during the turn'], [effect('You can banish both 1 face-up Spellcaster monster you control, except this card, and 1 "Spellbook" card from your Graveyard, then target 1 face-up monster your opponent controls; take control of it until the End Phase. This card cannot attack this turn.', [
@@ -32,8 +32,8 @@ export default {
     effect('If you have exactly 3 Normal Monsters in your Graveyard, you can Special Summon this card from your hand by banishing 2 Normal Monsters from your Graveyard.', [move(pick(GY, 'mine', NORMAL, { n: 2 }), 'banished', cost), summon({ ...SELF, from: ['hand'] })],
       { from: ['hand'], ...MAIN, boardNeeds: [{ pile: GY, min: 3, exactly: true, filter: NORMAL }] }),
     effect('Once per turn: You can select and Special Summon 1 Level 4 or lower Normal Monster from your Graveyard.', [summon(pick(GY, 'mine', { ...NORMAL, levelMax: 4 }, { target: true }))], { ...once(1), ...MAIN })] },
-  'Green Duston': duston('The controller targets 1 Spell/Trap Card they control; return that target to the hand.', move(pick('spelltraps', 'mine', CARD, { target: true }), 'hand')),
-  'Yellow Duston': duston('The controller targets 1 monster in their Graveyard; shuffle that target into the Deck.', move(pick(GY, 'mine', M, { target: true }), 'deck')),
+  'Green Duston': duston('The controller targets 1 Spell/Trap Card they control; return that target to the hand.', (side) => move(pick('spelltraps', side, CARD, { target: true, ...(side === 'theirs' ? { theirChoice: true } : {}) }), 'hand')),
+  'Yellow Duston': duston('The controller targets 1 monster in their Graveyard; shuffle that target into the Deck.', (side) => move(pick(GY, side, M, { target: true, ...(side === 'theirs' ? { theirChoice: true } : {}) }), 'deck')),
   'Naturia Ladybug': some(['During your Main Phase, you can Tribute this card', 'It gains 1000 ATK until'], [effect('During your Main Phase: You can Tribute this card to select 1 face-up "Naturia" monster you control. It gains 1000 ATK until the End Phase.', [
     move(SELF, GY, tribute), stats(target('mine', { named: 'Naturia' }, { notSelf: true }), 1000, 0, 'turn')], { ...MAIN, boardNeeds: [{ side: 'mine', min: 2, filter: { ...UP, named: 'Naturia' } }] })]),
   'Assault Overload': { effects: [spell('Tribute 1 "/Assault Mode" monster. Inflict damage to both players equal to its Level x 200.', [

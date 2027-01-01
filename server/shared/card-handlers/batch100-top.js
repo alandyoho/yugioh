@@ -20,7 +20,7 @@ export default {
       destroy(pick(['monsters', 'spelltraps'], 'theirs', CARD, { upTo: true, countLast: { filter: { race: 'Fairy', except: 'Voltanis the Adjudicator' } } }))], { from: ['hand'], trigger: 'counterTrap', boardNeeds: [{ side: 'mine', min: 1, filter: M }] })] },
   'Naturia Stag Beetle': { effects: [
     effect("Once per turn, during this card's attack, when your opponent activates a card or effect: You can Special Summon 1 \"Naturia\" monster from your Graveyard.", [
-      summon(pick(GY, 'mine', { ...M, named: 'Naturia' }))], { ...once(), timing: { turn: 'mine', phases: ['battle'] }, ownNeeds: { attackedNow: true }, whenText: 'when your opponent activates a card or effect' })] },
+      summon(pick(GY, 'mine', { ...M, named: 'Naturia' }, { target: true }))], { ...once(), timing: { turn: 'mine', phases: ['battle'] }, ownNeeds: { attackedNow: true }, whenText: 'when your opponent activates a card or effect' })] },
   'Vivid Knight': { effects: [
     effect("When an opponent's monster declares an attack on a LIGHT Beast-Warrior monster you control: Banish that monster until your next Standby Phase, and if you do, Special Summon this card from your hand.", [
       move({ battling: true, from: ['monsters'], side: 'mine', filter: KNIGHT, n: 1, all: false, upTo: false }, 'banished', { comesBack: { when: 'standby' } }), summon(FROM_HAND, null, { ifDone: true })], {

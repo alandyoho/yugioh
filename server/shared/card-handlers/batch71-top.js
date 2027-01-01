@@ -30,7 +30,7 @@ export default {
   'R-Genex Accelerator': { effects: [effect('When a "Genex" monster is added from your Deck to your hand, you can reveal that monster to Special Summon it.', [
     summon(pick('hand', 'mine', { ...M, named: 'Genex', gained: true }))], { whenText: 'when a "Genex" monster is added from your Deck to your hand' })] },
   'Naturia Beetle': { effects: [effect('Switch the original ATK and DEF of this card each time a Spell Card is activated.', [
-    { do: 'stats', atk: 0, def: 0, until: null, pick: SELF, set: { atk: 'swapOriginal' } }], { whenText: 'when a Spell Card is activated', noResponse: true })] },
+    { do: 'stats', atk: 0, def: 0, until: null, pick: SELF, set: { atk: 'swapKept' } }], { whenText: 'when a Spell Card is activated', noResponse: true })] },
   'Trojan Blast': { effects: [spell("Activate only when an opponent's card effect shifts control of a monster from your side of the field to theirs. Destroy that 1 monster and inflict damage to your opponent equal to its ATK.", [
     destroy(battled()), lp('opponent', 0, { equalTo: 'atk', sign: -1, ifDone: true, say: 'Inflict damage equal to its ATK' })], { whenText: 'when your opponent gains control of a monster you controlled' })] },
   'Morphtronic Mix-up': { effects: [spell('If you control 2 or more face-up "Morphtronic" monsters, select 2 cards your opponent controls. Destroy 1 card of your opponent\'s choice from those 2.', [

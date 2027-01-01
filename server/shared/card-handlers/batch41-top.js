@@ -102,7 +102,7 @@ export default {
   "Koa'ki Meiru Tornado": { effects: [spell('You can return 1 "Iron Core of Koa\'ki Meiru" from your hand to the top of the Deck to destroy all Special Summoned monsters your opponent controls.', [
     move(pick('hand', 'mine', { ...CARD, names: ["Iron Core of Koa'ki Meiru"] }), 'deck', { cost: true, top: true }), destroy(all('monsters', 'theirs', { ...M, specialSummoned: true }))])] },
   'Ruthless Denial': { effects: [spell("Select 1 monster you control and send it to the Graveyard, and send 1 random card in your opponent's hand to the Graveyard.", [
-    move(pick('monsters', 'mine', M), GY), move(pick('hand', 'theirs', CARD, { random: true }), GY)])] },
+    move(pick('monsters', 'mine', M, { target: true }), GY), move(pick('hand', 'theirs', CARD, { random: true }), GY)])] },
   'Saber Slash': { effects: [spell('Destroy a number of face-up cards on the field equal to the number of face-up Attack Position "X-Saber" monsters you control.', [
     destroy(pick(FIELD, 'either', { ...CARD, faceUp: true }, { notSelf: true, countOf: count('monsters', 'mine', { ...UP, attackPosition: true, named: 'X-Saber' }, 'Attack Position "X-Saber" monsters you control') }))])] },
   'Ally of Justice Cyclone Creator': some('Once per turn, you can discard 1 card', [effect('Once per turn, you can discard 1 card from your hand to return Spell/Trap Cards from the field to the hand equal to the number of face-up Tuner monsters on the field.', [
@@ -117,7 +117,7 @@ export default {
   'Castle Gate': some('Once per turn, if this card is in face-up', [effect("Once per turn, if this card is in face-up Attack Position, you can Tribute 1 Level 5 or lower monster to inflict damage to your opponent equal to that monster's original ATK.", [
     move(pick('monsters', 'mine', { ...M, levelMax: 5 }), GY, tribute), lp('opponent', 0, { equalTo: 'atk', original: true, sign: -1, needsPick: true })], { ...once(), ...MAIN, ownNeeds: { faceUpAttack: true } })]),
   Wattcannon: some('Once per turn, when a Level 4', [effect('Once per turn, when a Level 4 or lower Thunder-Type monster(s) is Normal or Special Summoned to the field, inflict 600 damage to your opponent.', [lp('opponent', -600)], { from: ['spelltraps'], ...once(), whenText: 'when a Level 4 or lower Thunder-Type monster is Normal or Special Summoned' })]),
-  'Red Duston': some('When this card on the field is destroyed', [effect('When this card on the field is destroyed: The controller takes 500 damage.', [lp('me', -500)], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true })]),
+  'Red Duston': some('When this card on the field is destroyed', ['mine', 'theirs'].map((heldBy) => effect('When this card on the field is destroyed: The controller takes 500 damage.', [lp(heldBy === 'mine' ? 'me' : 'opponent', -500)], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true, noResponse: true, heldBy }))),
   // ---- attacks and protection ----
   'Assault Armor': some('During your Main Phase 1, you can send', [effect('During your Main Phase 1, you can send this equipped card to the Graveyard to allow the equipped monster to attack twice during each Battle Phase this turn.', [
     { do: 'attackTwice', pick: pick('monsters', 'mine', M, { equipped: true }) }, move({ ...SELF, from: ['spelltraps'] }, GY)], { from: ['spelltraps'], timing: { turn: 'mine', phases: ['main1'] } })]),

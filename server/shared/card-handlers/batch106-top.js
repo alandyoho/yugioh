@@ -9,7 +9,7 @@ const choose = (p, say, more = {}) => ({ do: 'choose', pick: p, say, ...more });
 export default {
   'Lineage of Destruction': some(['Activate only during a turn in which you destroyed a Defense', 'Select 1 Level 8 monster you control', 'During this turn, the selected monster can attack twice'], [
     spell('During a turn in which you destroyed a Defense Position monster your opponent controlled: Select 1 Level 8 monster you control; it can attack twice this turn.', [
-      { do: 'attackTwice', pick: pick('monsters', 'mine', { ...UP, level: 8 }) }], { ownNeeds: { brokeDefense: true } })]),
+      { do: 'attackTwice', pick: pick('monsters', 'mine', { ...UP, level: 8 }, { target: true }) }], { ownNeeds: { brokeDefense: true } })]),
   'Timidity': some(['Neither player can destroy Set Spell and Trap Cards'], [
     spell("Neither player can destroy Set Spell and Trap Cards on the field until your opponent's next End Phase.", [mark('self', { timidTurn: 'turn' }, "Set Spells and Traps can't be destroyed until your opponent's next End Phase")])]),
   "Pikeru's Second Sight": some(["Until your opponent's second End Phase"], [

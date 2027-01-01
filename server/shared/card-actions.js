@@ -4170,7 +4170,7 @@ function describePlain(step) {
       return `${whom.charAt(0).toUpperCase()}${whom.slice(1)}: ${e.set ? `${what} becomes equal to ${src}` : `${e.sign < 0 ? 'loses' : 'gains'} ${what} equal to ${src}`}${untilWords(step.until)}`;
     }
     const half = (v) => (v === 'half' ? 'half its current' : v === 'double' ? 'double its current' : v === 'halfOriginal' ? 'half its original' : v === 'doubleOriginal' ? 'double its original' : v);
-    const change = step.set && step.set.atk === 'swapOriginal' ? 'its original ATK and DEF are switched'
+    const change = step.set && ['swapOriginal', 'swapKept'].includes(step.set.atk) ? 'its original ATK and DEF are switched'
       : step.set
       ? Object.entries(step.set).map(([k, v]) => `${k.toUpperCase()} becomes ${half(v)}${typeof v === 'string' ? ` ${k.toUpperCase()}` : ''}`).join(', ')
       : [step.atk && step.def && step.atk === step.def ? `${step.atk > 0 ? 'gains' : 'loses'} ${Math.abs(step.atk)} ATK and DEF`
@@ -4586,6 +4586,8 @@ function changeStats(card, step, turn) {
     const { gained, gainedTurn, gainedNext, gainedUntil, gainedPhase, gainedBattle, setStats, originalAtk, originalDef, statsUntilTurn, ...plain } = card;
     return plain;
   }
+  // Naturia Beetle: its original ATK and DEF trade places each time, and back.
+  if (step.set && step.set.atk === 'swapKept') return { ...card, originalAtk: Math.max(0, Number(card.originalDef ?? card.def) || 0), originalDef: Math.max(0, Number(card.originalAtk ?? card.atk) || 0) };
   if (step.set) {
     const now = (k) => statNow(card, k, when);
     // 'swapOriginal': Shield & Sword, "switch the original ATK and DEF": each takes the other's printed value.
