@@ -392,9 +392,10 @@ export function rulesOf(card) {
     // Number 13: "● This card cannot be destroyed by battle or by card effects while it has Xyz
     // Material.": both rules; Number 54: "This face-up Attack Position card cannot be destroyed by
     // battle." is the Attack Position condition.
+    // An effect that's activated isn't split (Armored Kappa): it only holds once it's used.
     const pieces = sentence.replace(/^●\s*/, '')
       .replace(/^This (?:face-up )?(Attack|Defense) Position card (cannot|can't) /i, (x, pos, no) => `While this card is in face-up ${pos} Position, this card ${no} `)
-      .split(/(?<=Set)\.\s+/).flatMap((p) => p.split(/,\s+(?:also|and)\s+(?=you take no battle damage|your opponent takes any battle damage|all battle damage you take)/i))
+      .split(/(?<=Set)\.\s+/).flatMap((p) => (ACTIVATED.test(p.replace(/"[^"]*"/g, '')) ? [p] : p.split(/,\s+(?:also|and)\s+(?=you take no battle damage|your opponent takes any battle damage|all battle damage you take)/i)))
       .flatMap((p) => {
         const both = p.match(/^(.*?\b(?:cannot|can't) be destroyed by )battle or (?:by )?((?:an |your )?(?:opponent's )?(?:card effects|Spell\/Trap effects?))(.*)$/i);
         return both ? [`${both[1]}battle${both[3]}`, `${both[1]}${both[2]}${both[3]}`] : [p];
@@ -460,6 +461,7 @@ export function rulesOf(card) {
 }
 
 // The restrictions a card's own text always gives it: { kind: true | value }.
+const ACTIVATED = /: (?:You can|Discard|Detach|Target)\b/;
 export const restrictionsOf = (card) => rulesOf(card).always;
 
 const cardIn = (z) => (z && z.card ? z.card : z);
@@ -640,6 +642,8 @@ export function attackProblems({ attacker, attackerIndex, target, mine, theirs, 
   // "You cannot declare an attack the turn you activate this effect" (turn-locks.js 'noAttack').
   const noAttack = duel && duel.turnPlayer ? (duel.locks || []).find((l) => l && l.kind === 'noAttack' && l.turn === (duel.turn ?? turn) && l.by === duel.turnPlayer) : null;
   if (noAttack) problems.push(noAttack.imposed ? `${noAttack.source || 'Your opponent\'s card'} stops you declaring an attack this turn.` : `You activated ${noAttack.source || 'a card'} this turn, so you can't declare an attack.`);
+  // Shooting Star Dragon with no Tuner excavated.
+  if ((cardIn(attacker) || {}).attackTwiceTurn === turn && turn && Number((cardIn(attacker) || {}).attackExtra) < 0) problems.push(`${attacker.name} can't attack this turn: it excavated no Tuners.`);
   // Attacking each opponent's monster once: after its first attack, only at a monster it hasn't
   // battled this turn (duel.battled), never directly.
   const waves = (cardIn(attacker) || {}).waveTurn; // Diffusion Wave-Motion
