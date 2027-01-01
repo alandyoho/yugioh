@@ -57,7 +57,7 @@ test('Thousand-Eyes Restrict still equips only 1 monster (max. 1)', () => {
   assert.equal(plasma.effects[0].steps[0].max1, true);
 });
 
-test('Sea Lancer: destroyed by battle, one of its equipped monsters is destroyed instead', () => {
+test('Sea Lancer: destroyed by battle, it stays while its controller chooses what goes instead', () => {
   const lancer = mon('Sea Lancer', 'Beast-Warrior', { level: 5, atk: 1300, desc: SEA_LANCER });
   const fish = mon('Fish A', 'Fish', { equipMonster: true, equippedTo: { board: 'hostBoard', index: 2, id: lancer.id } });
   const attacker = mon('Big', 'Dragon', { user: 'bob', atk: 3000 });
@@ -72,5 +72,6 @@ test('Sea Lancer: destroyed by battle, one of its equipped monsters is destroyed
   after.hostBoard.graveyard.push({ ...lancer, exists: false });
   const out = applyBattleSubstitutes(before, after);
   assert.equal((out.hostBoard.m1[2].card || out.hostBoard.m1[2]).name, 'Sea Lancer');
-  assert.deepEqual(out.hostBoard.graveyard.map((c) => c.name), ['Fish A']);
+  assert.ok((out.hostBoard.m1[2].card || out.hostBoard.m1[2]).saving);
+  assert.deepEqual(out.hostBoard.graveyard, []);
 });

@@ -11,7 +11,8 @@
 //
 // Destruction by battle: applyBattleSubstitutes (unions.js) puts the monster back afterwards.
 // Destruction by a card effect: applyStep (card-actions.js) asks replaceDestruction before it
-// takes a card off the field. "You can ... instead" is always taken: the player would want to.
+// takes a card off the field. "You can ... instead" is always taken: the player would want to. Where
+// they also choose which card goes (choose: Sea Lancer, Power Tool Dragon), they're asked (saving.js).
 //
 // Also here, the sentences the server carries out when a card leaves the field
 // (applyBanishOnLeaveRule in src/rules.js): "If this face-up card would leave the field, banish
@@ -40,9 +41,9 @@ const SELF = [
   // The Allure Queens.
   { kind: 'equipMonster', test: /If this card would be destroyed by battle, the equipped monster is destroyed instead/i },
   // Sea Lancer: "If this face-up card on the field would be destroyed, you can destroy 1 of those cards, instead"
-  { kind: 'equipMonster', test: /If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead/i },
+  { kind: 'equipMonster', choose: true, test: /If this face-up card on the field would be destroyed, you can destroy 1 of those cards,? instead/i },
   // Power Tool Dragon: "... while equipped with an Equip Spell Card(s), you can send 1 of those cards to the Graveyard instead".
-  { kind: 'equipSpell', test: /If this card would be destroyed while equipped with an Equip Spell Card(?:\(s\))?, you can send 1 of those cards to the (?:GY|Graveyard) instead/i },
+  { kind: 'equipSpell', choose: true, test: /If this card would be destroyed while equipped with an Equip Spell Card(?:\(s\))?, you can send 1 of those cards to the (?:GY|Graveyard) instead/i },
   { kind: 'detach', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can detach 1 (?:Xyz )?material from this card,? instead`, 'i') },
   // Number C102: "you can detach 2 Xyz Materials from this card instead"; Number 102: "detach all of its Xyz Materials".
   { kind: 'detach', test: new RegExp(`If this (?:face-up )?card(?: on the field)? would be destroyed${CAUSE}, you can detach (2|3|all of its) (?:Xyz )?materials(?: from this card)?,? instead`, 'i'), n: (m) => (/all/i.test(m[1]) ? 'all' : Number(m[1])) },
@@ -77,7 +78,7 @@ export function selfSubstitute(card) {
     if (!m) continue;
     const filter = s.filter ? s.filter(m) : null;
     if (s.filter && !filter) continue;
-    return { kind: s.kind, ...causes(m[0]), ...(s.n ? { n: s.n(m) } : {}), ...(filter ? { filter } : {}) };
+    return { kind: s.kind, ...causes(m[0]), ...(s.choose ? { choose: true } : {}), ...(s.n ? { n: s.n(m) } : {}), ...(filter ? { filter } : {}) };
   }
   return null;
 }
@@ -135,7 +136,9 @@ export function substituteFor(boards, at, card, cause, ctx = {}) {
         // By zone too: copies of a card share its id.
         if (!exists(c) || !c.equippedTo || !sameCopy(c.equippedTo, card) || (c.equippedTo.index != null && c.equippedTo.index !== at.index)) continue;
         // The monster equipped to Relinquished; an equip that saves its monster.
-        if ((own && own.kind === 'equipSpell' && works(own) && !c.set && c.race === 'Equip' && /Spell/.test(c.type || '')) || (own && own.kind === 'equipMonster' && works(own) && c.equipMonster) || (!c.set && works(equipSubstitute(c)))) return { kind: 'equip', board: name, index: i, card: c };
+        const byOwn = own && works(own) && ((own.kind === 'equipSpell' && !c.set && c.race === 'Equip' && /Spell/.test(c.type || '')) || (own.kind === 'equipMonster' && c.equipMonster));
+        // (A second destruction while the first choice is still open takes the first card.)
+        if (byOwn || (!c.set && works(equipSubstitute(c)))) return { kind: 'equip', board: name, index: i, card: c, ...(byOwn && own.choose && !card.saving ? { choose: true } : {}) };
       }
     }
   }
@@ -171,6 +174,10 @@ export function replaceDestruction(boards, at, owners, leaving, ctx = {}) {
     boards[sub.board] = payGuard(boards[sub.board], sub, ctx.turn);
     if (ctx.guards) ctx.guards.add(copyKey(sub));
     return `${sub.name} removed a Spell Counter instead of ${card.name} being destroyed.`;
+  }
+  if (sub.choose) {
+    boards[at.board][row][at.index] = { ...card, saving: { at: Date.now(), turn: ctx.turn } };
+    return `${card.name} would be destroyed: its controller chooses what goes instead.`;
   }
   if (sub.kind === 'equip') {
     boards[sub.board].st[sub.index] = { card: { defenseMode: false, exists: false } };

@@ -400,7 +400,8 @@ test('Smaller checks: Traptrix, Dragonecro, Steam the Cloak, Ryu Senshi, Kizan, 
   const tool = mon('Power Tool Dragon', 2300, 2500, { ...theirs, desc: 'If this card would be destroyed while equipped with an Equip Spell Card(s), you can send 1 of those cards to the Graveyard instead.' });
   const axe = st('Axe', { ...theirs, race: 'Equip', equippedTo: { board: 'guestBoard', index: 1, id: tool.id } });
   const hit = (s) => applyStep({ mine: board(), theirs: board({ m: [tool], s }), step: { do: 'move', pick: { from: ['monsters'] }, to: 'graveyard', destroy: true }, picks: [{ side: 'theirs', zone: 'monsters', index: 1, card: tool }], me: 'yugi', opponent: 'kaiba', turn: 3 }).theirs;
-  assert.deepEqual([hit([axe]).m1[1].exists, hit([axe]).graveyard[0].name, !!hit([]).m1[1].exists], [true, 'Axe', false]);
+  // Which Equip Spell goes is its controller's choice (saving.test.js).
+  assert.deepEqual([!!hit([axe]).m1[1].saving, hit([axe]).graveyard.length, !!hit([]).m1[1].exists], [true, 0, false]);
 });
 
 test('Steps: Exchange, Demise of the Land, the Crystal Beasts, Dragonecro\'s Token, Wedge Counters', () => {
