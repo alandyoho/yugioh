@@ -174,7 +174,7 @@ export const ACTIVATION_RESPONSES = {
   // "This card loses exactly 500 ATK and DEF and that activation is negated" (loses: needs that much of both).
   'Light and Darkness Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, oncePerChain: true, negateOnly: true, loses: 500 },
   // (retarget 'becomes': the activated effect is now "Destroy 1 Spell/Trap Card your opponent controls").
-  'Artifact Durendal': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, oncePerTurn: true, retarget: 'becomes', judged: 'that is a monster effect on the field, or a Normal Spell or Trap Card' },
+  'Artifact Durendal': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, oncePerTurn: true, oneChoice: true, retarget: 'becomes', judged: 'that is a monster effect on the field, or a Normal Spell or Trap Card' },
   'Shift': { kinds: ['spell', 'trap'], opponentsOnly: true, retarget: 'own', judged: 'that targets exactly 1 monster you control and nothing else' },
   'Remote Revenge': { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, retarget: 'theirs', judged: 'that targets exactly 1 monster you control, destroys 1 monster, and could target a monster your opponent controls', boardNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster' } }] },
   // The Spell's steps are turned around (forOtherPlayer).

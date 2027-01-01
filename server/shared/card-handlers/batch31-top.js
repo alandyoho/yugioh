@@ -146,7 +146,7 @@ export default {
     { do: 'level', pick: target('either', { levelMin: 1 }), by, untilEndPhase: true }], { trigger: 'summoned', how: 'special', choice: 'Increase its Level by up to 3' }))),
   Overworked: some('Destroy each monster whose ATK is higher', [spell('Destroy each monster whose ATK is higher than its original ATK.', [destroy(all('monsters', 'either', { ...UP, gained: true }))])]),
   'Seven Swords Warrior': some('Once per turn: You can target 1 Equip Card equipped', [effect('Once per turn: You can target 1 Equip Card equipped to this card; send it to the Graveyard.', [
-    move(pick('spelltraps', 'mine', { ...CARD, equippedToSelf: true }, { target: true }), GY)], { ...once(), ...MAIN })]),
+    move(pick('spelltraps', 'mine', { ...CARD, equippedToSelf: true }, { target: true }), GY)], { ...once(5), ...MAIN })]),
   "Koa'ki Meiru Maximus": some('Once per turn, during your Main Phase, you can select and destroy', [effect('Once per turn, during your Main Phase, you can select and destroy 1 card your opponent controls.', [
     destroy(pick(['monsters', 'spelltraps'], 'theirs', CARD, { target: true }))], { ...once(), ...MAIN })]),
   'Naturia Fruitfly': some('Once per turn, you can select 1 face-up monster your opponent controls with 0 DEF', [effect('Once per turn, you can select 1 face-up monster your opponent controls with 0 DEF, and take control of it until the End Phase.', [

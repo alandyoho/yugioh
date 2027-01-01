@@ -295,7 +295,7 @@ export function resolveSummonResponse({ entry, responder, summoner, pending, nam
 
 // "Once per turn" for a response: this copy's own use, or with entry.oncePerTurnByName ("You can only
 // activate 1 "X" per turn") any of that player's. pending.by is the other player.
-export const responseUsed = (duel, entry, card, pending) => !!entry.oncePerTurn && ((duel && duel.used) || []).some((u) => u && u.key === `xyzResponse:${card.id}` && u.turn === duel.turn
+export const responseUsed = (duel, entry, card, pending) => !!entry.oncePerTurn && ((duel && duel.used) || []).some((u) => u && (u.key === `xyzResponse:${card.id}` || (entry.oneChoice && String(u.key).startsWith(`${card.name}#`))) && u.turn === duel.turn
   && u.by !== pending.by && (entry.oncePerTurnByName || !u.uid || !card.uid || u.uid === card.uid));
 export const responseUse = (link, turn) => ({ by: link.by, key: `xyzResponse:${link.id}`, turn, ...uidOf(link) });
 
