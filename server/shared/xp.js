@@ -18,7 +18,7 @@ export const XP = {
   badge: 100, gold: 250,
   bot: 0.25, // against the practice bot; those don't count for a streak either
   sameFoe: 5, again: 0.5, // after this many duels with one player in 24 hours, half
-  early: 3, // a surrender before this turn is worth nothing to either player
+  early: 3, // a surrender or an agreed draw before this turn is worth nothing to either player
   graceDays: 7, decay: 0.02,
 };
 const DAY = 24 * 60 * 60 * 1000;
@@ -50,7 +50,7 @@ export function xpOf(records, name, tutorial = null, now = Date.now(), badges = 
     foes.set(foe, [...recent, r.at]);
     const wins = r.bot || !won ? 0 : streak;
     if (!r.bot) streak = won ? streak + 1 : 0;
-    const worth = r.how === 'surrender' && !(r.turns >= XP.early) ? 0
+    const worth = ['surrender', 'agreed'].includes(r.how) && !(r.turns >= XP.early) ? 0
       : (XP.base + XP.turn * Math.min(r.turns || 0, XP.maxTurns)) * (won ? XP.won : r.winner ? XP.lost : XP.draw) * (r.bot ? XP.bot : 1) * (recent.length >= XP.sameFoe ? XP.again : 1);
     const duel = Math.round(worth), bonus = Math.round(worth * (1 + Math.min(XP.maxStreak, XP.streak * wins))) - duel;
     const event = { at: r.at, startedAt: r.startedAt ?? null, duel, streak: bonus, badges: 0 };

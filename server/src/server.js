@@ -27,6 +27,7 @@
 //   POST   /duel/open     { username, invited?, format? }   opens a room: { room }. `host` below is a room's id
 //   POST   /duel/rematch  { host, username, first? }        ask for another duel once one is over, or a
 //                                                            Match's next one (rematch.js, match.js)
+//   POST   /duel/draw     { host, username, action }        offer, withdraw, accept or decline a draw (drawOffer.js)
 //   GET    /starter-decks                                   Starter and Structure Decks to copy (starterDecks.js)
 //   GET    /starter-decks/:id                               one of them, card by card
 //   POST   /starter-decks/:id/copy  { name? }               copy it into your decks; answers { deck: name }
@@ -76,6 +77,7 @@ import { DECKS, deckId, byName, applyDeckRequest, checkDeckOut, DeckError, settl
 import { applySpecial } from './special-effects.js';
 import { createTokens } from './tokens.js';
 import { applyRematch, RematchError } from './rematch.js';
+import { applyDrawRequest, DrawError } from './drawOffer.js';
 import { matchGoing } from './match.js';
 import { createTimings, readReport } from './timing.js';
 import { createLimiter, DEFAULT_LIMITS, LimitError } from './limits.js';
@@ -858,6 +860,32 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         return send(res, 200, { started: out.started, waitingFor: out.waitingFor });
       } catch (err) {
         if (err instanceof RematchError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+    }
+
+    // ---- offering a draw (drawOffer.js) ----
+    if (req.method === 'POST' && url.pathname === '/duel/draw') {
+      const me = requireUser();
+      const { host, username, action } = await readJson(req);
+      ownProfile(me, username);
+      if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
+      try {
+        const { previous, room } = db.transaction(() => {
+          const previous = db.getDocument('rooms', host);
+          const room = applyDrawRequest(previous, username, action, { botName: practiceBotName() });
+          if (room !== previous) {
+            writes.save(host, previous, room, { by: username });
+            recordReplay(db, host, previous, room);
+            keepDuel(host, previous, room, username);
+          }
+          return { previous, room };
+        });
+        notify('rooms', host);
+        pushTurn(host, previous, room);
+        return send(res, 200, { ok: true });
+      } catch (err) {
+        if (err instanceof DrawError) throw new HttpError(err.status, err.message);
         throw err;
       }
     }

@@ -59,7 +59,10 @@ export default class DuelStatus extends Component {
         const finished = !!(this.props.duel && this.props.duel.result)
         const asking = !!this.props.alwaysAsk
         const windows = asking ? "Responses: Always Ask" : "Responses: When I Can"
-        const options = ["Replay Last Turn", "Duel Log", ...(this.props.onAlwaysAsk ? [windows] : []), ...(finished ? [] : ["Surrender"]), "Cancel"]
+        // A draw offer waiting (the server's drawOffer.js): yours to take back, or theirs to answer.
+        const offer = this.props.duel && this.props.duel.drawOffer
+        const draw = offer ? (offer.by === this.props.me ? "Take Back Draw Offer" : "Answer Draw Offer") : "Offer a Draw"
+        const options = ["Replay Last Turn", "Duel Log", ...(this.props.onAlwaysAsk ? [windows] : []), ...(finished ? [] : [...(this.props.onDraw ? [draw] : []), "Surrender"]), "Cancel"]
         showMenu({ title: "Duel Menu", options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : options.indexOf("Surrender") }, (index) => {
             if (options[index] === "Replay Last Turn") this.props.onReplay && this.props.onReplay()
             if (options[index] === "Duel Log") this.setState({ logVisible: true })
@@ -71,6 +74,13 @@ export default class DuelStatus extends Component {
                     { text: "When I Can Respond", onPress: () => this.props.onAlwaysAsk(false) },
                     { text: "Always Ask", onPress: () => this.props.onAlwaysAsk(true) },
                     { text: "Cancel", style: "cancel" },
+                ])
+            }
+            if (options[index] === draw) {
+                if (offer) return this.props.onDraw(offer.by === this.props.me ? "withdraw" : "answer")
+                Alert.alert("Offer a draw?", `If ${this.props.rival || "your opponent"} accepts, ${this.props.match ? "this duel of the Match" : "the duel"} ends with no winner. You both keep playing until then.`, [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Offer a Draw", onPress: () => this.props.onDraw("offer") },
                 ])
             }
             if (options[index] === "Surrender") {
@@ -127,6 +137,7 @@ export default class DuelStatus extends Component {
                     <Text style={[terminalText.phase, styles.waiting]} numberOfLines={1} adjustsFontSizeToFit>{LONG[duel.phase]}</Text>)}
                 {this.props.onShowResponse && !this.props.onShowQuestion ? <TerminalButton tone="amber" onPress={this.props.onShowResponse} title="Respond" accessibilityHint="Shows the response window" /> : null}
                 {this.props.onShowQuestion ? <TerminalButton tone="amber" onPress={this.props.onShowQuestion} title="Answer" accessibilityHint="Shows the waiting question" /> : null}
+                {this.props.onShowDraw && !waiting ? <TerminalButton tone="amber" onPress={this.props.onShowDraw} title="Draw Offer" accessibilityHint="Shows your opponent's draw offer" /> : null}
                 <TouchableOpacity onPress={() => this.setState({ logVisible: true })} accessibilityRole="button" accessibilityHint="Opens the duel log">
                     <Text style={styles.latest} numberOfLines={2}>{latest}</Text>
                 </TouchableOpacity>

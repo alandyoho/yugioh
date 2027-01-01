@@ -192,6 +192,8 @@ export function responseNotification(previous, next, { botName, roomId = next &&
   const choice = duel.pendingChoice;
   if (fresh('pendingChoice') && choice.chooser && choice.chooser !== choice.by) return say(choice.by, 'You have a choice to make', `${choice.by} used ${choice.name || 'a card'}. You have about a minute to answer before it's picked for you.`);
 
+  if (fresh('drawOffer')) return say(duel.drawOffer.by, 'Draw offer', `${duel.drawOffer.by} offers you a draw.`);
+
   // passed: they already answered, and the Chain is resolving.
   const link = duel.pendingActivation;
   if (fresh('pendingActivation') && !link.passed) {

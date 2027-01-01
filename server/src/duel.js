@@ -25,6 +25,8 @@
 //                                        // Pot of Duality: 'noSpecialSummon'); see
 //                                        // shared/restrictions.js. Dropped here when the turn ends.
 //     event: { by, kind, ... }           // an attack step or a Tribute Summon (EVENTS), logged and removed
+//     drawOffer, drawRefused             // a draw offered or turned down; only the server writes
+//                                        // them (drawOffer.js)
 //     result: null | { winner, loser, reason }   // winner and loser are null for a draw
 //     shown: [{ by, id, name, at }]     // cards added from the Deck that the other player is shown
 //     log: [{ at, text }]                // oldest first, last LOG_LIMIT entries
@@ -391,6 +393,25 @@ function decideResult(room, duel) {
   return null;
 }
 
+// The result written down: in the duel, its log and a Match's score.
+function withResult(room, duel, result, byCard = null) {
+  const lines = [result.winner ? `${result.winner} wins! ${result.reason}.` : `The duel is a draw. ${result.reason}.`];
+  let match = null;
+  if (room.match && !room.match.over) {
+    const scored = scoreDuel(room.match, room, result, byCard);
+    match = scored.match;
+    lines.push(scored.line);
+  }
+  return { duel: { ...duel, result }, match, lines };
+}
+
+// Ends the duel now, for a reason outside its rules: an agreed draw (drawOffer.js).
+export const AGREED = 'Both players agreed to a draw';
+export function endDuel(room, result, now) {
+  const { duel, match, lines } = withResult(room, room.duel, result);
+  return { ...room, ...(match ? { match } : {}), duel: { ...duel, log: [...(Array.isArray(duel.log) ? duel.log : []), ...lines.map((text) => ({ at: now, text }))].slice(-LOG_LIMIT) } };
+}
+
 // A guest who leaves empties their place, and the host can wait for another opponent. What was going
 // on is set aside as room.left = { by, duel, match }: the same player coming back goes on with it, and
 // for anyone else the boards start over. Only the server changes it. (duel: only one not decided.)
@@ -437,8 +458,14 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
   if (!next.duel || opponentJustJoined) return { ...next, duel: newDuel(next, now, random) };
 
   const before = previous.duel || {};
-  const duel = { ...next.duel };
+  const { drawOffer: _offer, drawRefused: _refused, ...duel } = next.duel;
   const lines = [];
+  // Only the server changes a draw offer (drawOffer.js). It runs out after the turn that follows.
+  if (before.drawRefused) duel.drawRefused = before.drawRefused;
+  if (before.drawOffer) {
+    if (duel.turn > before.drawOffer.turn + 1) lines.push(`${before.drawOffer.by}'s draw offer ran out.`);
+    else duel.drawOffer = before.drawOffer;
+  }
 
   const newTurn = duel.turn !== before.turn || duel.turnPlayer !== before.turnPlayer;
   duel.boosts = cleanBoosts(duel.boosts, duel);
@@ -508,13 +535,11 @@ export function applyDuelRules(previous, next, { now = Date.now(), random = Math
 
   const result = decideResult(next, duel);
   if (result) {
+    const ended = withResult(next, duel, result, matchWinningAttack(previous, { ...next, duel }, result));
     duel.result = result;
-    lines.push(result.winner ? `${result.winner} wins! ${result.reason}.` : `The duel is a draw. ${result.reason}.`);
-    if (next.match && !next.match.over) {
-      const scored = scoreDuel(next.match, next, result, matchWinningAttack(previous, { ...next, duel }, result));
-      next = { ...next, match: scored.match };
-      lines.push(scored.line);
-    }
+    delete duel.drawOffer;
+    if (ended.match) next = { ...next, match: ended.match };
+    lines.push(...ended.lines);
   }
 
   if (lines.length) duel.log = [...(Array.isArray(duel.log) ? duel.log : []), ...lines.map((text) => ({ at: now, text }))].slice(-LOG_LIMIT);
