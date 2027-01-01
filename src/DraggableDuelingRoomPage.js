@@ -2575,7 +2575,16 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     for (let wrong = null; ;) {
                         const keys = await this.pickCards({ title: card.name, question: `${wrong ? `${wrong} ` : ""}${describeStep(step)}`, options, n: Math.min(p.n, options.length), upTo: !!p.upTo })
-                        if (!keys) throw stop(null)
+                        if (!keys) {
+                            // Part of the effect has happened already and can't be taken back, and this step isn't
+                            // optional (Herald of Pure Light: "then shuffle 1 card from your hand into the Deck").
+                            const mustFinish = !p.upTo && !step.cost && done.length > 0 && !effect.steps.slice(0, stepsDone).every(undoable)
+                            if (mustFinish && !this.closed) {
+                                await this.dialogsSettled()
+                                if ((await this.askChoiceNow(card.name, `This effect isn't finished. You still have to: ${describeStep(step)}.`, ["Go Back and Choose", "Stop the Effect Here"], { cancel: false })) !== 1) continue
+                            }
+                            throw stop(null)
+                        }
                         picks = options.filter(o => keys.includes(o.key)).map(o => ({ ...o }))
                         wrong = mismatch(picks)
                         if (!wrong) break
