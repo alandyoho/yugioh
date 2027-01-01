@@ -10,8 +10,7 @@ const CARD_BACK = require("../../assets/default_card.png")
 
 // Choosing a monster on either side of the field: the one an Equip Spell (or a monster used as
 // one) equips to, or the one a card like Rush Recklessly targets. title, question and canPick
-// (side, index) => boolean adjust it; by default it's the Equip Spell picker, where any monster
-// can be chosen and the card then counts for its ATK and DEF (server/shared/stats.js).
+// (side, index) => boolean adjust it; by default it's the Equip Spell picker; the card then counts for its ATK and DEF (server/shared/stats.js).
 export default class EquipDialog extends Component {
     state = { preview: null }
     monsters(board, side) {
@@ -49,7 +48,7 @@ export default class EquipDialog extends Component {
                         <Text style={styles.subtitle}>{question || `Which monster does ${card.name} equip to?`}</Text>
                         {this.renderRow("Your monsters", mine)}
                         {this.renderRow(`${opponentName}'s monsters`, theirs)}
-                        {!mine.length && !theirs.length && <Text style={styles.note}>{this.props.title ? "No monster on the field can be chosen." : "There are no monsters on the field to equip."}</Text>}
+                        {!mine.length && !theirs.length && <Text style={styles.note}>{this.props.title ? "No monster on the field can be chosen." : "No face-up monster on the field can be equipped with this card."}</Text>}
                         <DuelButton variant="text" title="Not now" onPress={onCancel} style={styles.small} />
                     </DuelWindow>
                     <CardPreview card={this.state.preview} onClose={() => this.setState({ preview: null })} />

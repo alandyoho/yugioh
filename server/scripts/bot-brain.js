@@ -26,6 +26,9 @@ import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllow
 import { lastingPositionProblem } from '../shared/lasting-rules.js';
 import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, ritualPay, levelSum } from '../shared/rituals.js';
 
+import { canEquip } from '../shared/equip-targets.js';
+import { backToTheirDeck } from '../shared/their-deck.js';
+
 export const SLOTS = [1, 2, 3, 4, 5];
 export const atk = (c) => Number(c && c.atk) || 0;
 export const def = (c) => Number(c && c.def) || 0;
@@ -223,7 +226,7 @@ export function equipTargets(card, { mine, theirs }) {
     filter = which.filter;
   }
   const board = side === 'mine' ? mine : theirs;
-  return monsters(board).filter((i) => { const c = cardIn(board.m1[i]); return !c.set && matchesFilter(c, filter); }).map((index) => ({ side, index, card: cardIn(board.m1[index]) }));
+  return monsters(board).filter((i) => { const c = cardIn(board.m1[i]); return canEquip(card, c, { sameSide: side === 'mine', alone: monsters(board).length === 1 }) && matchesFilter(c, filter); }).map((index) => ({ side, index, card: cardIn(board.m1[index]) }));
 }
 // A Field, Continuous or Equip Spell in the hand worth playing for what it does while it's face-up:
 // the board is worth 300 more with it there. -> { card, slot, equip? } or null.
@@ -338,7 +341,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
   const lockSelf = [];
   const later = [];
   const atEnd = [];
-  const battleMods = [];
+  const battleMods = [], toTheirDeck = [];
   const times = (step) => (step.per ? countOf(step.per, { mine, theirs, self: self && self.card, moved: lastMoved }) : 1);
   let coinWon = null;
   let lastRoll = null;
@@ -737,10 +740,12 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     lastMoved = r.moved;
     mine = r.mine;
     theirs = r.theirs;
+    // Cards of the other player's go back into their own Deck, by the server.
+    if (r.toDeck.some((x) => x.side === 'theirs')) toTheirDeck.push(...backToTheirDeck(picks, step, me));
     for (const { side, card: back, top, bottom } of r.toDeck) if (side === 'mine') await io.put(/Fusion|Synchro|XYZ/.test(back.type || '') ? 'extraDeck' : 'mainDeck', back, top ? 'top' : bottom ? 'bottom' : 'shuffle');
     done.push(step);
   }
-  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, lockSelf, later, atEnd, battleMods };
+  return { mine, theirs, done, drawn, drawTheirs, declaredNames, powerBond, stopAttack, endBattle, millTheirs, banishTheirs, toEndPhase, skipDraw, lockOpponent, lockSelf, later, atEnd, battleMods, toTheirDeck };
 }
 
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck

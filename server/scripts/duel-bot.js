@@ -24,6 +24,7 @@ import { boardNeedsProblem, timingProblem, attackStepProblem, turnNeedsProblem, 
 import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions } from '../shared/summon-responses.js';
 import { findActivationResponses, payResponse, linkFor, activationKind, unanswerable, sealedBy, discardFits, tributeOptions } from '../shared/activation-responses.js';
 import { lockedOut } from '../shared/lockdown.js';
+import { theirDeckField } from '../shared/their-deck.js';
 import { takesControlWhenEquipped } from '../shared/control-equips.js';
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal } from '../shared/lasting-rules.js';
 import { upkeepOf, resolveUpkeep, upkeepOptions } from '../shared/upkeep.js';
@@ -1006,6 +1007,8 @@ async function carryOut(card, effect, self, me, want = null) {
   }
   fields['duel.event'] = { by: BOT, kind: 'effect', name: card.name, steps: r.done.map(describeStep) };
   const duel = latest.duel;
+  // Your cards it returns to your Deck: the server puts them back (src/rules.js applyToTheirDeck).
+  if (r.toTheirDeck && r.toTheirDeck.length) fields['duel.toTheirDeck'] = theirDeckField('hostBoard', r.toTheirDeck, Date.now());
   if (r.powerBond && duel) fields['duel.powerBond'] = [...(duel.powerBond || []).filter((x) => x && x.turn >= duel.turn), { user: BOT, turn: duel.turn, damage: r.powerBond }];
   // Cardcar D: the turn goes straight to the End Phase.
   if (duel && r.toEndPhase && duel.turnPlayer === BOT) { fields['duel.phase'] = 'end'; fields['duel.pendingAttack'] = null; }

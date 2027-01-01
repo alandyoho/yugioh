@@ -70,6 +70,8 @@ import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import NamePickDialog from "./DuelingRoomPageComponents/NamePickDialog"
 import searchCards from "./api/searchCards"
+import { backToTheirDeck, theirDeckField } from "../server/shared/their-deck"
+import { canEquip } from "../server/shared/equip-targets"
 import EquipDialog from "./DuelingRoomPageComponents/EquipDialog"
 import PickCardsDialog from "./DuelingRoomPageComponents/PickCardsDialog"
 import SideDeckDialog from "./DuelingRoomPageComponents/SideDeckDialog"
@@ -1599,9 +1601,9 @@ class DraggableDuelingRoomPage extends Component {
                     if (!first) throw stop(null)
                     const equip = all.find(o => first.includes(o.key))
                     // (The acting card is left out of its own choices, so "to this card" is built here.)
-                    const to = step.to === "self" ? [{ key: "self", card: (z => (z && z.card ? z.card : z))(mine.m1[self.index]), side: "mine", zone: "monsters", index: self.index }] : candidates({ mine, theirs, step: { do: "position", pick: { from: ["monsters"], side: "either", filter: { kind: "monster", faceUp: true }, n: 1 } }, self, source: card }).filter(o => !sameCopy(o.card, equip.card.equippedTo))
+                    const to = step.to === "self" ? [{ key: "self", card: (z => (z && z.card ? z.card : z))(mine.m1[self.index]), side: "mine", zone: "monsters", index: self.index }] : candidates({ mine, theirs, step: { do: "position", pick: { from: ["monsters"], side: "either", filter: { kind: "monster", faceUp: true }, n: 1 } }, self, source: card }).filter(o => !sameCopy(o.card, equip.card.equippedTo) && (equip.card.race !== "Equip" || canEquip(equip.card, o.card, { sameSide: o.side === equip.side, alone: ((o.side === "mine" ? mine : theirs).m1 || []).map(z => (z && z.card ? z.card : z)).filter(c => c && c.exists).length === 1 })))
                     if (!to.length) throw stop("There's no other monster it could go on.")
-                    const second = step.to === "self" ? [to[0].key] : await this.pickCards({ title: card.name, question: `Equip ${equip.card.name} to which monster? (Its text says which are correct.)`, options: to, n: 1, upTo: false })
+                    const second = step.to === "self" ? [to[0].key] : await this.pickCards({ title: card.name, question: `Equip ${equip.card.name} to which monster?`, options: to, n: 1, upTo: false })
                     if (!second) throw stop(null)
                     const r = applyStep({ mine, theirs, step, picks: [equip, to.find(o => second.includes(o.key))], me, opponent: them, self, boardNames: { mine: thisBoard, theirs: thatBoard } })
                     await this.writeBoards(r.mine, r.theirs, { mine, theirs })
@@ -2739,17 +2741,15 @@ class DraggableDuelingRoomPage extends Component {
                 const costIds = step.cost ? picks.map(p => p.card && p.card.id).filter(id => id != null) : []
                 // Trap Dustshoot: cards from their hand go back into their Deck (the server does it,
                 // server/src/rules.js applyToTheirDeck), in the same write that takes them out.
-                // Gravekeeper's Ambusher: from their graveyard (or banished cards), and to the bottom.
-                const theirPile = ["hand", "graveyard", "banished"].find(z => picks.some(p => p.side === "theirs" && p.zone === z)) || (picks.some(p => p.side === "theirs" && ["monsters", "spelltraps"].includes(p.zone)) ? "field" : undefined)
-                const fromTheirHand = r.toDeck.some(x => x.side === "theirs") && theirPile ? picks.filter(p => p.side === "theirs" && (theirPile === "field" ? ["monsters", "spelltraps"].includes(p.zone) : p.zone === theirPile)).map(p => copyKey(p.card)) : []
-                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, uids: picks.map(p => copyKey(p.card)).filter(id => id != null), at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } } } : {}), ...(fromTheirHand.length ? { "duel.toTheirDeck": { board: this.state.thatBoard, ids: fromTheirHand, from: theirPile, ...(step.bottom ? { bottom: true } : {}), at: Date.now() } } : {}) }
+                const fromTheirs = r.toDeck.some(x => x.side === "theirs") ? backToTheirDeck(picks, step, me) : []
+                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, uids: picks.map(p => copyKey(p.card)).filter(id => id != null), at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } } } : {}), ...(fromTheirs.length ? { "duel.toTheirDeck": theirDeckField(this.state.thatBoard, fromTheirs, Date.now()) } : {}) }
                 await this.writeBoards(r.mine, r.theirs, { mine, theirs }, extra)
                 mine = r.mine
                 theirs = r.theirs
                 for (const { side, card: back, top, bottom } of r.toDeck) {
                     if (side === "mine") await this.deckOp("put", { pile: /Fusion|Synchro|XYZ/.test(back.type || "") ? "extraDeck" : "mainDeck", card: back, position: top ? "top" : bottom ? "bottom" : "shuffle" })
                 }
-                if (!fromTheirHand.length && r.toDeck.some(x => x.side === "theirs")) Alert.alert(card.name, "Your opponent's cards go back into their own Deck: ask them to put them back.")
+                if (!fromTheirs.length && r.toDeck.some(x => x.side === "theirs")) Alert.alert(card.name, "Your opponent's cards go back into their own Deck: ask them to put them back.")
                 // Field-Commander Rahz: the card goes on top, so the Deck isn't shuffled after it.
                 if (searched && !(step.to === "deck" && (step.top || step.bottom))) await this.deckOp("shuffle")
                 if (r.full) Alert.alert("No free Monster Zone", "The card went to the graveyard instead.")
@@ -6960,10 +6960,11 @@ class DraggableDuelingRoomPage extends Component {
                         theirBoard={this.state[thatBoard]}
                         opponentName={(this.state.opponentData && this.state.opponentData.username) || "Your opponent"}
                         canPick={(side, index) => {
-                            // Sword of the Soul-Eater Tributes your other Normal Monsters, so only a monster it can equip to is offered.
-                            if (!this.state.equipPick || this.state.equipPick.card.name !== "Sword of the Soul-Eater") return true
-                            const m = this.state[side === "mine" ? thisBoard : thatBoard].m1[index]
-                            return side === "mine" && !m.set && !m.isToken && /Normal Monster/.test(m.type || "") && Number(m.levelNow ?? m.level) <= 3
+                            if (!this.state.equipPick) return true
+                            const row = this.state[side === "mine" ? thisBoard : thatBoard].m1, m = row[index]
+                            // Sword of the Soul-Eater Tributes your other Normal Monsters: not a Token.
+                            if (this.state.equipPick.card.name === "Sword of the Soul-Eater" && m.isToken) return false
+                            return canEquip(this.state.equipPick.card, m, { sameSide: side === "mine", alone: row.filter(c => c && c.exists).length === 1 })
                         }}
                         onEquip={this.finishEquip}
                         onCancel={() => this.setState({ equipPick: null })} />}
