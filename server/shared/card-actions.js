@@ -3490,6 +3490,13 @@ function parseActionsRead(card) {
       previous = madeBefore;
       continue;
     }
+    // Quillbolt Hedgehog: "You must control a Tuner monster to activate and to resolve this effect.";
+    // Explosive Urchin: "Your opponent must control a face-up Trap Card for you to ..."; Ice Queen:
+    // "You must have 3 or more Spellcaster monsters in your GY to ...": the same as "If you control ...:".
+    if ((z = plain.match(/^(You|Your opponent) must (control|have) (.+?)(?: for you)? to activate and (?:to )?resolve this effect\.?$/i)) && madeBefore && madeBefore.steps && !madeBefore.boardNeeds && !/this (?:face-up )?(?:Attack Position |Defense Position )?card|no other cards and have/i.test(z[3])) {
+      const mine = /^you$/i.test(z[1]), needs = boardNeedsOf(`If ${mine ? 'you' : 'your opponent'} ${mine ? z[2].toLowerCase() : /control/i.test(z[2]) ? 'controls' : 'has'} ${z[3]}`);
+      if (Array.isArray(needs) && needs.length) { madeBefore.boardNeeds = needs; previous = madeBefore; continue; }
+    }
     if (/^You must control no other cards and have no(?: other)? cards in your hand to activate and to resolve this effect\.?$/i.test(plain) && madeBefore) {
       madeBefore.ownNeeds = { emptyHand: true, noOtherCards: true };
       previous = madeBefore;

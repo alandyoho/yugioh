@@ -16,7 +16,7 @@ const crystal = (more = []) => ({
   ...some(['If this face-up card is destroyed in a Monster Zone, you can place it face-up in your Spell & Trap Zone', 'If this face-up card is destroyed while it is in a Monster Card Zone, you can place it', ...more.flatMap((m) => m.samples)], [
     // Offered from the graveyard as it's destroyed, before anything else can use it there.
     effect('If this face-up card is destroyed in a Monster Zone, you can place it face-up in your Spell & Trap Zone as a Continuous Spell, instead of sending it to the GY.',
-      [{ do: 'placeSpell', pick: { ...SELF, from: ['graveyard'] }, crystal: true, say: 'Place this card face-up in your Spell & Trap Zone as a Continuous Spell' }], { from: ['graveyard'], trigger: 'graveyard', fromField: true, destroyed: true, noResponse: true }),
+      [{ do: 'placeSpell', pick: { ...SELF, from: ['graveyard'] }, crystal: true, say: 'Place this card face-up in your Spell & Trap Zone as a Continuous Spell' }], { from: ['graveyard'], trigger: 'graveyard', fromField: true, fromMonsters: true, destroyed: true, noResponse: true }),
     ...more.flatMap((m) => m.effects),
   ]),
 });

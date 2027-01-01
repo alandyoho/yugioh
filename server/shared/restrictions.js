@@ -1041,6 +1041,9 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     const rule = rulesOf(card).conditional.find((x) => x.kind === 'noNormalSummon');
     problems.push(`${card.name} can't be Normal Summoned${rule ? ` ${conditionText(rule.when)}` : ''}.`);
   }
+  // Evilswarm monsters, the Noble Knights' kings: "You can only control 1 "X"." (face-up).
+  const single = how !== 'set' && String(card.desc || '').match(/You can only control 1 (?:face-up )?"([^"]+)"/i);
+  if (single && single[1] === card.name && faceUpCardsOf(boards[0] || {}).some((c) => c.name === card.name && !sameCopy(c, card))) problems.push(`You can only control 1 "${card.name}".`);
   if (how === 'set' && r.cannotNormalSet && !r.cannotNormalSummon) problems.push(`${card.name} can't be Normal Set.`);
   if (how !== 'set') {
     const warrior = boards.flatMap(faceUpCardsOf).find((c) => !sameCopy(c, card) && restrictionsOf(c).neitherPlayerSummons);

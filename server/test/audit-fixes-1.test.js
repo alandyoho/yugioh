@@ -1,8 +1,9 @@
 // Bugs the card audit of 1 January 2027 found, fixed where several cards share the cause.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseActions, applyStep } from '../shared/card-actions.js';
+import { parseActions, applyStep, boardNeedsProblem } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
+import { findMoments } from '../shared/moments.js';
 import { summonProblems } from '../shared/restrictions.js';
 import { loadLibrary } from './support/library.js';
 
@@ -64,4 +65,54 @@ test('a Level change until the end of the turn ends with it', { skip }, () => {
   const now = out.mine.m1[3].card || out.mine.m1[3];
   assert.equal(now.levelNow, 4);
   assert.equal(now.levelUntil, 3);
+});
+
+const moments = (before, after) => findMoments(before, after, { me: 'ann', board: 'hostBoard' }).map((t) => t.card.name);
+const dead = (name, more = {}) => ({ ...named(name), exists: false, user: 'ann', uid: `u-${name}`, destroyedTurn: 3, ...more });
+
+test('"You must control ... to activate and to resolve this effect" is a condition', { skip }, () => {
+  const [hedgehog] = parseActions(named('Quillbolt Hedgehog')).effects;
+  const card = dead('Quillbolt Hedgehog');
+  assert.ok(boardNeedsProblem(hedgehog, board(), board(), card));
+  assert.equal(boardNeedsProblem(hedgehog, board({ m1: row({ 2: up('Junk Synchron') }) }), board(), card) || null, null);
+  const [valhalla] = parseActions(named('Valhalla, Hall of the Fallen')).effects;
+  assert.ok(boardNeedsProblem(valhalla, board({ m1: row({ 2: up('Junk Synchron') }) }), board(), up('Valhalla, Hall of the Fallen')));
+});
+
+test('"this card you control": not while the opponent controlled it', { skip }, () => {
+  const event = { event: { by: 'ben', kind: 'effect', name: 'X', steps: [] } };
+  const mine = [room({ m1: row({ 3: up('Card Trooper') }) }), room({ graveyard: [dead('Card Trooper')] }, {}, event)];
+  const theirs = [room({}, { m1: row({ 3: up('Card Trooper', { controlTaken: true }) }) }), room({ graveyard: [dead('Card Trooper')] }, {}, event)];
+  assert.deepEqual(moments(...mine), ['Card Trooper']);
+  assert.deepEqual(moments(...theirs), []);
+});
+
+test('Crystal Beasts go to the Spell & Trap Zone only from a Monster Zone, face-up', { skip }, () => {
+  const name = 'Crystal Beast Sapphire Pegasus', after = room({ graveyard: [dead(name)] });
+  const placed = (texts) => texts.filter((t) => /place it face-up/.test(t)).length;
+  assert.equal(placed(offers(room({ m1: row({ 3: up(name) }) }), after)), 1);
+  assert.equal(placed(offers(room({ m1: row({ 3: up(name, { set: true, defensePosition: true }) }) }), after)), 0, 'face-down');
+  assert.equal(placed(offers(room({ st: row({ 3: up(name) }) }), after)), 0, 'from the Spell & Trap Zone');
+});
+
+test('an Arcana Force tosses its coin when Flip Summoned too', { skip }, () => {
+  const name = 'Arcana Force VII - The Chariot';
+  assert.equal(offers(room({ m1: row({ 3: up(name, { set: true, defensePosition: true }) }) }), room({ m1: row({ 3: up(name) }) })).length, 1);
+});
+
+test('flipped face-up by an attack that destroys it: still flipped face-up', { skip }, () => {
+  const name = 'Spellbook Magician of Prophecy', foe = { id: 1, uid: 'foe', name: 'Foe', type: 'Normal Monster', frameType: 'normal', atk: 3000, def: 0, exists: true, user: 'ben' };
+  const fight = { by: 'ben', status: 'declared', attackerId: 1, attackerUid: 'foe', attackerIndex: 2, targetId: named(name).id, targetUid: `u-${name}`, targetIndex: 3 };
+  const before = (more) => room({ m1: row({ 3: up(name, more) }) }, { m1: row({ 2: foe }) }, { turnPlayer: 'ben', phase: 'battle', pendingAttack: fight });
+  const after = room({ graveyard: [dead(name)] }, { m1: row({ 2: foe }) }, { turnPlayer: 'ben', phase: 'battle' });
+  assert.deepEqual(moments(before({ set: true, defensePosition: true }), after), [name]);
+  assert.deepEqual(moments(before({}), after), [], 'it was face-up already');
+});
+
+test('"You can only control 1": a second copy can\'t be Summoned', { skip }, () => {
+  const name = 'Evilswarm Ouroboros', second = { ...named('Grandmaster of the Six Samurai'), uid: 'second' };
+  const stopped = (m1) => summonProblems(second, { how: 'special', from: 'hand', boards: [board({ m1 }), board()] }).some((p) => /only control 1/.test(p));
+  assert.equal(stopped(row({ 3: up('Grandmaster of the Six Samurai') })), true);
+  assert.equal(stopped(row({ 3: up('Grandmaster of the Six Samurai', { set: true }) })), false, 'the other one is face-down');
+  assert.equal(stopped(row({ 3: up(name) })), false);
 });

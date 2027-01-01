@@ -119,16 +119,18 @@ const NAME = '"([^"]+)"';
 // ---- moments about the card itself ----
 // Each: [words, (match, ctx) => where the card now is ({ zone, index }) or null]. ctx: { card, zone, index, f, set }.
 const arrived = (x, hows) => (x.zone === 'monsters' && x.f.summons.find((s) => s.side === 'mine' && s.index === x.index && sameCopy(s.card, x.card) && hows.includes(s.how))) || null;
+// Attacked while Set: flipped face-up by the attack, then destroyed by it, all in one update (Dark Dust Spirit).
+const flippedByBattle = (x) => (x.zone === 'graveyard' && x.f.left.some((l) => l.battle && lostMonster(l) && l.field.c.set && sameCopy(l.field.c, x.card)) ? x : null);
 const others = (x, filter = () => true) => fieldCards(x.f.now.mine).filter((y) => !(y.row === 'm1' && y.index === x.index) && filter(y));
 const monstersOf = (b) => fieldCards(b).filter((y) => y.row === 'm1');
 const thisWay = (x) => { const a = arrived(x, ['special', 'normal']); return a && (x.card.byOwnEffect === x.f.turn || (a.how === 'normal' && (x.card.tributes || []).length >= 3)) ? a : null; };
 const materialsBefore = (x) => { const old = x.zone === 'monsters' && monstersOf(x.f.was.mine).find((y) => sameCopy(y.c, x.card)); return old ? (old.c.xyzMaterials || []).length : 0; };
 const SELF = [
-  [/^this card is flipped face-up$/i, (m, x) => arrived(x, ['flip'])],
+  [/^this card is flipped face-up$/i, (m, x) => arrived(x, ['flip']) || flippedByBattle(x)],
   // Battlin' Boxer Lead Yoke; Number C102, once none are left.
   [/^(?:an Xyz Material is detached from this card|the last Xyz Material is detached from this card)$/i, (m, x) => { const n = (x.card.xyzMaterials || []).length; return materialsBefore(x) > n && (!/last/i.test(m[0]) || !n) ? x : null; }],
   [/^the battle position of this card is changed$/i, (m, x) => (x.zone === 'monsters' && (x.f.turned.some((t) => t.side === 'mine' && t.index === x.index && sameCopy(t.card, x.card)) || arrived(x, ['flip'])) ? x : null)],
-  [/^(?:this card|it) is Normal Summoned or flipped face-up$/i, (m, x) => arrived(x, ['normal', 'flip'])],
+  [/^(?:this card|it) is Normal Summoned or flipped face-up$/i, (m, x) => arrived(x, ['normal', 'flip']) || flippedByBattle(x)],
   [/^this face-up card on the field returns to the hand$/i, (m, x) => (x.zone === 'hand' && x.f.added.some((a) => a.side === 'mine' && a.index === x.index && sameCopy(a.card, x.card) && a.field && !(a.field.c || {}).set) ? x : null)],
   [/^this card is Flip or Special Summoned$/i, (m, x) => arrived(x, ['flip', 'special'])],
   [/^(?:this card is )?(?:Special )?Summoned this way$|^you do(?:, after damage calculation)?$/i, (m, x) => (revivalOf(x.card) ? null : thisWay(x))],
@@ -191,6 +193,8 @@ function leaveSpec(t) {
   const spec = {};
   const take = (re, set) => { const m = s.match(re); if (!m) return false; s = s.replace(re, ' '); if (set) set(m); return true; };
   const head = take(/^ this (Tribute Summoned |Set |face-down |face-up (?:Attack Position )?)?card(?: (?:in (?:your|its owner's) possession|you control|on the field))* /i, (m) => { const w = (m[1] || '').trim().toLowerCase(); if (w === 'set' || w === 'face-down') spec.set = true; if (w.startsWith('face-up')) spec.faceUp = true; if (/attack/.test(w)) spec.attackPosition = true; if (w === 'tribute summoned') spec.tributeSummoned = true; });
+  // "This card you control": it has to leave your side of the field (Card Trooper taken by the opponent).
+  if (head && /^ this (?:[\w-]+ )*?card you control /i.test(` ${t} `)) spec.yours = true;
   let ok = head;
   if (ok) {
     if (take(/ leaves the field(?=[ ,])/i, () => { spec.fromField = true; })) {
@@ -276,6 +280,7 @@ function leftBy(spec, x) {
   if (spec.notOwn && l.sentBy && l.sentBy.name === x.card.name) return null;
   if (spec.source && !sourceFits(l.sentBy, spec.source)) return null;
   if (spec.set && !(old && old.set)) return null;
+  if (spec.yours && !(l.field && l.field.s === 'mine')) return null;
   if (spec.excavated && x.card.excavated !== x.f.turn) return null;
   if (spec.detached && !['mine', 'theirs'].some((s) => monstersOf(x.f.was[s]).some((y) => (y.c.xyzMaterials || []).some((c) => sameCopy(c, x.card)) && monstersOf(x.f.now[s]).some((z) => sameCopy(z.c, y.c))))) return null;
   if (spec.countersMin && !(old && Number(old.counters) >= spec.countersMin)) return null;
@@ -293,7 +298,7 @@ function leftBy(spec, x) {
     const to = old && old.equippedTo;
     if (!to || !hostWent(spec, x, to)) return null;
   } else if (spec.withHost) { const to = old && old.equippedTo; const host = to && x.f.left.find((y) => lostMonster(y) && sameCopy(y.field.c, to) && y.field.index === to.index); if (!host || (spec.withHost !== 'gone' && !host.destroyed)) return null; }
-  if (spec.flipped && !(old && old.flippedTurn != null && (spec.flipped !== 'now' || old.flippedTurn === x.f.turn))) return null;
+  if (spec.flipped && !(old && old.set && l.battle) && !(old && old.flippedTurn != null && (spec.flipped !== 'now' || old.flippedTurn === x.f.turn))) return null;
   if (spec.hadCounter && !(old && Number(old.counters) > 0)) return null;
   if (spec.hadMaterial && !(old && (old.xyzMaterials || []).length)) return null;
   if (spec.material && x.card.usedAsMaterial !== spec.material) return null;
@@ -793,7 +798,7 @@ export function findMoments(before, after, { me, board }) {
       const x = { ...p, f };
       // Where the effect is used from; a card about its own Summon or leaving is wherever that put it.
       if (w.about === 'other' && !from.includes(p.zone)) continue;
-      if (w.about === 'self' && p.zone !== 'monsters' && !from.includes(p.zone)) continue;
+      if (w.about === 'self' && p.zone !== 'monsters' && !from.includes(p.zone) && !(/flipped face-up$/i.test(w.m[0]) && flippedByBattle(x))) continue;
       if (p.set && w.about !== 'other') continue;
       const hit = w.about === 'left' ? leftBy(w.spec, x) : w.test(w.m, x);
       if (!hit) continue;
