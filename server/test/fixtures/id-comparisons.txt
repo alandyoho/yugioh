@@ -46,6 +46,7 @@ shared/top-rules.js	if (seen.get(c.id) <= (was.get(c.id) || 0) || c.race !== 'Dr
 shared/top-rules.js	if (x.row !== 'm1' || !up(x.c) || !SKIPS_BATTLE.test(x.c.desc || '') || slotId(next, board, 'm1', x.index) === x.c.id || BOARDS.reduce((n, b) => n + countId(fieldOf(next, b), x.c.id) - countId(fieldOf(previous, b), x.c.id), 0) >= 0) continue;
 shared/top-rules.js	seen.set(c.id, (seen.get(c.id) || 0) + 1);
 shared/triggers.js	const isCost = (costs, card) => costs.has(card.uid) || costs.has(card.id);
+shared/turn-locks.js	.map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && (did.activated || []).includes(c.id) && !matchesFilter(c, { named }));
 shared/turn-locks.js	.map((slot) => (slot && slot.card ? slot.card : slot)).filter((c) => c && /Spell/.test(c.type || '') && !/Monster/.test(c.type || '') && (did.activated || []).includes(c.id));
 shared/turn-locks.js	for (const slot of list || []) { const c = cardIn(slot); if (c && c.id === id) return c; }
 shared/turn-locks.js	if (!card || d.activated.includes(card.id)) return;

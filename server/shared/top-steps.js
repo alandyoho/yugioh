@@ -46,12 +46,12 @@ export function applyTopStep({ boards, step, picks = [], me, opponent, turn, sel
   if (step.do === 'mark') {
     const at = step.pick ? picks : self && ROW[self.zone] ? [{ side: self.side || 'mine', zone: self.zone, index: self.index, card: { id: self.id } }] : [];
     for (const p of at) {
-      // Ancient Gear Factory: a card in the hand.
-      if (p.zone === 'hand') {
-        const hand = [...(boards[p.side].hand || [])], held = hand[p.index];
+      // Ancient Gear Factory: a card in the hand. Fishborg Planter: itself, in the Graveyard.
+      if (p.zone === 'hand' || p.zone === 'graveyard') {
+        const hand = [...(boards[p.side][p.zone] || [])], held = hand[p.index];
         if (!held || !sameCopy(held, p.card)) continue;
         hand[p.index] = { ...held, ...Object.fromEntries(Object.entries(step.set).map(([k, v]) => [k, v === 'turn' ? turn || true : v])) };
-        boards[p.side].hand = hand;
+        boards[p.side][p.zone] = hand;
         result.moved++;
         continue;
       }

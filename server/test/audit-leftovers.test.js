@@ -2,11 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadLibrary } from './support/library.js';
-import { parseActions, ownNeedsProblem, applyStep } from '../shared/card-actions.js';
+import { parseActions, ownNeedsProblem, applyStep, withCount, candidates } from '../shared/card-actions.js';
 import { findTriggers } from '../shared/triggers.js';
 import { applyTopRules } from '../shared/top-rules.js';
+import { lockProblems } from '../shared/turn-locks.js';
+import { applyRoomRules } from '../src/rules.js';
 import { battleStats } from '../shared/stats.js';
-import { equipStopsAttack } from '../shared/restrictions.js';
+import { equipStopsAttack, effectProof, tributeBlock, materialBlock } from '../shared/restrictions.js';
 
 const library = loadLibrary();
 const skip = !library.length && 'needs the card library';
@@ -110,4 +112,62 @@ test("Blazing Hiita's monster goes when the other player takes Hiita", { skip },
   assert.ok(keep.hostBoard.m1[2].exists);
   const taken = applyTopRules(was, room(board({ m1: [empty(), empty(), { ...m, exists: true }, empty(), empty(), empty(), empty()] }), board({ m1: row({ ...h, controlTaken: true }) })), 'kaiba');
   assert.deepEqual([!!taken.hostBoard.m1[2].exists, taken.hostBoard.graveyard.map((c) => c.name)], [false, [m.name]]);
+});
+
+const pickAll = (step, mine, more = {}) => candidates({ mine, theirs: board(), mainDeck: [], extraDeck: mine.extraDeck || [], step, ...more });
+
+test('Evo-Singularity puts both monsters under the one it Summons', { skip }, () => {
+  const evolzar = library.find((c) => /Evolzar/.test(c.name) && /xyz/i.test(c.type)), tile = library.find((c) => /^Evoltile/.test(c.name)), saur = library.find((c) => /^Evolsaur/.test(c.name));
+  let mine = board({ graveyard: [card(tile.name), card(saur.name)], extraDeck: [card(evolzar.name)] }), last = [];
+  for (const s of effects('Evo-Singularity')[0].steps) {
+    const step = withCount(s, mine, last, 1, null, { theirs: board(), turn: 3 });
+    last = pickAll(step, mine).slice(0, 1);
+    mine = applyStep({ mine, theirs: board(), step, picks: last, me: 'yugi', opponent: 'kaiba', turn: 3, self: null }).mine;
+  }
+  const out = mine.m1.map((z) => z.card || z).find((c) => c.exists);
+  assert.deepEqual([out.name, out.xyzMaterials.map((c) => c.name), mine.graveyard.length], [evolzar.name, [tile.name, saur.name], 0]);
+});
+
+test('Dragon Laser needs the Trigon that is on Delta Tri', { skip }, () => {
+  const tri = card('Delta Tri'), other = card('Kuriboh');
+  const n = (host) => { const mine = board({ m1: row(tri, other), st: row(on(card('Trigon'), host)) }); return pickAll(withCount(effects('Dragon Laser')[0].steps[0], mine, [], 0, null, { theirs: board(), turn: 3 }), mine).length; };
+  assert.deepEqual([n(tri), n(other)], [1, 0]);
+});
+
+test('Fishborg Planter tries once while it stays in the Graveyard', { skip }, () => {
+  const c = card('Fishborg Planter'), e = effects(c.name)[0], mine = board({ graveyard: [c] }), self = { side: 'mine', zone: 'graveyard', index: 0, card: c, id: c.id, uid: c.uid };
+  const r = applyStep({ mine, theirs: board(), step: e.steps[0], picks: pickAll(e.steps[0], mine, { self, source: c }), me: 'yugi', opponent: 'kaiba', turn: 3, self });
+  assert.equal(ownNeedsProblem(e, mine, c, { turn: 3 }, board()), null);
+  assert.ok(ownNeedsProblem(e, r.mine, r.mine.graveyard[0], { turn: 5 }, board()));
+});
+
+test("Inzektor Gauntlet protects from the opponent's effects only", { skip }, () => {
+  const z = card('Inzektor Hopper', { exists: true }), boards = [board({ m1: row(z), st: row(on(card('Inzektor Gauntlet'), z)) }), board()];
+  assert.deepEqual([effectProof(z, { boards, opponent: true }), effectProof(z, { boards, opponent: false })], [true, false]);
+});
+
+test("Tuner's Scheme: the monster it took is banished when destroyed, and the Trap goes with it", { skip }, () => {
+  const t = card("Tuner's Scheme", { exists: true }), dragon = card('Stardust Dragon', { user: 'kaiba', uid: 'sd', exists: true }), self = { side: 'mine', zone: 'spelltraps', index: 1, card: t, id: t.id, uid: t.uid };
+  const step = effects(t.name)[0].steps[0], mine = board({ st: row(t) }), theirs = board({ m1: row(dragon) });
+  const took = applyStep({ mine, theirs, step, picks: [{ side: 'theirs', zone: 'monsters', index: 1, card: dragon }], me: 'yugi', opponent: 'kaiba', turn: 3, self });
+  const i = took.mine.m1.findIndex((z) => (z.card || z).exists), held = took.mine.m1[i].card || took.mine.m1[i];
+  assert.equal(held.banishWhenLeaves, true);
+  const gone = applyStep({ mine: took.mine, theirs: took.theirs, step: { do: 'move', to: 'graveyard', destroy: true, pick: { from: ['monsters'], side: 'mine', filter: {}, n: 1 } }, picks: [{ side: 'mine', zone: 'monsters', index: i, card: held }], me: 'yugi', opponent: 'kaiba', turn: 3, self: null });
+  const end = applyRoomRules(room(took.mine, took.theirs), room(gone.mine, gone.theirs), { writer: 'kaiba' });
+  assert.deepEqual([end.guestBoard.graveyard.length, end.guestBoard.banishedZone.map((c) => c.name), !!end.hostBoard.st[1].exists], [0, [dragon.name], false]);
+});
+
+test('Bujingi Peacock: not after a card that is not "Bujin"', { skip }, () => {
+  const p = card('Bujingi Peacock');
+  const n = (name) => { const c = card(name); return lockProblems(room(board({ hand: [p], graveyard: [c] }), board(), { phase: 'main2', did: { turn: 3, yugi: { activated: [c.id] } } }), 'yugi', { kind: 'activate', card: p }).length; };
+  assert.deepEqual([n('Hane-Hane') > 0, n('Bujin Yamato')], [true, 0]);
+});
+
+test("Archfiend's Roar and Perditious Puppeteer: what those monsters can be used for", { skip }, () => {
+  const roar = effects("Archfiend's Roar")[0].steps.find((x) => x.markOnSummon).markOnSummon;
+  assert.ok(tributeBlock(card('Summoned Skull', roar), 'cost') && tributeBlock(card('Summoned Skull', roar), 'summon'));
+  const marks = effects('Perditious Puppeteer').flatMap((e) => e.steps).find((x) => x.do === 'mark').set;
+  const taken = card('Kuriboh', { controlTaken: true, ...Object.fromEntries(Object.keys(marks).map((k) => [k, 3])) });
+  assert.ok(tributeBlock(taken, 'cost') && materialBlock(taken, 'synchro'));
+  assert.ok(!materialBlock(taken, 'xyz'));
 });
