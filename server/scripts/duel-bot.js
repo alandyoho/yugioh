@@ -1549,6 +1549,7 @@ async function answerAttack(pending) {
     }
     if (r.endBattle && latest.duel.phase === 'battle') fields['duel.phase'] = 'main2';
     log(`Used ${option.card.name} against ${attacker.name}.`);
+    if (r.replaced.length) events.push({ by: BOT, kind: 'spared', lines: r.replaced });
     if (r.stop || r.attackerGone || attackOver) {
       Object.assign(fields, { 'duel.pendingAttack': null });
       if (latest.duel && latest.duel.pendingAttack) fields['duel.event'].push({ by: BOT, kind: r.attackerGone ? 'attackerGone' : 'stopped' });
@@ -1595,7 +1596,8 @@ async function answerAttack(pending) {
     if (row[i]?.exists) row[i] = markSaved(row[i], r.turn, after);
   }
   if (target && r.targetDestroyed) { meNow.graveyard.push(toGrave(target)); meNow.m1[pending.targetIndex] = emptySlot(); }
-  if (r.attackerDestroyed) { them.graveyard.push(toGrave(attacker)); them.m1[pending.attackerIndex] = emptySlot(); }
+  // (As it is now: a response may have taken a material or a counter off it.)
+  if (r.attackerDestroyed) { them.graveyard.push(toGrave(them.m1[pending.attackerIndex])); them.m1[pending.attackerIndex] = emptySlot(); }
   const fields = { 'guestBoard.m1': meNow.m1, 'guestBoard.graveyard': meNow.graveyard, 'hostBoard.m1': them.m1, 'hostBoard.graveyard': them.graveyard, ...done(option ? 'continued' : 'noResponse') };
   if (r.damageToDefender || r.gainToDefender) fields['guestBoard.lifePoints'] = Math.max(0, meNow.lifePoints + r.gainToDefender - r.damageToDefender);
   if (r.damageToAttacker) fields['hostBoard.lifePoints'] = Math.max(0, them.lifePoints - r.damageToAttacker);
