@@ -19,7 +19,7 @@ export default {
     shock('Trap Cards cannot be activated', 'noTraps', "Until the end of your opponent's next turn, neither player can activate Trap Cards"),
     shock('monsters cannot activate their effects', 'noMonsterEffects', "Until the end of your opponent's next turn, no monster can activate its effects")] },
   Soundproofed: some('This card can only be activated at the start of Main Phase 1', [spell("Neither player can Special Summon a Synchro Monster until your opponent's next End Phase.", [
-    both('noSynchro', "Until your opponent's next End Phase, neither player can Special Summon Synchro Monsters")], { timing: { turn: 'mine', phases: ['main1'] }, boardNeeds: [{ side: 'mine', none: true, filter: { ...UP, frame: 'synchro' } }] })]),
+    both('noSynchro', "Until your opponent's next End Phase, neither player can Special Summon Synchro Monsters")], { ownNeeds: { startOfMain: true }, timing: { turn: 'mine', phases: ['main1'] }, boardNeeds: [{ side: 'mine', none: true, filter: { ...UP, frame: 'synchro' } }] })]),
 
   // ---- dice and coins ----
   'Fire Darts': { effects: [spell('Roll a six-sided die 3 times, and inflict damage to your opponent equal to the sum of the die rolls x 100.', [

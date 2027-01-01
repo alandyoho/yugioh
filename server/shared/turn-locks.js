@@ -20,6 +20,7 @@ import { fieldRuleProblems } from './field-rules.js';
 import { lastingLockProblems } from './lasting-rules.js';
 import { topLockProblems } from './top-rules.js';
 import { parseWhich, matchesFilter, parseActions } from './card-actions.js';
+import { summonsIn } from './summon-responses.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
@@ -108,6 +109,8 @@ export function turnLocksOf(card) {
     if (!kind || !when) continue;
     // "You cannot Special Summon or conduct your Battle Phase the turn you activate this card." (both)
     if (kind === 'noSpecialSummon' && /conduct your Battle Phase/i.test(verb)) out.push({ kind: 'noBattlePhase', when });
+    // Harpie Lady Phoenix Formation: other Special Summons stay possible.
+    if (kind === 'noSpecialSummon' && /monsters from the Main Deck or Extra Deck/i.test(verb)) { out.push({ kind, when, from: ['deck', 'extraDeck'] }); continue; }
     let except = null;
     const ex = m[1].match(/,? except (?:for )?((?:[^,(]|\([^)]*\))+?)(?:,|$)/i);
     if (ex) {
@@ -232,7 +235,7 @@ export function lockProblems(room, user, action) {
       const others = /cannot Special Summon other monsters/i.test(card.desc || '');
       const own = others ? (did.specials || []).findIndex((c) => c.name === card.name) : -1;
       const specials = (did.specials || []).filter((c, i) => !(l.except && matchesFilter(c, l.except)) && i !== own);
-      if (l.kind === 'noSpecialSummon' && specials.length) out.push(`${card.name} can't be activated the turn you Special Summon${l.except || others ? ' other monsters' : ''}, and you already have.`);
+      if (l.kind === 'noSpecialSummon' && (l.from ? specials.some((s) => s.ofDeck) : specials.length)) out.push(`${card.name} can't be activated the turn you Special Summon${l.except || others ? ' other monsters' : ''}, and you already have.`);
       if (l.kind === 'noSynchro' && (did.specials || []).some((c) => /Synchro/.test(c.type || ''))) out.push(`${card.name} can't be activated the turn you Synchro Summon, and you already have.`);
       if (l.kind === 'noNormalSummon' && did.normal) out.push(`${card.name} can't be activated the turn you Normal Summon or Set, and you already have.`);
       if (l.kind === 'noSummon' && (did.summoned || specials.length)) out.push(`${card.name} can't be activated the turn you Summon another monster, and you already have.`);
@@ -312,7 +315,7 @@ export function applyTurnRecord(previous, next) {
       if (l.kind === 'selfNoAttack' || l.kind === 'namedNoAttack' || l.kind === 'selfNoDirect') continue;
       const foe = l.theirs ? BOARDS.map((b) => who[b]).find((u) => u && u !== user) : null;
       if (l.theirs && !foe) continue;
-      const lock = { by: foe || user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}), ...(l.named ? { named: l.named } : {}), ...(l.spells ? { spells: true } : {}) };
+      const lock = { by: foe || user, turn, kind: l.kind, source: card.name, ...(l.except ? { except: l.except } : {}), ...(l.from ? { from: l.from } : {}), ...(l.named ? { named: l.named } : {}), ...(l.spells ? { spells: true } : {}) };
       const same = (x) => x && x.by === lock.by && x.turn === turn && x.kind === lock.kind && x.source === lock.source;
       if (!locks.some(same) && !added.some(same)) added.push(lock);
     }
@@ -345,7 +348,9 @@ export function applyTurnRecord(previous, next) {
     const specials = (after.m1 || []).map(on).filter((c) => c && c.specialSummoned && !was.has(copyKey(c)) && !switchedSides(previous, b, c));
     if (specials.length) {
       const d = mine(user);
-      d.specials.push(...specials.map(snap));
+      // ofDeck: not seen in the hand, Graveyard or banished cards before, so from a Deck.
+      const seenIn = new Set(BOARDS.flatMap((x) => ['hand', 'graveyard', 'banishedZone'].flatMap((z) => (previous[x] && previous[x][z]) || [])).filter(Boolean).map(copyKey));
+      d.specials.push(...specials.map((c) => ({ ...snap(c), ...(c.isToken || seenIn.has(copyKey(c)) ? {} : { ofDeck: true }) })));
       d.specialEvents += 1;
       for (const c of specials) { lockFrom(c, user, 'specialSummoned'); lockFrom(c, user, 'onceSpecial'); }
     }
@@ -381,6 +386,16 @@ export function applyTurnRecord(previous, next) {
     activated(findCard(next, pa.id) || { name: pa.name, id: pa.id }, pa.by, board, !!pa.mayAttack);
     // Scrap Shark, Spellstone Sorcerer Karood (top-rules.js): the last activation, only while one is face-up.
     if (BOARDS.some((b) => (next[b].m1 || []).map(on).some((c) => c && !c.set && ['Scrap Shark', 'Spellstone Sorcerer Karood'].includes(c.name)) || (next[b].st || []).map(on).some((c) => c && !c.set && ['Powersink Stone', 'Doppelganger'].includes(c.name)))) did.lastUse = { by: pa.by, at: pa.at, kind: pa.kind, id: pa.uid || pa.id };
+  }
+  // Summon Breaker: how many times the turn player Summoned (monsters Summoned together count once).
+  const user = duel.turnPlayer;
+  if (user && previous.duel.turn === turn && summonsIn(previous, next).some((s) => s.by === user)) mine(user).times = (Number(mine(user).times) || 0) + 1;
+  // "At the start of Main Phase 1": the cards on the field that changed during it, either player's.
+  if (duel.phase === 'main1' && previous.duel.phase === 'main1' && previous.duel.turn === turn) {
+    const seen = (r) => new Map(BOARDS.flatMap((b) => ['m1', 'st'].flatMap((z) => ((r[b] && r[b][z]) || []).map(on).filter((c) => c && c.exists).map((c) => [copyKey(c), `${!!c.set}${!!c.defensePosition}`]))));
+    const a = seen(previous), z = seen(next);
+    const moved = [...new Set([...a.keys(), ...z.keys()])].filter((k) => a.get(k) !== z.get(k));
+    if (moved.length) did.main1 = [...new Set([...(did.main1 || []), ...moved])].slice(0, 12);
   }
   const didChanged = fresh || JSON.stringify(did) !== JSON.stringify(duel.did);
   if (!didChanged && !added.length) return next;

@@ -20,7 +20,7 @@ export default {
   'Evilswarm Kerykeion': lender('lswarm'),
   'Hero Spirit': some(['During the Battle Phase, if an "Elemental HERO" monster you controlled'], [
     spell('During the Battle Phase, if an "Elemental HERO" monster you controlled was destroyed by battle this turn: Make the Battle Damage from 1 of your opponent\'s monsters 0.', [
-      { do: 'turnLock', kind: 'nextBattleZero', say: 'The next battle damage you would take this turn becomes 0' }], { timing: { phases: ['battle'] }, ownNeeds: { lostInBattle: { named: 'Elemental HERO' } } })]),
+      { do: 'choose', pick: pick('monsters', 'theirs', M) }, { do: 'turnLock', kind: 'battleZeroFrom', about: 'last', say: 'You take no battle damage from that monster this turn' }], { timing: { phases: ['battle'] }, ownNeeds: { lostInBattle: { named: 'Elemental HERO' } } })]),
   'Ribbon of Rebirth': some(['During the End Phase, if the equipped monster was destroyed by battle'], [
     effect('During the End Phase, if the equipped monster was destroyed by battle and sent to the Graveyard this turn: Special Summon it from the Graveyard to your side of the field.', [
       summon(pick(GY, 'either', { ...M, ribboned: true, leftNow: true }), null, { say: 'Special Summon the monster that was equipped with this card' })], { from: [GY, 'spelltraps'], trigger: 'phase', phase: 'end', turn: 'both', noResponse: true, ownNeeds: { markNow: 'ribbonTurn' } })]),

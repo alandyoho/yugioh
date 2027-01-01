@@ -61,6 +61,8 @@ export const ADDED = {
   'Spirit Ryu': [[/^During your Battle Step, if this card battles/, { trigger: 'damageStep', dsWhen: 'before', dsRole: 'any', dsFoe: {}, dsSelf: {} }]],
   'Resonant Destruction': [[/^Each time a "Resonator" monster is sent/, { whenText: 'when a "Resonator" monster is sent to the Graveyard as a Synchro Material' }]],
   'Fire King Avatar Barong': [[/^During the next Standby Phase after this card was destroyed/, { from: ['graveyard'], trigger: 'phase', phase: 'standby', turn: 'both', ruinedLast: true, noResponse: true }]],
+  // null: not an effect of its own (its damage comes with the negation, activation-responses.js).
+  'Guard Mines': [[/^Then inflict 500 damage/, null]],
   'Dark Lucius LV4': [[/^Once per turn, during the Standby Phase/, NEXT_STANDBY]],
   'Dark Lucius LV6': [[/^Once per turn, during the Standby Phase/, { ...NEXT_STANDBY, ownNeeds: { summonedByNamed: 'Dark Lucius LV4' } }]],
 };
@@ -68,6 +70,6 @@ const conditioned = new WeakMap();
 export function withConditions(card, read) {
   const list = card && ADDED[card.name];
   if (!list || !read || !read.effects) return read;
-  if (!conditioned.has(read)) conditioned.set(read, { ...read, effects: read.effects.map((e) => list.reduce((x, [re, more]) => (re.test(x.text || '') ? { ...x, ...more } : x), e)) });
+  if (!conditioned.has(read)) conditioned.set(read, { ...read, effects: read.effects.filter((e) => !list.some(([re, more]) => !more && re.test(e.text || ''))).map((e) => list.reduce((x, [re, more]) => (re.test(x.text || '') ? { ...x, ...more } : x), e)) });
   return conditioned.get(read);
 }

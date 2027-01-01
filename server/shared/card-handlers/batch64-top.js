@@ -61,7 +61,7 @@ export default {
   "Landoise's Luminous Moss": { effects: [spell('Activate only if you control a face-up "Naturia" monster: Your opponent\'s Effect Monsters cannot activate their effects this turn.', [
     lock('noMonsterEffects', "Your opponent's monsters can't activate their effects this turn", { theirs: true })], { boardNeeds: [control('mine', { ...UP, named: 'Naturia' })] })] },
   'Calming Magic': { effects: [spell('At the start of Main Phase 1: Neither player can Summon monsters during the Main Phases and Battle Phase of this turn.', [
-    { do: 'lockBoth', kind: 'noSummon', turns: [0], extra: { foe: true, notEnd: true }, say: 'Neither player can Summon monsters this turn, until the End Phase' }], { timing: { turn: 'mine', phases: ['main1'] } })] },
+    { do: 'lockBoth', kind: 'noSummon', turns: [0], extra: { foe: true, notEnd: true }, say: 'Neither player can Summon monsters this turn, until the End Phase' }], { ownNeeds: { startOfMain: true }, timing: { turn: 'mine', phases: ['main1'] } })] },
   'Rapid Warrior': { effects: [effect('During your Main Phase 1: You can activate this effect; this card can attack your opponent directly this turn, but other monsters cannot attack this turn.', [
     { do: 'attackDirect', pick: SELF }, lock('onlyAttacker', 'Only this card can attack this turn', { about: 'self' })], { timing: { turn: 'mine', phases: ['main1'] } })] },
   'Linear Accelerator Cannon': { effects: [spell('Tribute 1 monster; inflict damage to your opponent equal to half its original ATK. You cannot activate any other Spell Cards this turn.', [

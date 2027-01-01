@@ -25,7 +25,7 @@ import { applyCountdowns } from '../shared/countdowns.js';
 import { applyLaterRule } from '../shared/later.js';
 import { applyClearWater } from '../shared/shields.js';
 import { applyDuelRules } from './duel.js';
-import { FIELD_ONLY, endPhaseReturn, levelOf } from '../shared/card-actions.js';
+import { FIELD_ONLY, endPhaseReturn, levelOf, geminiAsleep } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
 import { attackLockOf } from '../shared/simple-rules.js';
 import { applySummonWindow } from '../shared/summon-responses.js';
@@ -988,7 +988,7 @@ export function applyDependsRule(previous, next) {
       for (const i of was.attacks) {
         const slot = m1[i];
         const card = cardIn(slot);
-        if (!isFaceUp(card) || card.defensePosition || !DEFENSE_AFTER_ATTACK.test(card.desc || '')) continue;
+        if (!isFaceUp(card) || card.defensePosition || geminiAsleep(card) || !DEFENSE_AFTER_ATTACK.test(card.desc || '')) continue;
         // Goblin Attack Force: "and its battle position cannot be changed until the End Phase of
         // your next turn" (card.positionLockUntil: the last turn it's locked; src/utils/position.js).
         const lock = POSITION_LOCK_NEXT_TURN.test(card.desc || '') ? { positionLockUntil: now2.turn + 2 } : {};

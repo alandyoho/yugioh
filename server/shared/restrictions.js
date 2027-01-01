@@ -1065,10 +1065,11 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     // The First Monarch: "you cannot Special Summon monsters, except monsters with this card's Attribute".
     const monarch = ((boards[0] || {}).m1 || []).map(cardIn).find((c) => c && c.exists && !c.set && !c.negated && c.trapMonster && c.name === 'The First Monarch' && c.attribute !== card.attribute);
     if (monarch) problems.push(`The First Monarch: you can only Special Summon ${monarch.attribute} monsters while you control it.`);
-    if (r.cannotSpecialSummon) problems.push(`${card.name} can't be Special Summoned.`);
+    const freely = IGNORES_CONDITIONS.has(by);
+    if (r.cannotSpecialSummon && !freely) problems.push(`${card.name} can't be Special Summoned.`);
     // "Must be Fusion Summoned ...": never from the graveyard or banished (it was never "properly"
     // Summoned for a revival), and a Fusion/Synchro/Xyz one only from the Extra Deck.
-    const only = r.onlySummonedBy;
+    const only = freely ? null : r.onlySummonedBy;
     // by: the name of the card whose effect Summons it (none when it's moved by hand).
     if (only && only.method === 'via') {
       if (!(by && (by.includes(only.name) || (only.own && by === card.name)))) problems.push(`${card.name} can only be Special Summoned by the effect of a "${only.name}" card${only.own ? ' or its own' : ''}.`);
@@ -1087,7 +1088,7 @@ export function summonProblems(card, { how, from, boards = [], duel, username, o
     if (stopper) problems.push(`${stopper.name} stops both players Special Summoning.`);
     const ruler = faceUpCardsOf(boards[1]).find((c) => restrictionsOf(c).opponentNoSpecialSummon);
     if (ruler) problems.push(`${ruler.name} stops you Special Summoning.`);
-    const lock = activeLocks(duel, username).find((l) => others(l) && l.kind === 'noSpecialSummon' && !l.except);
+    const lock = activeLocks(duel, username).find((l) => others(l) && l.kind === 'noSpecialSummon' && !l.except && !(l.from && !l.from.includes(from)));
     if (lock) problems.push(`You activated ${lock.source} this turn, so you can't Special Summon.`);
   }
   for (const l of activeLocks(duel, username)) {
@@ -1285,6 +1286,8 @@ const mustBe = (c) => (c && Object.prototype.hasOwnProperty.call(MUST_BE, c.name
 // ("the Tribute must be Winged Beast-Type"), Flamvell Commando ("by Tributing 1 "Flamvell" monster").
 const TRIBUTE_RACE = /(?:must be Tribute Summoned by (?:Tributing|offering)|To Tribute Summon this card, you must Tribute) 3 ([A-Z][A-Za-z-]*(?: [A-Z][a-z]+)?)-Type monsters|If you Tribute Summon this card, the Tribute must be ([A-Z][A-Za-z-]*(?: [A-Z][a-z]+)?)-Type/;
 const TRIBUTE_NAMED = /(?:This card can only be Normal Summoned by Tributing 1|Requires 3) "([^"]+)" (?:monster you control|Tributes)/;
+// Cards that Special Summon "ignoring its Summoning conditions".
+const IGNORES_CONDITIONS = new Set(['Ultimate Ancient Gear Golem', 'Spell Gear', 'Level Modulation', 'Dark Flattop', 'Assault Revival', 'Rainbow Gravity']);
 export function tributeRule(card) {
   const d = String((card && card.desc) || ''), race = TRIBUTE_RACE.exec(d), named = TRIBUTE_NAMED.exec(d);
   return race ? { race: race[1] || race[2] } : named ? { named: named[1] } : null;
@@ -1376,6 +1379,7 @@ export function monsterEffectsBlocked(card, boards) {
 export function materialBlock(card, kind, summoning) {
   if (!card) return null;
   if (card.noUseTurn != null) return `${card.name} can't be used as a material this turn.`; // Duston Roller
+  if (kind === 'synchro' && card.name === 'Steelswarm Cell' && !card.negated) return `${card.name} can't be used as a Synchro Material.`;
   if (kind === 'synchro' && card.noSynchroMaterial) return `${card.name} can't be used as a Synchro Material.`;
   // Blackwing - Kochi the Daybreak.
   if (kind === 'synchro' && card.specialSummoned && /If this card was Special Summoned, it cannot be used as a Synchro Material/i.test(card.desc || '')) return `${card.name} was Special Summoned, so it can't be used as a Synchro Material.`;

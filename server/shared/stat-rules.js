@@ -300,6 +300,7 @@ const usedAtk = (c, test = () => true) => c.materialsUsed.filter((x) => x && tes
 const knowsAtk = (c) => Array.isArray(c.materialsUsed) && c.materialsUsed.every((x) => x && x.atk != null);
 const sumOfMaterials = ({ isSelf, c, base }) => (isSelf && knowsAtk(c) ? { atk: usedAtk(c) - base.atk, def: usedAtk(c) - base.def } : null);
 Object.assign(STAT_RULES, {
+  'Phantom Dragonray Bronto': { covers: [/^The original ATK of this card becomes 2300/i], change: ({ isSelf, base }) => (isSelf ? atk(2300 - base.atk) : null) },
   'Chimeratech Fortress Dragon': { covers: [/^The original ATK of this card becomes 1000 x the number of Fusion Materials/i], change: ({ isSelf, c, base }) => (isSelf && Array.isArray(c.materialsUsed) ? atk(1000 * c.materialsUsed.length - base.atk) : null) },
   'Armityle the Chaos Phantasm': { covers: [/^Gains 10,000 ATK during your turn only/i], change: ({ isSelf, room, own }) => (isSelf && room.duel && room.duel.turnPlayer && room.duel.turnPlayer === (own === room.hostBoard ? room.host : room.opponent) ? atk(10000) : null) },
   'Cyberdark Dragon': { covers: [/^This card gains ATK equal to the equipped card's ATK/i], change: ({ isSelf, own, foe, m }) => (isSelf ? atk(heldAtk(own, foe, m)) : null) },
