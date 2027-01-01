@@ -9,7 +9,7 @@ import { colors, type } from '../ui/theme';
 import FriendDecksDialog from '../components/FriendDecksDialog';
 import WatchDialog from '../DuelingRoomPageComponents/WatchDialog';
 
-// Friends, friend requests, and everyone else signed up, each with an Add Friend button.
+// Friend requests, friends, and everyone else signed up, each with an Add Friend button.
 export default class FriendsComponent extends Component {
     constructor() {
         super()
@@ -81,8 +81,9 @@ export default class FriendsComponent extends Component {
     render() {
         const { friends, requests, players } = this.state
         const sections = [
-            { title: "Friends", data: friends },
+            // First, so a notification's tap shows them however many friends there are.
             ...(requests.length ? [{ title: "Friend Requests", data: requests }] : []),
+            { title: "Friends", data: friends },
             { title: "Players", data: players },
         ]
         return (
