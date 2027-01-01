@@ -38,7 +38,7 @@ export const SUMMON_RESPONSES = {
   'Solemn Judgment': { how: ['normal', 'special', 'flip'], pay: 'half', negate: true, destroy: 'summoned' },
   // Its Summoned monster returns to the hand in the End Phase (returnsEnd: activation-responses.js).
   'Bending Destiny': { how: ['normal'], negate: true, destroy: 'summoned', banish: true, returnsEnd: true, boardNeeds: [{ faceUpMine: { named: 'Fortune Lady' } }] },
-  'Black Horn of Heaven': { how: ['special'], negate: true, destroy: 'summoned' },
+  'Black Horn of Heaven': { how: ['special'], negate: true, destroy: 'summoned', exactlyOne: true },
   'Void Trap Hole': { how: ['special'], minAtk: 2000, negate: true, destroy: 'summoned' },
   // maxAtk / maxDef: only monsters with that much or less; effectOnly: only Effect Monsters.
   'Deep Dark Trap Hole': { how: ['special'], minLevel: 5, effectOnly: true, destroy: 'summoned', banish: true, banishOnly: true },

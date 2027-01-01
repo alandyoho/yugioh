@@ -62,6 +62,12 @@ export const ADDED = {
   'Resonant Destruction': [[/^Each time a "Resonator" monster is sent/, { whenText: 'when a "Resonator" monster is sent to the Graveyard as a Synchro Material' }]],
   'Fire King Avatar Barong': [[/^During the next Standby Phase after this card was destroyed/, { from: ['graveyard'], trigger: 'phase', phase: 'standby', turn: 'both', ruinedLast: true, noResponse: true }]],
   // null: not an effect of its own (its damage comes with the negation, activation-responses.js).
+  // Counted by the server at each Standby Phase (castleStandbys), or a lasting change (stat-rules.js).
+  'Pumpking the King of Ghosts': [[/^Also, during your Standby Phase/, null]],
+  'The Wicked Dreadroot': [[/^Halve the ATK and DEF/, null]],
+  // Part of its answer to a discard (activation-responses.js).
+  'Gemini Imps': [[/^Then draw 1 card/, null]],
+  'Artifact Caduceus': [[/^During your opponent's turn, each time/, { whenText: 'when an "Artifact" monster is Special Summoned' }]],
   'Guard Mines': [[/^Then inflict 500 damage/, null]],
   'Dark Lucius LV4': [[/^Once per turn, during the Standby Phase/, NEXT_STANDBY]],
   'Dark Lucius LV6': [[/^Once per turn, during the Standby Phase/, { ...NEXT_STANDBY, ownNeeds: { summonedByNamed: 'Dark Lucius LV4' } }]],

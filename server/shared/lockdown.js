@@ -147,6 +147,9 @@ export function lockedOut(room, card) {
 // Rainbow Veil, ZW - Unicorn Spear, Gravity Blaster (on the equipped monster) and Koa'ki Meiru Powerhand:
 // a monster that battles theirs has its effects negated for that Battle Phase (card.quietBattle: { turn, by }).
 const QUIET_EQUIPS = ['Rainbow Veil', 'ZW - Unicorn Spear', 'Gravity Blaster', 'Double Tool C&D'];
+// Equip Cards that negate the effects of the monster they're on.
+const MUTE_EQUIPS = ['Axe of Fools', 'Wattjustment'];
+const mutedBy = (room, card) => { const e = BOARDS.flatMap((b) => ((room[b] || {}).st || []).map(cardIn)).find((c) => exists(c) && !c.set && !c.negated && MUTE_EQUIPS.includes(c.name) && c.equippedTo && sameCopy(c.equippedTo, card)); return e ? e.name : null; };
 export const quietedBy = (card, duel) => (card && card.quietBattle && duel && duel.phase === 'battle' && card.quietBattle.turn === duel.turn ? card.quietBattle.by : null);
 // "If this card attacks, it is unaffected by other card effects until the end of the Damage Step."
 const ATTACK_PROOF = ['Star Eater', 'Dododo Bot'];
@@ -208,7 +211,7 @@ export function applyLocks(room) {
         if (typeof negated === 'number' && negated < turn) negated = undefined;
         if (typeof negated === 'string' && negated !== quiet && !locks.some((l) => l.name === negated)) negated = undefined;
         if (!c.set) {
-          const by = lockOn(locks, c, row, board) || quiet;
+          const by = lockOn(locks, c, row, board) || quiet || (row === 'm1' ? mutedBy(next, c) : null);
           if (by && (!negated || typeof negated === 'string')) negated = by;
           else if (!by && typeof negated === 'string') negated = undefined;
         }

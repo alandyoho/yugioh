@@ -310,7 +310,7 @@ export function findTriggers(before, after, { me, board }) {
           add(card, 'otherDestroyed', { zone, index: i, battled: { side: d.side, zone: 'graveyard', index: d.index, id: d.card.id, ...uidOf(d.card) } }, `saw ${d.card.name} destroyed`, (e) => {
             const w = e.watched || {};
             const { faceUp, ...filter } = w.filter || {};
-            return (!w.side || w.side === d.side) && (!w.cause || w.cause === d.cause) && (!w.byOpponent || (d.cause === 'effect' && byThem)) && matchesFilter(d.card, filter);
+            return (!w.side || w.side === d.side) && (!w.cause || w.cause === d.cause) && (!w.byOpponent || (d.cause === 'effect' && byThem)) && !(faceUp && d.cause === 'effect' && d.card.left && d.card.left.faceUp === false) && matchesFilter(d.card, filter);
           });
         }
       });

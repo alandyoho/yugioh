@@ -178,6 +178,7 @@ const COVERS = {
   'Mermaid Knight': [/^While "Umi" is face-up on the field, this card can attack twice/i],
   'The Six Samurai - Yariza': [/^While you control a face-up "Six Samurai" monster with a different name, this card can attack your opponent directly/i],
   'The Six Samurai - Nisashi': [/^While you control a face-up "Six Samurai" monster with a different name, this card can attack twice/i],
+  'Shooting Star Bow - Ceal': [/^The equipped monster loses 1000 ATK, but it can attack your opponent directly/i],
   'Opti-Camouflage Armor': [/^A monster equipped with this card can attack your opponent's Life Points directly/i],
   'Kishido Spirit': [/^Monsters on your side of the field cannot be destroyed in a battle if the monsters' ATK are equal/i],
   'Clock Tower Prison': [/^While there are 4 or more Clock Counters on this card, you do not take any battle damage/i],
@@ -447,7 +448,7 @@ export function simpleDirect(attacker, { own, other } = {}) {
   if (up(attacker) && attacker.name === 'Shadowslayer' && foes.length > 0 && foes.every((c) => c.set || c.defensePosition)) return true;
   if (up(attacker) && attacker.name === 'Elemental HERO Knospe' && another(own, attacker, 'Elemental HERO')) return true;
   if (up(attacker) && attacker.name === 'The Six Samurai - Yariza' && another(own, attacker, 'Six Samurai', true)) return true;
-  if ([own, other].some((b) => upOf(b).some((c) => c.name === 'Opti-Camouflage Armor' && c.equippedTo && sameCopy(c.equippedTo, attacker)))) return true;
+  if ([own, other].some((b) => upOf(b).some((c) => ['Opti-Camouflage Armor', 'Shooting Star Bow - Ceal'].includes(c.name) && c.equippedTo && sameCopy(c.equippedTo, attacker)))) return true;
   if (up(attacker) && has(attacker, 'Morphtronic') && upOf(own).some((c) => c.name === 'Morphtronic Boarden' && !c.defensePosition)) return true;
   return foes.length > 0 && foes.every((c) => c.set) && [own, other].some((b) => upOf(b).some((c) => GHOSTRICK_FIELDS.includes(c.name)));
 }

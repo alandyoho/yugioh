@@ -145,6 +145,7 @@ export const ACTIVATION_RESPONSES = {
   'Prime Material Dragon': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, discard: 'any', destroyMonster: true, judged: 'that would destroy a monster on the field' },
   // From the hand.
   'Herald of Purple Light': { kinds: ['trap'], from: 'hand', discard: { race: 'Fairy' }, anyTurn: true },
+  'Gemini Imps': { kinds: ['spell', 'trap', 'monster'], from: 'hand', anyTurn: true, opponentsOnly: true, destroyMonster: true, draws: 1, judged: 'that could make you discard' },
   "Gravekeeper's Watcher": { kinds: ['spell', 'trap', 'monster'], from: 'hand', anyTurn: true, destroyMonster: true, judged: 'that could make you discard' },
   // Set Traps whose condition the player judges.
   'Gladiator Beast War Chariot': { kinds: ['monster'], destroyMonster: true, judged: 'while you control a face-up "Gladiator Beast" monster' },

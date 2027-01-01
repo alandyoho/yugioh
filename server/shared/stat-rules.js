@@ -162,6 +162,8 @@ Object.assign(STAT_RULES, {
     change: ({ isSelf, own, base }) => (isSelf ? atk(1000 * (own.graveyard || []).filter((x) => x && matchesFilter({ ...x, inGrave: true }, { names: ['King of the Skull Servants', 'Skull Servant'] })).length - base.atk) : null) },
   'Chimeratech Overdragon': { covers: [/^The original ATK\/DEF of this card each become equal to the number of Fusion Materials used for its Fusion Summon x 800/i],
     change: ({ isSelf, c, base }) => (isSelf && Array.isArray(c.materialsUsed) ? { atk: 800 * c.materialsUsed.length - base.atk, def: 800 * c.materialsUsed.length - base.def } : null) },
+  // Applied after every other change (stats.js).
+  'The Wicked Dreadroot': { covers: [/^Halve the ATK and DEF of all monsters on the field, except this card/i], change: ({ isSelf, now }) => (isSelf ? null : { atk: -Math.floor(now.atk / 2), def: -Math.floor(now.def / 2) }) },
   'Mirror Wall': { covers: [/^Each of your opponent's monsters that conducted an attack while this card was face-up/i], change: ({ side, m, c, now }) => (side === 'theirs' && hasIt(m.mirrorWalls, c) ? atk(-Math.floor(now.atk / 2)) : null) },
   'Castle of Dark Illusions': { covers: [/^FLIP: All Zombie-Type monsters gain 200 ATK and DEF/i], change: ({ m, c }) => (c.flippedTurn != null && m.race === 'Zombie' ? both(200 + others(200)(c)) : null) },
   'Pumpking the King of Ghosts': { covers: [/^Gains 100 ATK\/DEF while "Castle of Dark Illusions" is on the field/i], change: ({ isSelf, c, own, foe }) => (isSelf && hasUp('Castle of Dark Illusions', own, foe) ? both(100 + others(100)(c)) : null) },

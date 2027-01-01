@@ -52,8 +52,8 @@ export default {
     effect('Special Summon this card from your hand by Tributing 2 monsters, including at least 1 "Grand Tiki Elder" or "Melchid the Four-Face Beast".', [
       move(pick('monsters', 'mine', { ...M, names: ['Grand Tiki Elder', 'Melchid the Four-Face Beast'] }), GY, { cost: true, tribute: true }), move(pick('monsters', 'mine', M), GY, { cost: true, tribute: true }), summon({ ...SELF, from: ['hand'] })], {
       from: ['hand'], timing: { turn: 'mine', phases: ['main1', 'main2'] }, boardNeeds: [{ side: 'mine', min: 2, filter: M }] }),
-    effect('When this card is sent from the field to the Graveyard: Equip 1 "The Mask of Remnants" from your Deck to 1 monster your opponent controls, and take control of it.', [
-      { do: 'choose', pick: pick('monsters', 'theirs', UP), say: 'Choose the monster to equip' }, { do: 'equipTo', onLast: true, pick: pick('deck', 'mine', { kind: 'spell', names: ['The Mask of Remnants'] }), say: 'Equip it with "The Mask of Remnants" from your Deck' }], {
+    effect('When this card is sent from the field to the Graveyard: Equip 1 "The Mask of Remnants" from your Deck to 1 monster on the field.', [
+      { do: 'choose', pick: pick('monsters', 'either', UP), say: 'Choose the monster to equip' }, { do: 'equipTo', onLast: true, pick: pick('deck', 'mine', { kind: 'spell', names: ['The Mask of Remnants'] }), say: 'Equip it with "The Mask of Remnants" from your Deck' }], {
       from: [GY], whenText: 'when this card is sent from the field to the Graveyard', noResponse: true })] },
   'The Mask of Remnants': { effects: [spell("Shuffle this card into its owner's Deck.", [move({ ...SELF, from: ['spelltraps'] }, 'deck')])] },
   'Iron Core Specimen Lab': some('Each time a "Koa', [
