@@ -1,6 +1,9 @@
-import test from 'node:test';
+import run from 'node:test';
 import assert from 'node:assert/strict';
-import { playOptions } from '../../src/utils/playOptions.js';
+
+// The phone app's code isn't next to the server on the Pi: skipped there.
+const { playOptions } = await import('../../src/utils/playOptions.js').catch(() => ({}));
+const test = (name, body) => run(name, { skip: !playOptions && 'the phone code is not here' }, body);
 
 // What a tapped card's window offers, and the zone the app picks for it.
 const board = (m = {}, s = {}) => ({ m1: [0, 1, 2, 3, 4, 5].map((i) => m[i] || { exists: false }), st: [0, 1, 2, 3, 4, 5, 6].map((i) => s[i] || { exists: false }) });
