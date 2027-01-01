@@ -1,5 +1,5 @@
 import React, { Component } from "react"
-import { View, TouchableOpacity, StyleSheet, Animated } from "react-native"
+import { View, TouchableOpacity, StyleSheet, Animated, Dimensions } from "react-native"
 import { DuelText as Text } from "../components/NameText"
 import { duelText } from "../utils/playerNames"
 import Modal from "../components/AppModal"
@@ -17,6 +17,13 @@ export const LOW_LIFE_POINTS = 1000
 const COUNT_MS = 900
 // The player's picture, in the empty tile beside their panel (below yours, above your opponent's).
 const PICTURE = 44, PICTURE_GAP = 11 // leaves room for a rank's ring, on the shortest screens too
+// The bigger one at the top of the calculator: as large as the screen's height leaves room for,
+// and none on the shortest screens, where the buttons need all of it.
+const CALCULATOR_HEIGHT = 560 // without the picture
+const bigPicture = () => {
+    const room = (Dimensions.get("window").height - CALCULATOR_HEIGHT) / 1.5
+    return room < 50 ? 0 : Math.round(Math.min(112, room))
+}
 
 // Falling ticks for damage or paying, rising ticks and a chime for gaining.
 const SOUNDS = { damage: require("../../assets/lp-damage.wav"), gain: require("../../assets/lp-gain.wav") }
@@ -115,10 +122,13 @@ export class LifePointsCalculator extends Component {
         const player = players[target]
         const current = typeof player.lifePoints === "number" ? player.lifePoints : 8000
         const n = Number(amount) || 0
+        const picture = bigPicture()
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onClose}>
                 <View style={styles.dim}>
                     <DuelWindow style={styles.box}>
+                        {/* The margin is the room a rank's ring takes around the picture. */}
+                        {!!picture && <Avatar imageURL={player.imageURL} rank={player.rank} size={picture} moving edge style={{ alignSelf: "center", margin: Math.round(picture * 0.2) }} />}
                         <View style={styles.tabs}>
                             {["me", "them"].map(key => (
                                 <TouchableOpacity key={key} onPress={() => this.setState({ target: key })} style={[styles.tab, target === key && styles.tabOn]}>

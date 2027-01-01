@@ -6795,7 +6795,10 @@ class DraggableDuelingRoomPage extends Component {
                     {boardsRetrieved && <LifePointsCalculator
                         visible={!!this.state.lifePointsCalculator}
                         initialTarget={this.state.lifePointsCalculator}
-                        players={{ me: { name: this.props.user.username, lifePoints: this.state[thisBoard].lifePoints }, them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", lifePoints: this.state[thatBoard].lifePoints } }}
+                        players={{
+                            me: { name: this.props.user.username, imageURL: this.props.user.imageURL, rank: this.state.ranks[this.props.user.username], lifePoints: this.state[thisBoard].lifePoints },
+                            them: { name: (this.state.opponentData && this.state.opponentData.username) || "Opponent", imageURL: this.state.opponentData && this.state.opponentData.imageURL, rank: this.state.opponentData && this.state.ranks[this.state.opponentData.username], lifePoints: this.state[thatBoard].lifePoints },
+                        }}
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
                     {this.state.sideDeckVisible && this.state.duel && this.state.duel.result ? <SideDeckDialog host={this.state.hostedBy || this.hostedBy} username={this.props.user.username} onClose={() => this.setState({ sideDeckVisible: false })} /> : null}
