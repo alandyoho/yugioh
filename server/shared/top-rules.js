@@ -365,6 +365,7 @@ export function topLockProblems(room, user, action) {
   const board = boardOf(room, user);
   if (!room || !board || !card) return out;
   const onField = !!card.exists;
+  if (action.kind === 'special' && !onField && /xyz/i.test(card.type || '') && action.from === 'extraDeck' && fieldOf(room, board).some((x) => x.row === 'm1' && !x.c.set && !x.c.negated && x.c.name === 'Flying "C"')) out.push('Flying "C": you can\'t Xyz Summon while you control it.');
   if (card.name === 'Vicious Claw' && ['activate', 'set'].includes(action.kind) && !onField && (room[board].hand || []).some((c) => c && c.name === card.name && c.clawTurn === duel0(room).turn)) out.push('Vicious Claw returned to your hand this turn, so you can\'t use "Vicious Claw" from your hand.');
   if (action.kind === 'special' && (duel0(room).locks || []).some((l) => l && l.kind === 'grisaille' && l.turn === room.duel.turn) && !onField && /synchro|xyz/i.test(`${card.frameType || ''} ${card.type || ''}`)) out.push("Grisaille Prison: neither player can Synchro or Xyz Summon.");
   if (card.name === 'Lone Wolf' && action.kind === 'activate') { const own = fieldOf(room, board).filter((x) => x.row === 'm1'); if (own.length !== 1 || own[0].c.set || !WOLVES.includes(own[0].c.name)) out.push('Lone Wolf: your only monster must be "Chu-Ske the Mouse Fighter", "Monk Fighter" or "Master Monk".'); }

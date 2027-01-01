@@ -5,10 +5,6 @@ export default {
     // The same text: the card's own is split at "Red-Eyes B." and its exception lost.
     text: 'During your End Phase, if you did not Normal Summon/Set a monster this turn: You can banish this card from your Graveyard; Special Summon 1 "Red-Eyes" monster from your Graveyard, except "Red-Eyes B. Chick".',
   },
-  'Crass Clown': {
-    // A position-change trigger: no trigger the duel checks, so the player uses it when it happens.
-    text: "When this card is changed from Defense Position to Attack Position: Return 1 monster on your opponent's side of the field to the hand.",
-  },
   'Dream Clown': {
     // A position-change trigger: no trigger the duel checks, so the player uses it when it happens.
     // "select 1 monster your opponent controls and destroy it": the current wording targets (the reader rewrites it the same way).

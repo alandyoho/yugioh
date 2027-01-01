@@ -54,6 +54,13 @@ export const ADDED = {
   'Zombie Mammoth': [[/^When this face-up card is destroyed/, { ...KILLED, leftUp: true, noResponse: true, whenText: null }]],
   "Umbral Horror Will o' the Wisp": [[/^When this Attack Position card is destroyed/, { ...KILLED, cause: 'battle', wasAttack: true, whenText: null }]],
   Skystarray: [[/^At the end of the Battle Phase, if this card attacked directly/, { trigger: 'phase', phase: 'battleEnd', turn: 'mine', hitNow: true, noResponse: true }]],
+  'Ancient Gear Engineer': [[/^At the end of the Damage Step, if this card attacked/, { orDirect: true }]],
+  'Red Dragon Archfiend/Assault Mode': [[/^At the end of the Damage Step, if this card attacked/, { orDirect: true }]],
+  'Legendary Jujitsu Master': [[/^If this Defense Position card battled/, { from: ['monsters', 'graveyard'] }]],
+  'Reign-Beaux, Overlord of Dark World': [[/^When this card is Special Summoned this way/, { trigger: 'summoned', how: 'special', ownNeeds: { byOwnEffect: true } }]],
+  'Spirit Ryu': [[/^During your Battle Step, if this card battles/, { trigger: 'damageStep', dsWhen: 'before', dsRole: 'any', dsFoe: {}, dsSelf: {} }]],
+  'Resonant Destruction': [[/^Each time a "Resonator" monster is sent/, { whenText: 'when a "Resonator" monster is sent to the Graveyard as a Synchro Material' }]],
+  'Fire King Avatar Barong': [[/^During the next Standby Phase after this card was destroyed/, { from: ['graveyard'], trigger: 'phase', phase: 'standby', turn: 'both', ruinedLast: true, noResponse: true }]],
   'Dark Lucius LV4': [[/^Once per turn, during the Standby Phase/, NEXT_STANDBY]],
   'Dark Lucius LV6': [[/^Once per turn, during the Standby Phase/, { ...NEXT_STANDBY, ownNeeds: { summonedByNamed: 'Dark Lucius LV4' } }]],
 };

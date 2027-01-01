@@ -290,7 +290,7 @@ function leftBy(spec, x) {
   if (spec.attackPosition && !(old && !old.defensePosition)) return null;
   if (spec.wearing && !(old && ['mine', 'theirs'].some((s) => fieldCards(x.f.was[s]).some((y) => y.row === 'st' && !y.c.set && String(y.c.name).includes(spec.wearing) && y.c.equippedTo && isIt(old, copyKey(y.c.equippedTo)))))) return null;
   if (spec.bornOf && !(old && sourceFits(old.summonedBy, spec.bornOf))) return null;
-  if (spec.faceUp && !(old && !old.set)) return null;
+  if (spec.faceUp && !(old && (!old.set || l.battle))) return null; // (an attack flips a Set card face-up)
   if (spec.tributeSummoned && !(old && old.tributeSummoned)) return null;
   if (spec.attacked && !l.attacked) return null;
   if (spec.attacking && !l.attacking) return null;
@@ -491,7 +491,9 @@ const OTHERS = [
   // Genex Solar.
   [/^a face-up "([^"]+)" monster you control is sent to the Graveyard$/i, (m, x) => { const l = x.f.left.find((y) => lostMonster(y) && y.zone === 'graveyard' && y.field.s === 'mine' && !y.field.c.set && matchesFilter(y.card, { named: m[1] })); return l ? goneAbout(l) : null; }],
   // Evilswarm Coppelia: it was on your field, and their battle or their change took it off.
-  [/^this card leaves the field because of your opponent's card$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.field.s === 'mine' && y.field.row === 'm1' && sameCopy(y.card, x.card)), w = l && l.card.left; return w && (w.battle || (w.by && w.by !== x.f.me)) ? goneAbout(l) : null; }],
+  [/^this card leaves the field because of your opponent's card$/i, (m, x) => { if (x.backInExtra) return x.backInExtra.byOpponent ? x.backInExtra : null; const l = x.f.left.find((y) => y.field && y.field.s === 'mine' && y.field.row === 'm1' && sameCopy(y.card, x.card)), w = l && l.card.left; return w && (w.battle || (w.by && w.by !== x.f.me)) ? goneAbout(l) : null; }],
+  // Resonant Destruction.
+  [/^a "([^"]+)" monster is sent to the (?:Graveyard|GY) as a Synchro Material$/i, (m, x) => (x.f.left.some((y) => y.zone === 'graveyard' && matchesFilter(y.card, { kind: 'monster', named: m[1], usedAsMaterial: 'synchro' })) ? true : null)],
   [/^a face-up (.*?)monster you control leaves the field$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.side === 'mine' && !y.field.c.set && fits({ ...y.field.c }, f)); return l ? goneAbout(l) : null; }],
   [/^a face-up (.*?)monster (you control|on the field) (?:is|was) (?:banished|removed from play)$/i, (m, x) => { const f = filterOf(m[1]); const l = f && x.f.left.find((y) => lostMonster(y) && y.zone === 'banished' && (y.field.s === 'mine' || /on the field/i.test(m[2])) && !y.field.c.set && fits(y.card, f)); return l ? goneAbout(l) : null; }],
   [/^exactly 1 monster you control is destroyed and sent to the (?:GY|Graveyard) by an opponent's card effect$/i, (m, x) => { const l = x.f.left.filter((y) => lostMonster(y) && y.destroyed && y.field.s === 'mine' && y.zone === 'graveyard'); return l.length === 1 && l[0].byOpponent && !l[0].battle ? goneAbout(l[0]) : null; }],
@@ -760,13 +762,14 @@ const tookMine = (f) => { const old = monstersOf(f.was.mine); return monstersOf(
 // neither player's board shows them (Elemental HERO Absolute Zero returned by Swap Frog). The same
 // kind of row as factsOf's left, in the zone "deck".
 function backInExtraDeck(f) {
-  const count = (r) => Number(r.mine.extraDeckCount) || 0;
-  if (count(f.now) <= count(f.was)) return [];
+  // ... and monsters that go back to the Main Deck, when their text waits for leaving the field (Reborn Tengu).
+  const grew = (key) => (Number(f.now.mine[key]) || 0) > (Number(f.was.mine[key]) || 0), extra = grew('extraDeckCount'), main = grew('deckCount');
+  if (!extra && !main) return [];
   const shown = ['mine', 'theirs'].flatMap((s) => { const b = f.now[s] || {}; return [...fieldCards(b).map((y) => y.c), ...['graveyard', 'banishedZone', 'hand'].flatMap((z) => b[z] || [])].filter(Boolean); });
   const working = [f.duel.resolving, f.duelWas.resolving].find((r) => r && !r.deciding);
-  return ['mine', 'theirs'].flatMap((s) => fieldCards(f.was[s]).filter(({ c, row }) => row === 'm1' && !c.set && !c.isToken && /Fusion|Synchro|XYZ/i.test(c.type || '')
+  return ['mine', 'theirs'].flatMap((s) => fieldCards(f.was[s]).filter(({ c, row }) => row === 'm1' && !c.set && !c.isToken && (/Fusion|Synchro|XYZ/i.test(c.type || '') ? extra : main && /leaves the field/i.test(c.desc || ''))
     && (c.user ? c.user === f.me : s === 'mine') && !shown.some((y) => sameCopy(y, c) || (y.xyzMaterials || []).some((k) => sameCopy(k, c))))
-    .map((x) => ({ card: { ...x.c, exists: false }, side: 'mine', zone: 'deck', index: x.index, field: { ...x, s }, fromHand: false, fromDeck: false, fromGrave: false, battle: false, destroyed: false, sentBy: null, foe: null,
+    .map((x) => ({ card: { ...x.c, exists: false, left: { turn: f.turn, to: 'deck', from: 'field', faceUp: true, materials: (x.c.xyzMaterials || []).map((k) => k && k.name).filter(Boolean) } }, side: 'mine', zone: 'deck', index: x.index, field: { ...x, s }, fromHand: false, fromDeck: false, fromGrave: false, battle: false, destroyed: false, sentBy: null, foe: null,
       by: working ? working.by : null, byOpponent: (working ? working.by : f.duel.turnPlayer) !== f.me })));
 }
 export function findMoments(before, after, { me, board }) {
@@ -793,7 +796,7 @@ export function findMoments(before, after, { me, board }) {
     // A Set monster has no effects to offer; a Set Spell or Trap can be activated from the turn after it was Set.
     if (p.set && (p.zone === 'monsters' || (p.card.setTurn != null && p.card.setTurn === f.turn) || (p.card.race !== 'Quick-Play' && !/Trap/.test(p.card.type || '')))) continue;
     for (const w of watchers(p.card)) {
-      if (p.backInExtra && w.about !== 'left') continue;
+      if (p.backInExtra && w.about !== 'left' && !/^this card leaves the field because of/i.test(w.m[0])) continue;
       const from = w.effect.from || [];
       // Forced Requisition: what it does when activated, and once it's face-up.
       if ((w.effect.whileSet && !p.set) || (w.effect.whileUp && p.set)) continue;

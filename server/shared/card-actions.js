@@ -3054,6 +3054,9 @@ function withWords(read, card) {
     if (s.do === 'uncounter' && s.cost && /: [^:]*\bremove [^;:]*counters?[^;:]*, and if you do/i.test(text)) return { ...s, cost: false };
     if (s.do === 'move' && s.to === 'graveyard' && s.pick && s.pick.side === 'mine' && (s.pick.from || []).includes('hand') && !s.discard && !s.sends && !s.pick.random && !s.tribute && !s.destroy && /\bsen[dt](?:ing)?\b/i.test(text) && !/discard/i.test(text)) return { ...s, sends: true };
     if (s.do === 'stats' && s.set && s.set.atk === 'halfOriginal' && !s.original && /\boriginal ATK becomes? halved\b/i.test((card && card.desc) || '')) return { ...s, original: true };
+    // The Fortune Ladies: "Increase this card's Level by 1 (max. 12)".
+    if (s.do === 'level' && s.by > 0 && !s.levelCap && s.pick && s.pick.self && /\(max\.? 12\)/i.test((card && card.desc) || '')) return { ...s, levelCap: 12 };
+    if (card && card.name === 'Ring of Destruction' && s.do === 'move' && s.pick && !s.pick.atkToTheirLp) return { ...s, pick: { ...s.pick, atkToTheirLp: true } };
     // 'Tribute 1 "Cyber Dragon"' (no "monster" after it): that card, not "Cyber Dragon Zwei".
     if (s.do === 'move' && s.pick && s.pick.filter && s.pick.filter.named && !s.pick.filter.exactName && new RegExp(`\\bTribute \\d+ (?:face-up )?"${s.pick.filter.named.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"(?=[.;,:]| you control[.;,:])`, 'i').test(text) && (s.pick.from || []).includes('monsters')) return { ...s, pick: { ...s.pick, filter: { ...s.pick.filter, exactName: true } } };
     if (s.noAttackThisTurn && /,? but (?:it|that monster|they) cannot (?:declare an )?attack\.?$/i.test(text)) { const { noAttackThisTurn, ...rest } = s; return { ...rest, neverAttacks: true }; }
@@ -4976,7 +4979,7 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
       }
       const here = p && cardIn(boards[p.side].m1[p.index]);
       if (!exists(here) || here.set || !levelOf(here)) continue;
-      boards[p.side].m1[p.index] = { ...here, levelNow: Math.max(1, levelOf(here) + step.by * (step.perPicked ? picks.length : 1)), ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) };
+      boards[p.side].m1[p.index] = { ...here, levelNow: Math.min(step.levelCap ? Math.max(step.levelCap, levelOf(here)) : Infinity, Math.max(1, levelOf(here) + step.by * (step.perPicked ? picks.length : 1))), ...(step.untilEndPhase ? { levelUntil: turn || true } : {}) };
       result.moved++;
     }
     // The step after counts the same cards (its ATK for each discard).
@@ -5412,12 +5415,14 @@ function liveMonsters(mine, theirs) {
 //   downTo: n                 as many as that hand holds over n (Mist Valley Windmaster)
 //   levelMaxLastPlusSelf      its Level is at most that card's plus this card's (Unibird)
 //   levelSumOfLast            its Level is the total of the cards of the steps before (Psychic Feel Zone)
-const PICK_NOW = ['rankMaxOfBattled', 'usableSpell', 'sameRankAsLast', 'nJudged', 'paidThisTurn', 'copyable', 'nReturned', 'tuckedBySelf', 'turnedDefense', 'heldBySelf', 'wearsNamed', 'wornBySelf', 'unionWorn', 'wearsUnion', 'nGained', 'listedSet', 'hasUnion', 'unionFits', 'madeFrom', 'tributedForSelf', 'listedOnBattled', 'materialsOfLast', 'heldTo', 'lvBelowLast', 'purged', 'ownColumn', 'nCounters', 'levelMaxSumOfLast', 'rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
+const PICK_NOW = ['atkToTheirLp', 'rankMaxOfBattled', 'usableSpell', 'sameRankAsLast', 'nJudged', 'paidThisTurn', 'copyable', 'nReturned', 'tuckedBySelf', 'turnedDefense', 'heldBySelf', 'wearsNamed', 'wornBySelf', 'unionWorn', 'wearsUnion', 'nGained', 'listedSet', 'hasUnion', 'unionFits', 'madeFrom', 'tributedForSelf', 'listedOnBattled', 'materialsOfLast', 'heldTo', 'lvBelowLast', 'purged', 'ownColumn', 'nCounters', 'levelMaxSumOfLast', 'rankOfLast', 'rankSumOfLast', 'cardGap', 'ritualUsed', 'likeLast', 'atkHalfOfLast', 'atkBelowLast', 'levelMaxLastPlusSelf', 'levelSumOfLast', 'countEquips', 'copies', 'downTo', 'notNamesOfMine', 'hasEquip', 'notLevelOfLast', 'levelOfMine', 'namedInLast', 'levelHalfOfLast', 'aboveSelf', 'belowSelfNow', 'fillZones', 'listedByLast', 'nameHasLast', 'levelOverLast', 'notNameOfBattled', 'equippedMonsters', 'countMark', 'kindOfLast', 'levelLastPlusSelf', 'defMaxOfSelf', 'nonTunersUsed', 'atkSumOf', 'inColumn', 'sameAtkAsLast', 'notNameOfLast', 'countAt', 'weakerThanBattled', 'levelUpToLast', 'sameLevelAsLast', 'countLast', 'zeroAtkNow', 'atLeastSelf', 'levelUpToCounters', 'levelUpToBattled', 'levelOfBattled', 'levelMaxOfLast', 'notLast', 'belowLast', 'defUpToLastAtk'];
 const holding = (b) => ((b && b.hand) || []).filter(Boolean).length + ['m1', 'st'].reduce((n, r) => n + ((b && b[r]) || []).map(cardIn).filter(exists).length, 0);
 function pickNow(step, { mine, theirs, self, lastPicks, turn }) {
   const p = { ...step.pick };
   const extra = {};
   const before = lastPicks[0] && lastPicks[0].card;
+  // Ring of Destruction: ATK no higher than its controller's LP.
+  if (p.atkToTheirLp) extra.places = liveMonsters(mine, theirs).filter((m) => m.side === 'theirs' && m.atk <= Number(theirs && theirs.lifePoints)).map((m) => `${m.side}:${m.index}`);
   if (p.aboveSelf || p.belowSelfNow) {
     const all = liveMonsters(mine, theirs), own = all.find((m) => m.side === ((self && self.side) || 'mine') && self && self.zone === 'monsters' && m.index === self.index);
     extra.places = own ? all.filter((m) => (p.aboveSelf ? m.atk > own.atk : m.atk < own.atk)).map((m) => `${m.side}:${m.index}`) : [];
