@@ -1645,6 +1645,8 @@ function plainClause(c, target) {
   // Trident Dragion: "for each destroyed card, this card gains 1 additional attack during each
   // Battle Phase this turn" (step.extraOfLast: as many more attacks as cards the step before moved).
   if (/^for each (?:destroyed card|card destroyed), this card gains 1 additional attack during each Battle Phase this turn$/i.test(c)) return { do: 'attackTwice', pick: selfPick('this card'), extraOfLast: true };
+  // (Every Battle Phase, not just this turn's: a rule of the card's own, restrictions.js attacksAllowed.)
+  if (/^this card can attack twice during (?:each|the same) Battle Phase$/i.test(c)) return null;
   if (/^(?:this turn, )?this card can (?:attack twice|make a second attack(?: in a row)?)(?: during each Battle Phase)?(?: this turn)?$/i.test(c)) return { do: 'attackTwice', pick: selfPick('this card') };
   if (/^(?:this turn, )?(?:it|that target|that monster) can (?:attack twice|make a second attack) during each Battle Phase(?: this turn)?$/i.test(c)) {
     return target && target.from.every((z) => z === 'monsters') ? { do: 'attackTwice', pick: { ...target, target: true, filter: { ...target.filter, faceUp: true } } } : null;
@@ -2969,6 +2971,8 @@ export function isEffectMonster(card) {
   const [materials, ...rest] = String(card.desc || '').replace(/\([^)]*always treated as[^)]*\)/gi, '').split(/\r?\n/);
   return /\S/.test(rest.join('')) || /\b(?:must|this card|gains)\b/i.test(materials);
 }
+// On the field and not Gemini Summoned yet: a Normal Monster, so nothing its text says applies.
+export const geminiWaiting = (card) => isGemini(card) && !!card.user && !!card.exists && !card.geminiActive && !(card.geminiBy && !card.set);
 export const geminiAsleep = (card) => (isGemini(card) && !!card.user && !card.geminiActive && !(card.exists && !card.set && card.geminiBy)) || isNegated(card);
 // A face-up card whose effects are negated (card.negated: a turn number, "until the end of that
 // turn", cleared by the server's End Phase rule; true until it leaves the field; or the name of

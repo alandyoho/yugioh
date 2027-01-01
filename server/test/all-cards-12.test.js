@@ -87,7 +87,8 @@ test('field rules: Terminal World, Machina Sniper, Morphtronic Bind, a monster t
 test('Psychic Trigger needs the lower LP; Chivalry answers only in the Battle Phase', () => {
   const e = parseActions(spell('Psychic Trigger', 'Normal', { type: 'Trap Card' })).effects[0];
   assert.match(boardNeedsProblem(e, board(), board(), null), /lower/);
-  assert.equal(boardNeedsProblem(e, { ...board(), lifePoints: 100 }, board(), null), null);
+  const psychic = () => card('Mind', { race: 'Psychic', exists: false }); // (its 2 targets)
+  assert.equal(boardNeedsProblem(e, { ...board(), lifePoints: 100, graveyard: [psychic(), psychic()] }, board(), null), null);
   const set = card('Chivalry', { type: 'Trap Card', race: 'Counter', set: true, setTurn: 1 });
   const ask = (phase) => findActivationResponses({ board: board({ s: [set] }), duel: { turn: 3, phase, turnPlayer: 'kaiba' }, pending: { by: 'kaiba', board: 'guestBoard', kind: 'monster', name: 'Foe', id: 1, zone: 'monsters', index: 1, at: 1, turn: 3 }, room: room(board({ s: [set] }), board({ m: [foe()] })) }).length;
   assert.deepEqual([ask('battle'), ask('main1')], [1, 0]);

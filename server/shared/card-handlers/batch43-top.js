@@ -6,6 +6,7 @@ const UP = { ...M, faceUp: true };
 const CARD = { kind: 'card' };
 const ST = { kind: 'spelltrap' };
 const GY = 'graveyard';
+const JET_IRON = ['D.D. Esper Star Sparrow', 'Beast-Warrior Puma', 'Phoenix Beast Gairuda', 'Ironhammer the Giant'];
 const FIELD = ['monsters', 'spelltraps'];
 const MAIN = { timing: { turn: 'mine', phases: ['main1', 'main2'] } };
 const inHand = { ...SELF, from: ['hand'] };
@@ -41,8 +42,11 @@ export default {
     tributeSelf, destroy(target('either', { attribute: 'WATER' })), move(pick('deck', 'mine', { ...M, named: 'Ice Barrier' }), 'hand')], MAIN)]),
   'Cyborg Doctor': some('Once per turn, you can Tribute 1 Tuner', [effect('Once per turn, you can Tribute 1 Tuner monster you control to Special Summon a monster from your Graveyard with the same Attribute and Level as the Tributed monster.', [
     move(pick('monsters', 'mine', { ...UP, frame: 'tuner' }), GY, tribute), summon(pick(GY, 'mine', M, { attributeOfLast: true, sameLevelAsLast: true }))], { ...once(), ...MAIN })]),
-  'D.D. Jet Iron': some('You can Tribute this card to target 1', [effect('You can Tribute this card to target 1 "D.D. Esper Star Sparrow", "Beast-Warrior Puma", "Phoenix Beast Gairuda" and "Ironhammer the Giant" in your Graveyard; Special Summon those targets.', [
-    tributeSelf, ...['D.D. Esper Star Sparrow', 'Beast-Warrior Puma', 'Phoenix Beast Gairuda', 'Ironhammer the Giant'].map((name) => summon(pick(GY, 'mine', { ...M, names: [name] }, { target: true })))], MAIN)]),
+  'D.D. Jet Iron': { effects: [
+    effect('You can Special Summon this card (from your hand) by sending 1 "D.D. Esper Star Sparrow", "Beast-Warrior Puma", "Phoenix Beast Gairuda", and "Ironhammer the Giant" from your hand or your side of the field to the Graveyard.', [
+      ...JET_IRON.map((name) => move(pick(['hand', 'monsters'], 'mine', { ...M, names: [name] }), GY, { cost: true })), summon({ ...SELF, from: ['hand'] })], { from: ['hand'], timing: { turn: 'mine', phases: ['main1', 'main2'] } }),
+    effect('You can Tribute this card to target 1 "D.D. Esper Star Sparrow", "Beast-Warrior Puma", "Phoenix Beast Gairuda" and "Ironhammer the Giant" in your Graveyard; Special Summon those targets.', [
+      move(SELF, GY, { cost: true, tribute: true }), ...JET_IRON.map((name) => summon(pick(GY, 'mine', { ...M, names: [name] }, { target: true })))], { timing: { turn: 'mine', phases: ['main1', 'main2'] } })] },
   'Commander Covington': some('You can send 1 face-up "Machina Soldier"', [effect('You can send 1 face-up "Machina Soldier", "Machina Sniper", and "Machina Defender" you control to the GY; Special Summon 1 "Machina Force" from your hand or Deck.', [
     ...['Machina Soldier', 'Machina Sniper', 'Machina Defender'].map((name) => move(pick('monsters', 'mine', { ...UP, names: [name] }), GY, cost)), summon(pick(['hand', 'deck'], 'mine', { ...M, names: ['Machina Force'] }))], MAIN)]),
   Bujinfidel: { effects: [spell('Tribute 1 Beast-Warrior-Type "Bujin" monster, then target 1 "Bujin" monster with a different name in your Graveyard; Special Summon that target.', [

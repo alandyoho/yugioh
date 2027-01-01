@@ -10,7 +10,7 @@
 //     c      the card whose effect it is; isSelf: they're the same card; equipped: c is equipped to m
 //     own    the board of c's controller; foe: the other player's
 import { sameCopy, copyKey, hasIt, isIt } from './copies.js';
-import { matchesFilter } from './card-actions.js';
+import { matchesFilter, geminiWaiting } from './card-actions.js';
 import { countersOf } from './counters.js';
 import { currentStats } from './stats.js';
 
@@ -239,7 +239,7 @@ export const statRuleOf = (card) => (card && Object.prototype.hasOwnProperty.cal
 // Whether one sentence of this card's text is a change the table carries out.
 export const isStatRuleSentence = (card, sentence) => { const r = statRuleOf(card); return !!r && r.covers.some((re) => re.test(String(sentence).trim())); };
 export function statRuleChange(card, ctx) {
-  const rule = statRuleOf(card);
+  const rule = geminiWaiting(card) ? null : statRuleOf(card);
   const got = rule && rule.change(ctx);
   return got && (got.atk || got.def) ? got : null;
 }
@@ -302,6 +302,8 @@ const usedAtk = (c, test = () => true) => c.materialsUsed.filter((x) => x && tes
 const knowsAtk = (c) => Array.isArray(c.materialsUsed) && c.materialsUsed.every((x) => x && x.atk != null);
 const sumOfMaterials = ({ isSelf, c, base }) => (isSelf && knowsAtk(c) ? { atk: usedAtk(c) - base.atk, def: usedAtk(c) - base.def } : null);
 Object.assign(STAT_RULES, {
+  'Goggle Golem': { covers: [/^The original ATK of this card becomes 2100/i], change: ({ isSelf, base }) => (isSelf ? atk(2100 - base.atk) : null) },
+  'Dawnbreak Gardna': { covers: [/^The original DEF of this card becomes 2300/i], change: ({ isSelf, base }) => (isSelf ? def(2300 - base.def) : null) },
   'Phantom Dragonray Bronto': { covers: [/^The original ATK of this card becomes 2300/i], change: ({ isSelf, base }) => (isSelf ? atk(2300 - base.atk) : null) },
   'Chimeratech Fortress Dragon': { covers: [/^The original ATK of this card becomes 1000 x the number of Fusion Materials/i], change: ({ isSelf, c, base }) => (isSelf && Array.isArray(c.materialsUsed) ? atk(1000 * c.materialsUsed.length - base.atk) : null) },
   'Armityle the Chaos Phantasm': { covers: [/^Gains 10,000 ATK during your turn only/i], change: ({ isSelf, room, own }) => (isSelf && room.duel && room.duel.turnPlayer && room.duel.turnPlayer === (own === room.hostBoard ? room.host : room.opponent) ? atk(10000) : null) },

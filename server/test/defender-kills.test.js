@@ -83,3 +83,9 @@ test('Armory Arm: a battle its monster won while attacked counts, Mirror Force d
   assert.deepEqual(seen(), ['Armory Arm']);
   assert.deepEqual(seen({ start: (b) => { b.hostBoard.graveyard = [b.hostBoard.m1[2]]; b.hostBoard.m1[2] = blank(); }, change: (a) => { a.duel.event = { by: 'bob', kind: 'attackerGone' }; } }), []);
 });
+
+test('A Union monster equipped to the winner has its effect offered (Oilman)', () => {
+  const oil = mon('Oilman', 'bob', 'Once per turn, you can either: Target 1 Machine-Type monster you control; equip this card to that target, OR: Unequip this card and Special Summon it in Attack Position. While equipped by this effect, if the equipped monster destroys an opponent\'s monster by battle: Draw 1 card.', { type: 'Union Effect Monster', equippedTo: { id: NOVA.id, uid: NOVA.uid, board: 'guestBoard', index: 3 } });
+  const seen = (o = {}) => names(attacked(NOVA, { st: oil, ...o }), 'equippedKill').map((x) => x[0]);
+  assert.deepEqual(seen(), ['Oilman']);
+});

@@ -36,7 +36,8 @@ export default {
   },
   'Gem-Knight Topaz': {
     // "Must first be Fusion Summoned with the above Fusion Material Monsters": its Summon condition.
-    text: 'This card can attack twice during each Battle Phase. When this card destroys a monster by battle and sends it to the Graveyard: Inflict damage to your opponent equal to the ATK of the destroyed monster in the Graveyard.',
+    // "This card can attack twice during each Battle Phase": restrictions.js (attacksAllowed).
+    text: 'When this card destroys a monster by battle and sends it to the Graveyard: Inflict damage to your opponent equal to the ATK of the destroyed monster in the Graveyard.',
   },
   'T.G. Halberd Cannon': {
     // "Must be Synchro Summoned, and cannot be Special Summoned by other ways": restrictions.js.

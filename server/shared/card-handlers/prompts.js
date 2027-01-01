@@ -46,6 +46,15 @@ const KILLED = { trigger: 'graveyard', fromField: true, destroyed: true };
 const NEXT_STANDBY = { trigger: 'phase', phase: 'standby', turn: 'mine', slewLast: true };
 const UP = { kind: 'monster', faceUp: true };
 export const ADDED = {
+  // Unions: the effect is the equipped card's, when the monster wearing it wins a battle.
+  ...Object.fromEntries(['Oilman', 'Vylon Tesseract', 'Vylon Pentachloro'].map((n) => [n, [[/^While equipped by this effect, if the equipped monster destroys/, { from: ['spelltraps'], trigger: 'equippedKill', whenText: null }]]])),
+  "Koa'ki Meiru Hydro Barrier": [[/^You can return 1 "Iron Core/, { from: ['monsters'], timing: { turn: 'mine', phases: ['main1', 'main2'] } }]],
+  "Koa'ki Meiru Tornado": [[/^You can return 1 "Iron Core/, { from: ['monsters'], timing: { turn: 'mine', phases: ['main1', 'main2'] } }]],
+  'Gusto Falco': [[/^When this face-up card on the field is sent/, { cause: 'notBattle' }]],
+  'Defenders Intersect': [[/^During the Battle Phase/, { boardNeeds: [{ side: 'theirs', min: 1, filter: { kind: 'monster', defense: true } }] }]],
+  'Numbers Overlay Boost': [[/^Target 1 "Number" Xyz Monster/, { boardNeeds: [{ pile: 'hand', min: 2, filter: { kind: 'monster' } }] }]],
+  'The Fabled Peggulsus': [[/^When this card is flipped face-up/, null]],
+  'Guard Mines': [[/inflict 500 damage/i, null]],
   'Bountiful Artemis': [[/^Each time a Counter Trap Card is activated/, { trigger: 'counterTrap' }]],
   'Backup Soldier': [[/^While there are 5 or more monsters/, { boardNeeds: [{ pile: 'graveyard', min: 5, filter: { kind: 'monster' } }] }]],
   'Number C32: Shark Drake Veiss': [[/^During either player's turn, if your Life Points/, { boardNeeds: [{ lpMax: 1000 }] }]],
