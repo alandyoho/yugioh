@@ -15,7 +15,7 @@ import Dialog, { DialogContent, DialogTitle, DialogFooter, DialogButton, ScaleAn
 import ExaminePopupContent from "./ExaminePopupContents"
 import { DeckRulesNote, copiesElsewhere, explainAddResult, explainSideFull } from "./DeckRulesNote"
 import { colors, radius, type } from './ui/theme';
-import { MazeBackdrop } from './ui/terminal';
+import { deckLoaded, onDeckLoaded } from './utils/sharedDeck';
 import { isExtraDeckCard } from './utils/extraDeck';
 import DeckTitle from './components/DeckTitle';
 import { updateSelectedDeck } from './actions';
@@ -52,6 +52,7 @@ class ExtraDeckDeckConstructor extends Component {
 
     componentDidMount = async () => {
         // Cards are added and moved on the other deck pages too.
+        this.stopSharing = onDeckLoaded(this.showDeck)
         this.stopFocus = this.props.navigation.addListener("focus", () => this.refreshCards())
         await this.refreshCards()
         await setTimeout(() => {
@@ -63,6 +64,7 @@ class ExtraDeckDeckConstructor extends Component {
 
     componentWillUnmount() {
         if (this.stopFocus) this.stopFocus()
+        if (this.stopSharing) this.stopSharing()
     }
     // One copy to the Side Deck, or from it to the Deck the card belongs in.
     moveCard = async (card, to) => {
@@ -78,6 +80,10 @@ class ExtraDeckDeckConstructor extends Component {
     refreshCards = async () => {
 
         const deck = await retrieveCardsFromDeck({ username: this.props.user.username, deck: this.props.selectedDeck })
+        this.showDeck(deck)
+        deckLoaded(deck, this.showDeck)
+    }
+    showDeck = (deck) => {
         const extraDeck = (deck && deck[this.pile]) || []
         let monsters = extraDeck
 
@@ -146,6 +152,11 @@ class ExtraDeckDeckConstructor extends Component {
     toggleDeleteMode = () => {
         this.setState({ shaking: !this.state.shaking })
     }
+    // Editing drags cards sideways, so swiping to the next page waits until it's done.
+    allowSwipes = (shaking) => this.props.navigation.setOptions({ swipeEnabled: !shaking })
+    componentDidUpdate(prevProps, prevState) {
+        if (prevState.shaking !== this.state.shaking) this.allowSwipes(this.state.shaking)
+    }
     // One card in the deck grid. In edit mode its button is off, so holding it starts a drag
     // (see SortableGrid), and its red X still removes it.
     renderDeckCard = (item) => {
@@ -197,7 +208,6 @@ class ExtraDeckDeckConstructor extends Component {
     render() {
         return (
             <SafeAreaView style={styles.container} edges={["top"]}>
-                <MazeBackdrop />
                 <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 16 }}>
                     <DeckTitle username={this.props.user.username} deck={this.props.selectedDeck} onRenamed={this.props.updateSelectedDeck} />
                 </View>
@@ -311,6 +321,6 @@ const styles = StyleSheet.create({
 
     container: {
         flex: 1,
-        backgroundColor: colors.backdrop
+        // The background is DeckPager's, behind all three pages.
     },
 });

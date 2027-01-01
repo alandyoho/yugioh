@@ -4,7 +4,6 @@ import { Provider } from 'react-redux';
 import { createStore } from 'redux';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from './src/components/Portal';
@@ -28,6 +27,7 @@ import SignUp from './src/screens/SignUp';
 import Forgot from './src/screens/Forgot';
 import { colors } from './src/ui/theme';
 import { withLegacyNavigation, navigationRef } from './src/navigation/legacyNavigation';
+import { createDeckPager } from './src/navigation/DeckPager';
 import DeckConstructorTabBar from './src/navigation/DeckConstructorTabBar';
 
 const store = createStore(userReducer);
@@ -43,7 +43,7 @@ const navigationTheme = { ...DarkTheme, colors: { ...DarkTheme.colors, primary: 
 const RootStack = createNativeStackNavigator();
 const AppStack = createNativeStackNavigator();
 const AuthStack = createNativeStackNavigator();
-const DeckTabs = createBottomTabNavigator();
+const DeckTabs = createDeckPager();
 
 const screen = (Component) => withLegacyNavigation(Component);
 
@@ -71,7 +71,6 @@ function DeckConstructorTabs() {
     <DeckTabs.Navigator
       initialRouteName="MainDeckDeckConstructor"
       tabBar={(props) => <DeckConstructorTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
     >
       <DeckTabs.Screen name="MainDeckDeckConstructor" component={Screens.MainDeckDeckConstructor} />
       <DeckTabs.Screen name="TabsProfile" component={Screens.ExtraDeckDeckConstructor} />
