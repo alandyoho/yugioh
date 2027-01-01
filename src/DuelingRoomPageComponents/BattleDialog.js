@@ -1,8 +1,10 @@
 import React, { Component } from "react"
-import { View, TouchableOpacity, StyleSheet, Image, ScrollView } from "react-native"
+import { View, TouchableOpacity, StyleSheet, Image } from "react-native"
 import { DuelText as Text } from "../components/NameText"
 import Modal from "../components/AppModal"
 import CardPreview from "./CardPreview"
+import SwipeCards from "../components/SwipeCards"
+import Icon from "@expo/vector-icons/Feather"
 import { resolveBattle, describeBattle, atkOf, defOf } from "../utils/battle"
 import { describeChanges } from "../../server/shared/stats"
 import { colors } from '../ui/duelTheme';
@@ -10,8 +12,8 @@ import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
 const CARD_BACK = require("../../assets/default_card.png")
 
-// Declaring an attack: choose what to attack and see what should happen. The defender then
-// decides whether it resolves (AttackResponse).
+// Declaring an attack: swipe between their monsters and see what should happen with each. The
+// defender then decides whether it resolves (AttackResponse).
 // Light checking, like the rest of the app: a warning, not a block, where a card effect could
 // make it legal (attacking twice, or directly while the opponent has monsters).
 //   problemsFor(targetIndex | null)  why this attack breaks a restriction (shared/restrictions.js)
@@ -32,32 +34,55 @@ export default class BattleDialog extends Component {
     }
     targets() {
         const row = (this.props.opponentBoard && this.props.opponentBoard.m1) || []
-        return [1, 2, 3, 4, 5].filter(i => row[i] && row[i].exists).map(i => ({ index: i, card: row[i] }))
+        // Left to right as you see them: their side of the board is drawn upside down.
+        return [5, 4, 3, 2, 1].filter(i => row[i] && row[i].exists).map(i => ({ index: i, card: row[i] }))
     }
+    // The monster shown: the one swiped to, or at first the leftmost one that can be attacked.
+    shown(targets) {
+        return targets.find(t => t.index === this.state.targetIndex) || targets.find(t => !this.cantBeAttacked(t.index)) || targets[0] || null
+    }
+    cantBeAttacked = (index) => this.problems(index).some(p => /can't be attacked/.test(p))
     choose = (index) => this.setState({ targetIndex: index, direct: false })
+    targetIndex = () => {
+        const shown = this.state.direct ? null : this.shown(this.targets())
+        return shown ? shown.index : null
+    }
     problems = (targetIndex) => (this.props.problemsFor ? this.props.problemsFor(targetIndex) : [])
-    attack = () => this.props.onAttack(this.state.direct ? null : this.state.targetIndex)
+    attack = () => this.props.onAttack(this.targetIndex())
 
-    renderTargets(targets) {
+    // Their monsters one at a time, large: swipe to the next one and the result below changes with it.
+    renderTargets(targets, shown) {
+        const at = targets.indexOf(shown)
         return (
             <React.Fragment>
-                <Text style={styles.prompt}>Choose a monster to attack</Text>
-                <ScrollView horizontal contentContainerStyle={styles.targets}>
-                    {targets.map(({ index, card }) => (
-                        <TouchableOpacity key={index} onPress={() => this.choose(index)} onLongPress={card.set ? undefined : () => this.setState({ preview: card })} delayLongPress={350} style={styles.target}>
-                            <Image source={card.set ? CARD_BACK : { uri: card.card_images[0].image_url_small }} style={[styles.targetImage, card.defensePosition && styles.sideways]} resizeMode="contain" />
-                            <Text style={styles.targetName} numberOfLines={2}>{card.set ? "Face-down monster" : card.name}</Text>
-                            {!card.set && <Text style={styles.targetStats}>{card.defensePosition ? `DEF ${defOf(card)}` : `ATK ${atkOf(card)}`}</Text>}
-                            {this.problems(index).some(p => /can't be attacked/.test(p)) && <Text style={styles.targetWarning}>Can't be attacked</Text>}
-                        </TouchableOpacity>
-                    ))}
-                </ScrollView>
-                <TouchableOpacity onPress={() => this.setState({ direct: true, targetIndex: null })}>
-                    <Text style={styles.link}>{this.props.attacksDirectly ? `Attack directly (${this.props.attacker.name} can)` : "Attack directly anyway (a card lets it)"}</Text>
-                </TouchableOpacity>
+                <View style={styles.targets}>
+                    <SwipeCards cards={targets.map(t => t.card)} index={at} onChange={(i) => this.choose(targets[i].index)}
+                        draw={this.drawTarget} nameOf={(card) => card.set ? "Face-down monster" : card.name} hint="Swipe for their next monster"
+                        onPress={(card) => { if (!card.set) this.setState({ preview: card }) }} />
+                </View>
+                {targets.length > 1 && <View style={styles.steps}>
+                    {this.renderStep("chevron-left", "Previous monster", targets[at - 1])}
+                    <Text style={styles.position}>{`${at + 1} of ${targets.length} · Swipe to choose`}</Text>
+                    {this.renderStep("chevron-right", "Next monster", targets[at + 1])}
+                </View>}
             </React.Fragment>
         )
     }
+    renderStep(icon, label, to) {
+        return (
+            <TouchableOpacity disabled={!to} onPress={() => this.choose(to.index)} style={[styles.step, !to && styles.stepOff]} accessibilityRole="button" accessibilityLabel={label}
+                accessibilityState={{ disabled: !to }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Icon name={icon} size={24} color={colors.accent} />
+            </TouchableOpacity>
+        )
+    }
+    // One in Defense Position lies on its side, and a face-down one is only a card back.
+    drawTarget = (card) => (
+        <View style={styles.targetArea}>
+            <Image source={card.set ? CARD_BACK : { uri: card.card_images[0].image_url || card.card_images[0].image_url_small }}
+                style={[styles.targetImage, card.defensePosition && styles.sideways]} resizeMode="contain" />
+        </View>
+    )
 
     renderPreview(target) {
         const { attacker, opponentName } = this.props
@@ -74,7 +99,7 @@ export default class BattleDialog extends Component {
                 {target && !target.set && (target.statChanges || []).length > 0 && <Text style={styles.changes}>{`${target.name} includes ${describeChanges(target.statChanges)}`}</Text>}
                 {lines.map((line, i) => <Text key={i} style={styles.line}>{line}</Text>)}
                 {!target && this.targets().length > 0 && !this.props.attacksDirectly && <Text style={styles.warning}>{opponentName} controls monsters, so this needs a card effect.</Text>}
-                {this.problems(target ? this.state.targetIndex : null).map(p => <Text key={p} style={styles.warning}>{p}</Text>)}
+                {this.problems(target ? this.targetIndex() : null).map(p => <Text key={p} style={styles.warning}>{p}</Text>)}
                 <Text style={styles.note}>{opponentName} can respond before it resolves.</Text>
             </React.Fragment>
         )
@@ -84,9 +109,10 @@ export default class BattleDialog extends Component {
         const { attacker, alreadyAttacked, onCancel } = this.props
         if (!attacker) return null
         const targets = this.targets()
-        const { targetIndex, direct } = this.state
-        const target = targetIndex != null ? this.props.opponentBoard.m1[targetIndex] : null
-        const ready = direct || !!target
+        const { direct } = this.state
+        const shown = direct ? null : this.shown(targets)
+        const targetIndex = shown ? shown.index : null
+        const ready = direct || !!shown
         return (
             <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
                 <View style={styles.dim}>
@@ -95,10 +121,14 @@ export default class BattleDialog extends Component {
                         <Text style={styles.attacker}>{attacker.name} · ATK {atkOf(attacker)}</Text>
                         {(attacker.statChanges || []).length > 0 && <Text style={styles.changes}>{`Includes ${describeChanges(attacker.statChanges)}`}</Text>}
                         {alreadyAttacked && <Text style={styles.warning}>{attacker.name} has already attacked this turn.</Text>}
-                        {ready ? this.renderPreview(target) : this.renderTargets(targets)}
-                        {ready && <DuelButton variant="primary" title={this.problems(direct ? null : targetIndex).length ? "Declare Attack Anyway" : "Declare Attack"} onPress={this.attack} style={styles.button} />}
+                        {shown && this.renderTargets(targets, shown)}
+                        {ready && <View style={shown && styles.result}>{this.renderPreview(shown ? shown.card : null)}</View>}
+                        {ready && <DuelButton variant="primary" title={this.problems(targetIndex).length ? "Declare Attack Anyway" : "Declare Attack"} onPress={this.attack} style={styles.button} />}
+                        {shown && <TouchableOpacity onPress={() => this.setState({ direct: true, targetIndex: null })} accessibilityRole="button">
+                            <Text style={styles.link}>{this.props.attacksDirectly ? `Attack directly (${attacker.name} can)` : "Attack directly anyway (a card lets it)"}</Text>
+                        </TouchableOpacity>}
                         <View style={styles.row}>
-                            {ready && targets.length > 0 && <DuelButton variant="text" title="Back" onPress={() => this.setState({ targetIndex: null, direct: false })} style={styles.small} />}
+                            {direct && targets.length > 0 && <DuelButton variant="text" title="Back" onPress={() => this.setState({ targetIndex: null, direct: false })} style={styles.small} />}
                             <DuelButton variant="text" title="Cancel" onPress={onCancel} style={styles.small} />
                         </View>
                     </DuelWindow>
@@ -115,15 +145,17 @@ const styles = StyleSheet.create({
     title: { fontFamily: terminalText.phase.fontFamily, letterSpacing: 0.6, fontSize: 21, fontWeight: "800", color: colors.text },
     attacker: { fontSize: 15, fontWeight: "700", marginTop: 2, marginBottom: 8, color: colors.text },
     changes: { fontSize: 12, color: colors.success, marginTop: -6, marginBottom: 8 },
-    prompt: { fontSize: 14, color: colors.text, marginBottom: 6 },
-    targets: { paddingVertical: 4 },
-    target: { width: 92, marginRight: 8, alignItems: "center" },
-    targetImage: { width: 70, height: 100 },
+    targets: { height: 236 },
+    targetArea: { flex: 1, alignItems: "center", justifyContent: "center" },
+    targetImage: { width: 158, height: 230 },
+    steps: { flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: 6 },
+    step: { paddingHorizontal: 10 },
+    stepOff: { opacity: 0.25 },
+    position: { fontSize: 13, color: colors.textMuted },
+    // Tall enough for most results, so the button stays put from one monster to the next.
+    result: { minHeight: 118, marginTop: 8 },
     sideways: { transform: [{ rotate: "90deg" }] },
-    targetName: { fontSize: 11, fontWeight: "700", textAlign: "center", marginTop: 4, color: colors.text },
-    targetStats: { fontSize: 11, color: colors.textMuted },
-    targetWarning: { fontSize: 10, color: colors.danger, fontWeight: "800", textAlign: "center" },
-    link: { marginTop: 8, fontSize: 14, fontWeight: "700", color: colors.accent, textAlign: "center" },
+    link: { marginTop: 12, fontSize: 14, fontWeight: "700", color: colors.accent, textAlign: "center" },
     heading: { fontSize: 16, fontWeight: "800", marginBottom: 6, color: colors.text },
     line: { fontSize: 15, marginVertical: 2, color: colors.text },
     note: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
