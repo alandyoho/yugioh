@@ -17,7 +17,7 @@ export const PHASES = ["draw", "standby", "main1", "battle", "main2", "end"]
 const SHORT = { draw: "DP", standby: "SP", main1: "M1", battle: "BP", main2: "M2", end: "EP" }
 const LONG = { draw: "Draw Phase", standby: "Standby Phase", main1: "Main Phase 1", battle: "Battle Phase", main2: "Main Phase 2", end: "End Phase" }
 
-// Short enough for the phase button.
+// Short enough for the phase button, which reads "NEXT PHASE / BATTLE ›": what it goes to, not where you are.
 const BUTTON = { standby: "Standby", main1: "Main 1", battle: "Battle", main2: "Main 2", end: "End Phase" }
 
 // The player going first has no Battle Phase on turn 1 (and so no Main Phase 2).
@@ -135,7 +135,7 @@ export default class DuelStatus extends Component {
                         title={r.waiting ? r.label : r.choosing ? "Who goes first?" : r.label} accessibilityHint={r.invited && !r.going ? `${this.props.rival} wants a ${r.what}` : undefined} />
                 })()}
                 {!finished && (myTurn ?
-                    <TerminalButton disabled={!!busy} feedback="rigid" onPress={this.props.onNextPhase} title={next ? BUTTON[next] : "End Turn"} /> :
+                    <TerminalButton disabled={!!busy} feedback="rigid" onPress={this.props.onNextPhase} caption={next ? "NEXT PHASE" : undefined} title={next ? `${BUTTON[next]} ›` : "End Turn"} accessibilityLabel={next ? `Next phase: ${LONG[next]}` : "End Turn"} /> :
                     <Text style={[terminalText.phase, styles.waiting]} numberOfLines={1} adjustsFontSizeToFit>{LONG[duel.phase]}</Text>)}
                 {this.props.onShowResponse && !this.props.onShowQuestion ? <TerminalButton tone="amber" onPress={this.props.onShowResponse} title="Respond" accessibilityHint="Shows the response window" /> : null}
                 {this.props.onShowQuestion ? <TerminalButton tone="amber" onPress={this.props.onShowQuestion} title="Answer" accessibilityHint="Shows the waiting question" /> : null}

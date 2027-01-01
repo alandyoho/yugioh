@@ -18,6 +18,8 @@ const GAP = 4;
 
 export type TerminalButtonProps = {
   title: string;
+  // A small line above the title, such as "Next phase".
+  caption?: string;
   onPress: () => void;
   tone?: Tone;
   // "solid" is the screen's one main action.
@@ -25,6 +27,7 @@ export type TerminalButtonProps = {
   feedback?: HapticKind;
   disabled?: boolean;
   loading?: boolean;
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -38,12 +41,14 @@ export type TerminalButtonProps = {
  */
 function TerminalButtonView({
   title,
+  caption,
   onPress,
   tone = 'cyan',
   variant = 'outline',
   feedback = 'light',
   disabled = false,
   loading = false,
+  accessibilityLabel,
   accessibilityHint,
   style,
   testID,
@@ -100,7 +105,7 @@ function TerminalButtonView({
       <Animated.View
         accessible
         accessibilityRole="button"
-        accessibilityLabel={title}
+        accessibilityLabel={accessibilityLabel || title}
         accessibilityHint={accessibilityHint}
         accessibilityState={accessibilityState}
         onAccessibilityTap={idle ? undefined : onPress}
@@ -125,9 +130,12 @@ function TerminalButtonView({
         ) : null}
         <View pointerEvents="none" style={styles.content}>
           {loading ? <ActivityIndicator size="small" color={solid ? palette.baseDeep : color} /> : null}
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[text.button, { color: solid ? palette.baseDeep : palette.text }]}>
-            {title}
-          </Text>
+          <View style={styles.words}>
+            {caption ? <Text numberOfLines={1} style={[text.telemetry, { color: solid ? palette.baseDeep : color }]}>{caption}</Text> : null}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[text.button, { color: solid ? palette.baseDeep : palette.text }]}>
+              {title}
+            </Text>
+          </View>
         </View>
       </Animated.View>
     </GestureDetector>
@@ -140,5 +148,6 @@ const styles = StyleSheet.create({
   button: { minHeight: 48, justifyContent: 'center', margin: GAP },
   idle: { opacity: 0.4 },
   brackets: { position: 'absolute', left: -GAP, top: -GAP },
+  words: { flexShrink: 1, alignItems: 'center', gap: 2 },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18 },
 });
