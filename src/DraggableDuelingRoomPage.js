@@ -103,6 +103,7 @@ const ANY_WATER = /You can Tribute any number of WATER monsters for the Tribute 
 const MAY_USE_THREE = /You can Tribute 3 monsters to Tribute Summon/i
 const trapActivatesFromHand = (card, board) => /activate this card from your hand/i.test((card && card.desc) || "") && handTrapCondition(card, board)
 import { isXyzMonster, xyzRequirement, xyzRequirementFor, countText, materialProblem, asMaterials } from './utils/xyz';
+import { attachOptions, attachMaterials } from '../server/shared/attach-material';
 import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef, noTributeLevel, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex, handTrapCondition } from './utils/tribute';
 import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, ritualPay, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
@@ -164,7 +165,7 @@ const alterBoard = (obj) => { if (activeScreen) activeScreen.noteWrite([obj.loca
 const updateLifePoints = (obj) => { if (activeScreen) activeScreen.noteWrite(["lifePoints"]); return saveLifePoints(obj) }
 
 // What a move is: a drop of a card somewhere, or what a dialog it opened finishes.
-const MOVES = ["manageCardInPopup", "manageCardOnField", "manageCardInHand", "flipCardPosition", "runEffect", "finishEquip", "finishXyzSummon", "finishTributeSummon"]
+const MOVES = ["manageCardInPopup", "manageCardOnField", "manageCardInHand", "flipCardPosition", "runEffect", "finishEquip", "finishXyzSummon", "attachXyzMaterial", "finishTributeSummon"]
 // Duel fields that mean the duel moved on (a turn, a phase, an attack): a move from before can't be taken back.
 const duelMoment = (duel) => JSON.stringify(duel ? [duel.turn, duel.phase, duel.pendingAttack || null, duel.battle || null, duel.attacks || null, duel.result || null] : null)
 const ZONES = ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]
@@ -5498,6 +5499,24 @@ class DraggableDuelingRoomPage extends Component {
         const options = ["Cancel", ...materials.map(m => m.name)]
         showMenu({ title: "Detach which material?", options, cancelButtonIndex: 0 }, index => index !== 0 && detach(index - 1))
     }
+    // More Xyz Materials for a monster already on the field (server/shared/attach-material.js): your other monsters, your
+    // hand or your graveyard.
+    attachXyzMaterial = async (zoneLocation, xyzCard) => {
+        const index = zoneLocation[1], me = this.props.user.username
+        const options = attachOptions(this.state[this.state.thisBoard], index, xyzCard)
+        if (!options.length) return
+        const keys = await this.pickCards({ title: xyzCard.name, question: "Attach which cards as Xyz Materials?", options, n: options.length, upTo: true })
+        if (!keys || !keys.length) return
+        // The boards as they are now: your opponent may have played while you chose.
+        const mine = this.state[this.state.thisBoard], theirs = this.state[this.state.thatBoard]
+        const done = attachMaterials(mine, index, xyzCard, options.filter(o => keys.includes(o.key)).map(o => o.card), { me, opponent: me === this.state.host ? this.state.opponent : this.state.host })
+        if (!done) return Alert.alert(xyzCard.name, "The field changed while you were choosing. Try again.")
+        try {
+            await this.writeBoards(done.mine, theirs, { mine, theirs }, { "duel.event": { by: me, kind: "attached", name: xyzCard.name, materials: done.names } })
+        } catch (error) {
+            Alert.alert("Couldn't attach the materials", error.message)
+        }
+    }
     // A Gemini Summon is the turn's Normal Summon: the monster gets its effects until it leaves the field.
     geminiSummon = async (card, zoneLocation) => {
         const [zone, index] = zoneLocation
@@ -6256,6 +6275,7 @@ class DraggableDuelingRoomPage extends Component {
         const isOnField = examinedCard["exists"]
         console.log("the card in question", canHoldCounters)
         const canDetach = isOwnedByRequester && isOnField && zoneLocation && (examinedCard.xyzMaterials || []).length > 0
+        const canAttach = isOwnedByRequester && isOnField && !!zoneLocation && zoneLocation[0] === "m1" && attachOptions(this.state[this.state.thisBoard], zoneLocation[1], examinedCard).length > 0
         // A face-up card of yours whose effect changes ATK/DEF until the end of the turn.
         // A card of yours whose effect the app can carry out (server/shared/card-actions.js), or
         // that changes ATK/DEF until the end of the turn: face-up on the field, or in your hand,
@@ -6275,11 +6295,12 @@ class DraggableDuelingRoomPage extends Component {
             : isOwnedByRequester && where && !isOnField && (where.zone === "graveyard" || where.zone === "banished")
             ? [where.zone === "graveyard" ? "Banish" : "Send to Graveyard", isExtraDeckCard(examinedCard) ? "Return to Extra Deck" : "Add to Hand", ...(isExtraDeckCard(examinedCard) ? [] : ["Shuffle into Deck"])]
             : []
-        if ((canHoldCounters || canDetach || canUseEffect || pileMoves.length) && isOwnedByRequester && (isOnField || canUseEffect || pileMoves.length)) {
+        if ((canHoldCounters || canDetach || canAttach || canUseEffect || pileMoves.length) && isOwnedByRequester && (isOnField || canUseEffect || pileMoves.length)) {
             const options = []
             if (canUseEffect) options.push("Use Effect")
             options.push(...pileMoves)
             if (canDetach) options.push("Detach Material")
+            if (canAttach) options.push("Attach Material")
             // A Gemini monster face-up on your field: Normal Summon it again to give it its effects.
             if (isOnField && zoneLocation && zoneLocation[0] === "m1" && !examinedCard.set && isGemini(examinedCard) && !examinedCard.geminiActive) options.push("Gemini Summon")
             if (canHoldCounters) options.push("Add Counter")
@@ -6293,6 +6314,8 @@ class DraggableDuelingRoomPage extends Component {
                     this.geminiSummon(examinedCard, zoneLocation)
                 } else if (option === "Detach Material") {
                     this.detachXyzMaterial(zoneLocation, examinedCard)
+                } else if (option === "Attach Material") {
+                    this.attachXyzMaterial(zoneLocation, examinedCard)
                 } else if (option === "Add Counter") {
                     let [cardZone, cardZoneIndex] = zoneLocation
                     let board = this.state.thisBoard
