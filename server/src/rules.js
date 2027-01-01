@@ -69,10 +69,12 @@ export function applyFieldSpellRule(previous, next) {
 // Xyz Materials: an Xyz Monster keeps its materials (card.xyzMaterials) only while it is in a
 // Monster Zone. Wherever else it ends up (graveyard, banished, hand, a Spell & Trap Zone), its
 // materials go to the graveyard of that board. Checking where the card is, rather than which
-// write moved it, keeps this right whatever order the screens save the zones in.
+// write moved it, keeps this right whatever order the screens save the zones in. A material that
+// move already put in a pile (Paradox Fusion destroying the monster) isn't sent a second time.
 export function applyXyzMaterialRule(next) {
   if (!next) return next;
   let result = next;
+  const sent = new Set(BOARDS.flatMap((b) => ['graveyard', 'banishedZone', 'hand'].flatMap((pile) => ((next[b] || {})[pile] || []).map((slot) => (cardIn(slot) || {}).uid))).filter(Boolean));
   for (const boardName of BOARDS) {
     const board = result[boardName];
     if (!board) continue;
@@ -85,13 +87,13 @@ export function applyXyzMaterialRule(next) {
         const card = cardIn(slot);
         if (!card || !Array.isArray(card.xyzMaterials) || !card.xyzMaterials.length) return slot;
         touched = true;
-        freed.push(...card.xyzMaterials);
+        freed.push(...card.xyzMaterials.filter((c) => !(c && c.uid && sent.has(c.uid))));
         const { xyzMaterials, ...rest } = card;
         return slot && slot.card ? { ...slot, card: rest } : rest;
       });
       if (touched) changed[zone] = cleaned;
     }
-    if (!freed.length) continue;
+    if (!Object.keys(changed).length) continue;
     const graveyard = [...(changed.graveyard || board.graveyard || []), ...freed.map((c) => ({ ...c, exists: false, set: false, defensePosition: false }))];
     result = { ...result, [boardName]: { ...board, ...changed, graveyard } };
   }
