@@ -1,11 +1,14 @@
 import React, { Component } from "react"
-import { Animated, PanResponder, StyleSheet, View } from "react-native"
+import { Animated, PanResponder, StyleSheet, TouchableOpacity, View } from "react-native"
 import { FadeScaleImage } from "../ComplexComponents"
 
 // One card's large picture, with the rest of its list to either side: swipe left or right for the
 // next or previous card, or pull down to close.
 //   cards, index: the list, and the card shown; onChange(index): another card was swiped to
 //   locked: stay on this card for now (its quantity is being saved)
+//   draw(card): another picture than the card's large one (a face-down monster, one in defense)
+//   nameOf(card): what it's called aloud, when that isn't its name; hint: what swiping does, aloud
+//   onClose: left out, pulling down does nothing   onPress(card): tapping the card, if anything
 const PULL_TO_CLOSE = 10
 
 // Where a swipe ends up: the next or previous card after a fifth of the width or a quick flick.
@@ -43,7 +46,7 @@ export default class SwipeCards extends Component {
         onMoveShouldSetPanResponder: (_, g) => {
             // Which way it's going is known here: the distances start from zero again once it's granted.
             this.sideways = Math.abs(g.dx) >= Math.abs(g.dy)
-            return Math.abs(g.dx) > 6 || g.dy > 6
+            return Math.abs(g.dx) > 6 || (!!this.props.onClose && g.dy > 6)
         },
         onPanResponderGrant: () => {
             this.closed = false
@@ -51,7 +54,7 @@ export default class SwipeCards extends Component {
         },
         onPanResponderMove: (_, g) => {
             if (!this.sideways) {
-                if (g.dy > PULL_TO_CLOSE && !this.closed) { this.closed = true; this.props.onClose() }
+                if (g.dy > PULL_TO_CLOSE && !this.closed && this.props.onClose) { this.closed = true; this.props.onClose() }
                 return
             }
             if (this.props.locked) return
@@ -67,21 +70,25 @@ export default class SwipeCards extends Component {
         },
         onPanResponderTerminate: () => this.goTo(this.props.index),
     })
+    picture = (card, draw) => draw ? draw(card)
+        : <FadeScaleImage resizeMode={"contain"} source={{ uri: card.card_images[0].image_url }} style={styles.image} />
     render() {
-        const { cards, index } = this.props
+        const { cards, index, draw, onPress, hint = "Swipe for the next card in the Deck", nameOf = (card) => card.name } = this.props
         const { width } = this.state
         // The neighbours are there too, so the next picture is loaded before you swipe to it.
         const shown = width ? [index - 1, index, index + 1].filter(i => i >= 0 && i < cards.length) : []
         return (
             <View {...this.pan.panHandlers} onLayout={this.onLayout} style={styles.window}
-                accessible accessibilityRole="adjustable" accessibilityLabel={cards[index] ? cards[index].name : undefined}
-                accessibilityHint="Swipe for the next card in the Deck"
-                accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-                onAccessibilityAction={(e) => this.goTo(Math.max(0, Math.min(cards.length - 1, index + (e.nativeEvent.actionName === "increment" ? 1 : -1))))}>
+                accessible accessibilityRole="adjustable" accessibilityLabel={cards[index] ? nameOf(cards[index]) : undefined}
+                accessibilityHint={hint}
+                accessibilityActions={[{ name: "increment" }, { name: "decrement" }, ...(onPress ? [{ name: "activate" }] : [])]}
+                onAccessibilityAction={(e) => e.nativeEvent.actionName === "activate" ? onPress && onPress(cards[index]) : this.goTo(Math.max(0, Math.min(cards.length - 1, index + (e.nativeEvent.actionName === "increment" ? 1 : -1))))}>
                 <Animated.View style={[styles.row, { transform: [{ translateX: this.x }] }]}>
                     {shown.map(i => (
-                        <View key={`${cards[i].id}-${i}`} pointerEvents="none" style={[styles.card, { left: i * width, width }]}>
-                            <FadeScaleImage resizeMode={"contain"} source={{ uri: cards[i].card_images[0].image_url }} style={styles.image} />
+                        <View key={`${cards[i].id}-${i}`} pointerEvents={onPress ? "auto" : "none"} style={[styles.card, { left: i * width, width }]}>
+                            {onPress
+                                ? <TouchableOpacity activeOpacity={0.9} onPress={() => onPress(cards[i])} style={styles.touch}>{this.picture(cards[i], draw)}</TouchableOpacity>
+                                : this.picture(cards[i], draw)}
                         </View>
                     ))}
                 </Animated.View>
@@ -95,4 +102,5 @@ const styles = StyleSheet.create({
     row: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
     card: { position: "absolute", top: 0, bottom: 0 },
     image: { flex: 1, width: "100%" },
+    touch: { flex: 1 },
 })
