@@ -92,7 +92,7 @@ export default class SwipeCards extends Component {
 
 const styles = StyleSheet.create({
     window: { flex: 1, alignSelf: "stretch", overflow: "hidden" },
-    row: { ...StyleSheet.absoluteFillObject },
+    row: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
     card: { position: "absolute", top: 0, bottom: 0 },
     image: { flex: 1, width: "100%" },
 })
