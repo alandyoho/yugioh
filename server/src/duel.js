@@ -33,6 +33,7 @@
 // Players write turn, turnPlayer and phase themselves (the "Next phase" button); the server
 // adds the coin toss, the log and the result.
 
+import { banishedFaceDown } from '../shared/hidden-cards.js';
 import { isDeepStrictEqual } from 'node:util';
 import { matchGoing, matchWinningAttack, newMatch, scoreDuel } from './match.js';
 import { freshBoards } from './rematch.js';
@@ -169,7 +170,10 @@ function describeBoard(name, before, after, duel, now = Date.now()) {
   const toGraveyard = grew('graveyard');
   if (toGraveyard.length) lines.push(`${names(toGraveyard)} ${toGraveyard.length === 1 ? 'was' : 'were'} sent to ${name}'s graveyard.`);
   const banished = grew('banishedZone');
-  if (banished.length) lines.push(`${names(banished)} ${banished.length === 1 ? 'was' : 'were'} banished.`);
+  // One banished face-down isn't named: the other player reads this too.
+  const open = banished.filter((c) => !banishedFaceDown(c)), down = banished.length - open.length;
+  if (open.length) lines.push(`${names(open)} ${open.length === 1 ? 'was' : 'were'} banished.`);
+  if (down) lines.push(`${name}: ${down === 1 ? 'a card was' : `${down} cards were`} banished face-down.`);
 
   const handBefore = Array.isArray(before.hand) ? before.hand.length : 0;
   const handAfter = Array.isArray(after.hand) ? after.hand.length : 0;
@@ -208,7 +212,7 @@ function describeBoard(name, before, after, duel, now = Date.now()) {
       if (fromBanished.length) {
         // One banished face-down (Different Dimension Capsule) stays unknown.
         const was = (c) => (before.banishedZone || []).find((b) => b && sameCopy(b, c));
-        const known = fromBanished.filter((c) => !(was(c) && was(c).set)), unknown = fromBanished.length - known.length;
+        const known = fromBanished.filter((c) => !banishedFaceDown(was(c))), unknown = fromBanished.length - known.length;
         if (known.length) lines.push(`${name} added ${names(known)} from their banished cards to their hand.`);
         if (unknown) lines.push(`${name} added ${unknown === 1 ? 'a face-down banished card' : `${unknown} face-down banished cards`} to their hand.`);
       }
@@ -280,7 +284,7 @@ const EVENTS = {
   halved: (by, e) => (typeof e.name === 'string' && typeof e.target === 'string' && typeof e.self === 'string' && Number(e.atk) > 0
     ? `${by} used ${e.name.slice(0, 80)}: ${e.target.slice(0, 80)}'s ATK was halved (-${Number(e.atk)}), and ${e.self.slice(0, 80)} gained ${Number(e.atk)} ATK.` : null),
   undo: (by) => `${by} took back their last move.`,
-  declined: (by, e) => (['hand', 'graveyard'].includes(e.zone) ? `${by} declined to show their ${e.zone}.` : null),
+  declined: (by, e) => (e.zone === 'hand' ? `${by} declined to show their hand.` : e.zone === 'graveyard' ? `${by} declined to let a card be taken from their graveyard.` : null),
   equipped: (by, e) => typeof e.name === 'string' && typeof e.target === 'string'
     ? `${by} equipped ${e.name.slice(0, 80)} to ${e.target.slice(0, 80)}.` : null,
   usedCard: (by, e) => {
@@ -336,7 +340,7 @@ function describeView(room, view) {
   return `${view.by} ${VIEWABLE[view.zone](view.by === view.owner ? 'their' : `${view.owner}'s`)}.`;
 }
 
-// Requests to see the other player's hand or graveyard, from the flags the duel screens write:
+// Requests to see the other player's hand or take a card from their graveyard, from the flags the duel screens write:
 // <board>.requestingAccessTo<Zone> = { popupVisible, approved }. A request sets popupVisible on
 // the board being asked; an approval sets approved on the asking player's board.
 function describeRequests(room, previous) {
@@ -347,8 +351,10 @@ function describeRequests(room, previous) {
     for (const [flag, zone] of [['requestingAccessToHand', 'hand'], ['requestingAccessToGraveyard', 'graveyard']]) {
       const was = (previous[board] && previous[board][flag]) || {};
       const now = (room[board] && room[board][flag]) || {};
-      if (now.popupVisible && !was.popupVisible) lines.push(`${other(board)} asked to see ${owner}'s ${zone}.`);
-      if (now.approved && !was.approved) lines.push(`${other(board)} let ${owner} see their ${zone}.`);
+      // Anyone may look through a Graveyard, so a request there is to take a card out of it.
+      const takes = zone === 'graveyard';
+      if (now.popupVisible && !was.popupVisible) lines.push(`${other(board)} asked to ${takes ? 'take a card from' : 'see'} ${owner}'s ${zone}.`);
+      if (now.approved && !was.approved) lines.push(`${other(board)} let ${owner} ${takes ? 'take a card from' : 'see'} their ${zone}.`);
     }
   }
   return lines;

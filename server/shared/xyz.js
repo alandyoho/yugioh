@@ -35,7 +35,7 @@ export function useStandIns({ mine, theirs, used, me, turn }) {
       const f = cardIn(own.m1[x.index]);
       own = { ...put(own, 'm1', x.index, { ...f, standInTurn: turn, xyzMaterials: f.xyzMaterials.filter((_, k) => k !== x.material) }), graveyard: [...own.graveyard, leaving(x.card)] };
     } else {
-      own = { ...own, hand: own.hand.filter((c) => !(c && sameCopy(c, x.card))), banishedZone: [...(own.banishedZone || []), { ...leaving(x.card), faceDown: true }] };
+      own = { ...own, hand: own.hand.filter((c) => !(c && sameCopy(c, x.card))), banishedZone: [...(own.banishedZone || []), { ...leaving(x.card), set: true }] };
       const b = x.side === 'mine' ? own : foe, world = cardIn(b.st[x.at]);
       const marked = put(b, 'st', x.at, { ...world, overrideTurns: { ...(world.overrideTurns || {}), [me]: turn } });
       if (x.side === 'mine') own = marked; else foe = marked;
