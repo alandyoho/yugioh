@@ -59,7 +59,7 @@ export default {
   'Past Image': { effects: [spell('If you control a face-up Psychic monster: Target 1 monster your opponent controls; banish it. During the next Standby Phase, it returns in the same battle position.', [
     move(pick('monsters', 'theirs', M, { target: true }), 'banished', { comesBack: { when: 'standby', keepPosition: true } })], { boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, race: 'Psychic' } }] })] },
   'Worm Solid': some('If your opponent takes Battle Damage from attacking', [effect('If your opponent takes Battle Damage from attacking this card: Destroy 1 Spell or Trap Card your opponent controls at the end of the Damage Step.', [
-    destroy(pick('spelltraps', 'theirs', CARD))], { whenText: 'if your opponent takes Battle Damage from attacking this card', noResponse: true })]),
+    destroy(pick('spelltraps', 'theirs', CARD, { target: true }))], { whenText: 'if your opponent takes Battle Damage from attacking this card', noResponse: true })]),
   'Oath of Companionship': { effects: [spell('If you control no monsters that were Special Summoned from the Extra Deck: Target 1 face-up monster your opponent controls that was Special Summoned from the Extra Deck; take control of it until the End Phase.', [
     move(target('theirs', { fromExtra: true }), 'field', { control: true, position: 'keep', untilEndPhase: true })], { boardNeeds: [{ side: 'mine', none: true, filter: { ...M, fromExtra: true } }] })] },
   'Hero Medal': { effects: [effect("If this Set card is destroyed and sent to the Graveyard by your opponent's card effect: Shuffle it into the Deck, then draw 1 card.", [

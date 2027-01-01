@@ -912,7 +912,7 @@ export function applyDependsRule(previous, next) {
     const pa2 = out.duel.pendingAttack;
     if (pa2 && pa2.attackerId != null && !pa2.lockSpellTraps) {
       const attacker = BOARDS.map((b) => ((out[b] && out[b].m1) || []).map(cardIn).find((c) => isIt(c, pa2.attackerUid || pa2.attackerId))).find(Boolean);
-      if (isFaceUp(attacker) && ((!attacker.negated && ATTACK_LOCK.test(attacker.desc || '')) || attackLockOf(attacker, ...(pa2.by === out.host ? [out.hostBoard, out.guestBoard] : [out.guestBoard, out.hostBoard])))) out = { ...out, duel: { ...out.duel, pendingAttack: { ...pa2, lockSpellTraps: true } } };
+      if (isFaceUp(attacker) && ((!attacker.negated && !geminiAsleep(attacker) && ATTACK_LOCK.test(attacker.desc || '')) || attackLockOf(attacker, ...(pa2.by === out.host ? [out.hostBoard, out.guestBoard] : [out.guestBoard, out.hostBoard])))) out = { ...out, duel: { ...out.duel, pendingAttack: { ...pa2, lockSpellTraps: true } } };
     }
     const paT = out.duel.pendingAttack;
     if (paT && paT.attackerId != null && !paT.lockTraps) {

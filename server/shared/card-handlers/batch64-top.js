@@ -95,7 +95,7 @@ export default {
   // ---- moves ----
   'Space Cyclone': { effects: [spell('Detach 1 Xyz Material from a monster on the field.', [{ do: 'detach', n: 1, pick: pick('monsters', 'either', { ...UP, frame: 'xyz', hasMaterial: true }) }])] },
   'Psychic Trigger': { effects: [spell("Activate only while your LP is lower than your opponent's: Banish 2 Psychic monsters from your Graveyard, and draw 2 cards.", [
-    move(pick(GY, 'mine', { ...M, race: 'Psychic' }, { n: 2 }), 'banished'), { do: 'draw', n: 2 }], { boardNeeds: [{ lpLower: true }] })] },
+    move(pick(GY, 'mine', { ...M, race: 'Psychic' }, { n: 2, target: true }), 'banished'), { do: 'draw', n: 2, ifDone: true }], { boardNeeds: [{ lpLower: true }, { pile: GY, min: 2, filter: { ...M, race: 'Psychic' } }] })] },
   'Vylon Polytope': { effects: [spell('Target any number of "Vylon" Monster Cards you control that are Equip Cards; Special Summon them in Defense Position, but banish them when they leave the field.', [
     summon(pick('spelltraps', 'mine', { ...UP, named: 'Vylon' }, { n: MANY, upTo: true, target: true }), 'defense', { banishOnLeave: true })])] },
   Snapdragon: { effects: [effect("When this card is sent to the Graveyard: Banish 1 random card from your opponent's hand, until the End Phase.", [

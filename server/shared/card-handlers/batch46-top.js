@@ -3,6 +3,7 @@ import { SELF, pick, target, all, battled, move, summon, stats, lp, detach, effe
 
 const M = { kind: 'monster' };
 const GY = 'graveyard';
+const UP = { ...M, faceUp: true };
 const MAIN = { timing: { turn: 'mine', phases: ['main1', 'main2'] } };
 const cost = { cost: true };
 const inHand = { ...SELF, from: ['hand'] };
@@ -57,8 +58,10 @@ export default {
     detach(), stats('self', 1, 1, null, { tally: 'foeXyzAtk' })], { ...once(), timing: { turn: 'opponent', phases: ['main1', 'main2'] } })]),
   'Synchro Gift': { effects: [spell("Select 2 face-up monsters you control (1 Synchro Monster and 1 non-Synchro Monster). Until the End Phase of this turn, reduce the ATK of the Synchro Monster to 0, and the other monster gains ATK equal to the Synchro Monster's original ATK.", [
     stats(target('mine', { frame: 'synchro' }), 0, 0, 'turn', { set: { atk: 0 } }), stats(target('mine', { notFrame: 'synchro' }), 0, 0, 'turn', gain('last', { original: true }))])] },
-  'Karakuri Gold Dust': { effects: [spell('Activate only during the Battle Phase. Select 2 face-up "Karakuri" monsters in Attack Position. Change 1 of the selected monsters to Defense Position, and the other gains ATK equal to the ATK of the monster changed to Defense Position, until the End Phase.', [
-    { do: 'position', pick: target('mine', { named: 'Karakuri', attackPosition: true }), to: 'defense' }, stats(target('mine', { named: 'Karakuri', attackPosition: true }), 0, 0, 'turn', gain('last'))], { timing: { phases: ['battle'] } })] },
+  'Karakuri Gold Dust': { effects: [spell('Activate only during the Battle Phase. Target 2 face-up "Karakuri" monsters in Attack Position; change 1 to Defense Position, and the other gains ATK equal to its ATK until the End Phase.', [
+    { do: 'position', pick: pick('monsters', 'either', { ...UP, named: 'Karakuri', attackPosition: true }, { target: true }), to: 'defense' },
+    stats(pick('monsters', 'either', { ...UP, named: 'Karakuri', attackPosition: true }, { target: true }), 0, 0, 'turn', { equal: { of: 'last', stats: ['atk'], from: ['atk'], sign: 1 } })], { timing: { phases: ['battle'] },
+    boardNeeds: [{ side: 'either', min: 2, filter: { ...UP, named: 'Karakuri', attackPosition: true } }] })] },
   'Photon Booster': { effects: [spell('Target 1 Level 4 or lower LIGHT monster on the field, except a Token; the ATK of all monsters on the field with its name become 2000, until the end of this turn.', [
     { do: 'choose', pick: target('either', { attribute: 'LIGHT', levelMax: 4, notFrame: 'token' }) }, stats({ ...all('monsters', 'either', { faceUp: true }), nameOfLast: true }, 0, 0, 'turn', { set: { atk: 2000 } })])] },
   'Mist Condor': some(['You can Special Summon this card from your hand', "If you do, this card's ATK"], [effect('You can Special Summon this card from your hand by returning 1 face-up "Mist Valley" monster you control to the hand. If you do, this card\'s ATK becomes 1700.', [

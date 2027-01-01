@@ -1,7 +1,7 @@
 import { madeWithDjinn, DISSERERE } from './ritual-grants.js';
 import { sameCopy, isIt, hasIt, copyKey } from './copies.js';
 import { simpleAttackProblems, simpleDirect, notTargeted, notTargetedBy, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
-import { matchesFilter, isEffectMonster, inGroup } from './card-actions.js';
+import { matchesFilter, isEffectMonster, inGroup, geminiWaiting } from './card-actions.js';
 import { shieldFor, vanishes, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
 export { mustAttack };
@@ -118,6 +118,7 @@ const WORDINGS = [
   ['canAttackDirectly', /^This monster attacks your opponent's Life Points directly$/i],
   // Asura Priest, Berserk Dragon, Ultimate Tyranno: "This card can attack all monsters your opponent
   // controls once each." (attacksAllowed, attackProblems).
+  ['attacksTwice', /^This card can attack twice during (?:each|the same) Battle Phase$/i],
   ['attacksAllOnce', /^This card can attack all monsters your opponent controls,? once each$/i],
   // Elemental HERO Wildedge.
   ['attacksAllOnce', /^This card can attack every monster your opponent controls \(one attack on each monster per Battle Phase\)?$/i],
@@ -175,7 +176,7 @@ const WORDINGS = [
   ['piercing', /^(?:If this card attacks a Defense Position monster, inflict (?:piercing )?battle damage(?: to your opponent)?|During battle between this attacking card and a Defense Position monster whose DEF is lower than the ATK of this card, inflict the difference as Battle Damage to your opponent|This card inflicts piercing battle damage(?: to your opponent)?)$/i],
   // Number 92: Heart-eartH Dragon: "your opponent takes any battle damage you would have taken from
   // battles involving this card".
-  ['reflectBattleDamage', /^(?:Y|y)our opponent takes any battle damage you would have taken from battles involving this card(?: instead)?$/],
+  ['reflectBattleDamage', /^(?:Y|y)our opponent takes (?:any|all) battle damage (?:that )?you would have taken from (?:battles|a battle) involving this card(?: instead)?$/i],
   // Relinquished (while it has a monster equipped), Number C96: the damage you take, your opponent takes too.
   ['echoBattleDamage', /^While equipped with that monster, any battle damage you take from battles involving this card inflicts equal effect damage to your opponent$/i, () => 'equipped'],
   // Chthonian Soldier.
@@ -462,7 +463,8 @@ export function rulesOf(card) {
 
 // The restrictions a card's own text always gives it: { kind: true | value }.
 const ACTIVATED = /: (?:You can|Discard|Detach|Target)\b/;
-export const restrictionsOf = (card) => rulesOf(card).always;
+// (A Gemini monster on the field that hasn't been Gemini Summoned has none of its effects yet.)
+export const restrictionsOf = (card) => (geminiWaiting(card) ? {} : rulesOf(card).always);
 
 const cardIn = (z) => (z && z.card ? z.card : z);
 const faceUp = (card) => !!(card && card.exists && !card.set);
@@ -503,7 +505,7 @@ function holds(when, card, ctx) {
 // What holds for this card now: its unconditional restrictions and the conditional ones whose
 // condition holds. ctx: { own, other }, the boards of the card's controller and the other player.
 export function inPlay(card, ctx) {
-  if (!card) return {};
+  if (!card || geminiWaiting(card)) return {};
   const { always, conditional } = rulesOf(card);
   if (!conditional.length) return always;
   const out = { ...always };
@@ -609,7 +611,7 @@ export function equipSavesFromBattle(monster, boards) {
 
 // Big Bang Shot, Fairy Meteor Crush, Thorn of Malice: "If the equipped monster attacks a Defense
 // Position monster, inflict piercing battle damage to your opponent." The face-up equip, or null.
-export const EQUIP_PIERCING = /also if it attacks a Defense Position monster, inflict piercing battle damage|During battle, when it attacks a Defense Position monster whose DEF is lower than the ATK of the equipped monster, inflict the difference|When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card|it) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
+export const EQUIP_PIERCING = /that monster's original ATK becomes 2000, and if it attacks a Defense Position monster, inflict piercing|also if it attacks a Defense Position monster, inflict piercing battle damage|During battle, when it attacks a Defense Position monster whose DEF is lower than the ATK of the equipped monster, inflict the difference|When the equipped "Gradius" attacks with an ATK that is higher than the DEF of a Defense Position monster, inflict the difference|(?:^|\.\s+)If (?:the equipped monster|a monster equipped with this card|it) attacks a Defense Position monster, inflict piercing (?:battle )?damage(?: to your opponent)?\b/i;
 export function equipGivesPiercing(monster, boards) {
   if (!monster) return null;
   for (const board of boards) {
@@ -1342,6 +1344,7 @@ export function tributeBlock(card, use, summoning) {
 // "If this attacking card destroys an opponent's monster by battle: It can make a second attack in
 // a row" (Black Luster Soldier - Envoy of the Beginning), which only the player can judge.
 export const MATERIAL_ATTACKS = /this card can attack your opponent's monsters a number of times equal to the number of Fusion Materials used for its Fusion Summon/i;
+const TWICE_EACH = /(?:^|[.●]\s+|\n)This card can attack twice during (?:each|the same) Battle Phase/;
 export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   const card = cardIn(slot);
   if (!card) return 1;
@@ -1355,12 +1358,14 @@ export function attacksAllowed(slot, { always = false, turn = null } = {}) {
   if (!card.negated && /maximum number of attacks per Battle Phase equals the number of non-Tuner monsters used as its Synchro Material/i.test(String(card.desc || ''))) return Math.max(1, (card.materialsUsed || []).filter((m) => m && !m.tuner).length);
   // Chimeratech Overdragon: as many times as it had Fusion Materials.
   if (!card.negated && MATERIAL_ATTACKS.test(String(card.desc || '')) && (card.materialsUsed || []).length) return card.materialsUsed.length;
-  if (card.negated) return 1;
+  if (card.negated || geminiWaiting(card)) return 1;
   // Arcana Force EX - The Dark Ruler: only when its coin came up heads.
   if (card.name === 'Arcana Force EX - The Dark Ruler') return card.arcana === 'heads' ? 2 : 1;
   const text = String(card.desc || '');
   if (/This card can attack 3 times during each Battle Phase/.test(text)) return 3; // Hydra Viper
   if (/(?:This card can|Can) make a second attack during each Battle Phase/.test(text)) return 2;
+  // Darkness Destroyer, Wattmole; Chthonian Emperor Dragon ("the same Battle Phase").
+  if (TWICE_EACH.test(text)) return 2;
   // "can attack all monsters your opponent controls once each": up to one attack on each of them
   // (attackProblems keeps the rest to monsters it hasn't battled this turn).
   if (/This card can attack (?:all monsters your opponent controls,? once each|all face-up LIGHT monsters your opponent controls once each|every monster your opponent controls)/i.test(text) || card.sweeps || (card.waveTurn != null && card.waveTurn === turn)) return 5;

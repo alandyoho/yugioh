@@ -50,7 +50,7 @@ export default {
   'Ironhammer the Giant': some('If you control "D.D. Esper Star Sparrow"', [effect('If you control "D.D. Esper Star Sparrow", "Beast-Warrior Puma" and "Phoenix Beast Gairuda", you can Special Summon this card from your hand.', [summon(inHand)],
     { from: ['hand'], ...MAIN, boardNeeds: ['D.D. Esper Star Sparrow', 'Beast-Warrior Puma', 'Phoenix Beast Gairuda'].map((n) => need({ names: [n] })) })]),
   'Unicorn Beacon': { effects: [spell('Banish 1 card in your hand; Special Summon 1 banished Level 5 or lower Beast or Winged Beast monster in Attack Position.', [
-    move(pick('hand', 'mine', CARD), 'banished', cost), summon(pick('banished', 'mine', { ...M, levelMax: 5, anyOf: [{ race: 'Beast' }, { race: 'Winged Beast' }] }, { notLast: true }), 'attack')])] },
+    move(pick('hand', 'mine', CARD), 'banished', cost), summon(pick('banished', 'either', { ...M, levelMax: 5, anyOf: [{ race: 'Beast' }, { race: 'Winged Beast' }] }, { notLast: true }), 'attack')])] },
   'Overlay Owl': { effects: [effect('Once per turn: You can pay 600 Life Points; detach 1 Xyz Material from a monster on the field.', [
     lp('me', -600, cost), { do: 'detach', n: 1, pick: pick('monsters', 'either', { ...UP, frame: 'xyz', hasMaterial: true }) }], { ...once(), ...MAIN })] },
   'Worm Prince': some('Destroy this card during the End Phase if', [effect('During the End Phase, if you do not control another Reptile "Worm" monster: Destroy this card.', [destroy(SELF)],
