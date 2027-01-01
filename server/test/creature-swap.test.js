@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRoomRules } from '../src/rules.js';
+import { applyDuelRules } from '../src/duel.js';
+import { findTriggers } from '../shared/triggers.js';
+import { nextPosition, positionProblems } from '../shared/position.js';
 import { parseActions } from '../shared/card-actions.js';
 import { swapProblem, choiceFor } from '../shared/creature-swap.js';
 import { handTrapOffer } from '../shared/hand-traps.js';
@@ -104,4 +107,40 @@ test('a monster that leaves the other field and is Special Summoned to this one 
   next.hostBoard.m1[2] = { ...start.guestBoard.m1[1], specialSummoned: true, arrived: 'new' };
   next.guestBoard.m1[1] = blank();
   assert.equal(specialsOf(applyRoomRules(start, next), 'ann'), 1);
+});
+
+test('a monster taken face-down: not this turn, a Flip Summon the next, and never called a Set', () => {
+  const taken = mon('Strong', 'bob', { set: true, defensePosition: true, setTurn: 2, controlTaken: true, noPositionTurn: 3 });
+  const duel = (turn) => ({ turn, turnPlayer: 'ann', phase: 'main1', attacks: [] });
+  assert.match(positionProblems(taken, 1, duel(3), 'ann').join(' '), /Creature Swap/);
+  assert.deepEqual(positionProblems(taken, 1, duel(5), 'ann'), []);
+  const flipped = nextPosition(taken);
+  assert.equal(flipped.flipSummon, true);
+  assert.equal(flipped.card.set, false);
+  assert.equal(flipped.card.controlTaken, true);
+
+  const before = { host: 'ann', opponent: 'bob', hostBoard: board(), guestBoard: board(), duel: { startedAt: 1, ...duel(3), result: null, log: [] } };
+  const after = structuredClone(before);
+  after.hostBoard.m1[1] = taken;
+  const log = applyDuelRules(before, after).duel.log.map((l) => l.text);
+  assert.ok(log.includes('ann took control of a face-down monster.'), log.join('\n'));
+  assert.ok(!log.some((t) => /set a monster|Strong/.test(t)), log.join('\n'));
+});
+
+test("flipping a monster you took offers its FLIP effect; taking a face-up one doesn't", () => {
+  const bug = { ...mon('Man-Eater Bug', 'bob', { type: 'Flip Effect Monster', set: true, defensePosition: true, controlTaken: true }), uid: 'bug', desc: 'FLIP: Target 1 monster on the field; destroy that target.' };
+  const before = { host: 'ann', opponent: 'bob', hostBoard: board(), guestBoard: board(), duel: { startedAt: 1, turn: 5, turnPlayer: 'ann', phase: 'main1', log: [] } };
+  before.hostBoard.m1[2] = bug;
+  before.guestBoard.m1[4] = { ...mon('Gemini Elf', 'bob'), uid: 'elf' };
+  const after = structuredClone(before);
+  after.hostBoard.m1[2] = nextPosition(bug).card;
+  const found = findTriggers(before, after, { me: 'ann', board: 'hostBoard' });
+  assert.deepEqual(found.map((f) => [f.card.name, f.what, f.self.index]), [['Man-Eater Bug', 'was flipped face-up', 2]]);
+  // Its owner isn't offered it.
+  assert.deepEqual(findTriggers(before, after, { me: 'bob', board: 'guestBoard' }), []);
+  // Control of a face-up one changing is neither a flip nor a Summon.
+  const given = structuredClone(before), taken = structuredClone(before);
+  given.hostBoard.m1[2] = blank(); given.guestBoard.m1[3] = { ...bug, set: false, defensePosition: false, controlTaken: false };
+  taken.hostBoard.m1[2] = { ...bug, set: false, defensePosition: false };
+  assert.deepEqual(findTriggers(given, taken, { me: 'ann', board: 'hostBoard' }), []);
 });
