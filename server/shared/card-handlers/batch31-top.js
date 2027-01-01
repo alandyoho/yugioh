@@ -51,9 +51,9 @@ export default {
   'Lair Wire': some(['Banish 1 Insect-Type monster from your Graveyard and select', 'Destroy the selected monster'], [spell('Remove from play 1 Insect-Type monster from your Graveyard; destroy 1 monster your opponent controls.', [
     move(pick(GY, 'mine', { ...M, race: 'Insect' }), 'banished', cost), destroy(pick('monsters', 'theirs', M, { target: true }))])]),
   'Daigusto Gulldos': some('Once per turn: You can shuffle 2 "Gusto"', [effect('Once per turn: You can shuffle 2 "Gusto" monsters from your Graveyard into the Main Deck to target 1 face-up monster your opponent controls; destroy that target.', [
-    move(pick(GY, 'mine', { ...M, named: 'Gusto' }, { n: 2 }), 'deck', cost), destroy(target('theirs'))], { ...once(), ...MAIN })]),
+    move(pick(GY, 'mine', { ...M, named: 'Gusto', mainDeck: true }, { n: 2 }), 'deck', cost), destroy(target('theirs'))], { ...once(), ...MAIN })]),
   'Lavalval Dragon': some('You can shuffle 2 "Laval"', [effect('You can shuffle 2 "Laval" monsters from your Graveyard into your Main Deck to target 1 card your opponent controls; return it to the hand.', [
-    move(pick(GY, 'mine', { ...M, named: 'Laval' }, { n: 2 }), 'deck', cost), move(pick(['monsters', 'spelltraps'], 'theirs', CARD, { target: true }), 'hand')], MAIN)]),
+    move(pick(GY, 'mine', { ...M, named: 'Laval', mainDeck: true }, { n: 2 }), 'deck', cost), move(pick(['monsters', 'spelltraps'], 'theirs', CARD, { target: true }), 'hand')], MAIN)]),
   'Laval Lakeside Lady': some('If this card is in your Graveyard and you have 3', [effect('If you have 3 or more "Laval" monsters with different names in your Graveyard: You can banish this card and 1 other "Laval" monster from your Graveyard to target 1 Set card your opponent controls; destroy that target.', [
     move(inGY, 'banished', cost), move(pick(GY, 'mine', { ...M, named: 'Laval' }), 'banished', cost), destroy(pick(['monsters', 'spelltraps'], 'theirs', { ...CARD, faceDown: true }, { target: true }))], { from: [GY], ...MAIN, boardNeeds: [{ pile: GY, min: 3, distinct: true, filter: { ...M, named: 'Laval' } }] })]),
   'Assault Mercenary': some('Once per turn, you can return 1 "Assault Mode', [effect('Once per turn, you can return 1 "Assault Mode Activate" from your hand or Graveyard to the Deck to destroy 1 Spell or Trap Card your opponent controls.', [
@@ -76,14 +76,14 @@ export default {
 
   // Special Summons.
   'Chronomaly City Babylon': some('Once per turn: You can banish 1 "Chronomaly"', [spell('Once per turn: You can banish 1 "Chronomaly" monster from your Graveyard, then target 1 "Chronomaly" monster in your Graveyard with the same Level as the banished monster; Special Summon it.', [
-    move(pick(GY, 'mine', { ...M, named: 'Chronomaly' }), 'banished', cost), summon(pick(GY, 'mine', { ...M, named: 'Chronomaly' }, { target: true, sameLevelAsLast: true }))], { ...once(), ...MAIN })]),
+    move(pick(GY, 'mine', { ...M, named: 'Chronomaly', notFrame: 'xyz' }), 'banished', cost), summon(pick(GY, 'mine', { ...M, named: 'Chronomaly', notFrame: 'xyz' }, { target: true, sameLevelAsLast: true }))], { ...once(), ...MAIN })]),
   'Umbral Horror Ghost': some('During your Main Phase: You can Special Summon this card', [effect('During your Main Phase: You can Special Summon this card and 1 Level 4 or lower Fiend-Type monster from your hand.', [
     summon(inHand), summon(pick('hand', 'mine', { ...M, race: 'Fiend', levelMax: 4 }))], { from: ['hand'], ...hard(), ...MAIN })]),
   'Foolish Revival': some("Select 1 monster from your opponent's Graveyard", [spell("Target 1 monster in your opponent's Graveyard; Special Summon it in face-up Defense Position on your opponent's side of the field.", [
     summon(pick(GY, 'theirs', M, { target: true }), 'defense', { toTheirs: true })])]),
-  'Revival Gift': some(['Select 1 Tuner monster from your Graveyard', 'Its effects are negated'], [spell('Target 1 Tuner monster in your Graveyard; Special Summon it, but its effects are negated.', [
-    summon(pick(GY, 'mine', { ...M, frame: 'tuner' }, { target: true }), null, { negateSummoned: true })])]),
-  "Viper's Rebirth": some(['If all monsters in your Graveyard are Reptile-Type', 'Special Summon it', 'Destroy it during the End Phase'], [spell('If all monsters in your Graveyard are Reptile-Type: Target 1 non-Tuner monster in your Graveyard; Special Summon it, but destroy it during the End Phase.', [
+  'Revival Gift': { effects: [spell('Target 1 Tuner monster in your Graveyard; Special Summon it, but its effects are negated, and Special Summon 2 "Gift Fiend Tokens" to your opponent\'s side of the field.', [
+    summon(pick(GY, 'mine', { ...M, frame: 'tuner' }, { target: true }), null, { negateSummoned: true }),
+    { do: 'token', n: 2, side: 'theirs', token: { name: 'Gift Fiend Token', race: 'Fiend', attribute: 'DARK', level: 3, atk: 1500, def: 1500 }, position: null }])] },  "Viper's Rebirth": some(['If all monsters in your Graveyard are Reptile-Type', 'Special Summon it', 'Destroy it during the End Phase'], [spell('If all monsters in your Graveyard are Reptile-Type: Target 1 non-Tuner monster in your Graveyard; Special Summon it, but destroy it during the End Phase.', [
     summon(pick(GY, 'mine', { ...M, notTuner: true }, { target: true }), null, { endPhase: 'destroy' })], { boardNeeds: [{ pile: GY, none: true, filter: { ...M, notRace: 'Reptile' } }] })]),
   'Bujincarnation': some(['If your opponent controls a monster and you control no monsters: Target 1 "Bujin"', 'They cannot be used as Xyz Material'], [spell('If your opponent controls a monster and you control no monsters: Target 1 "Bujin" monster in your Graveyard and 1 of your banished "Bujin" monsters; Special Summon both targets.', [
     summon(pick(GY, 'mine', { ...M, named: 'Bujin' }, { target: true })), summon(pick('banished', 'mine', { ...M, named: 'Bujin' }, { target: true })),
@@ -104,7 +104,7 @@ export default {
   'Bee List Soldier': some('You can Tribute this card and 1 face-up Insect', [effect('You can Tribute this card and 1 face-up Insect monster, except "Bee List Soldier"; draw 2 cards.', [
     move(pick('monsters', 'mine', { ...UP, race: 'Insect', except: 'Bee List Soldier' }), GY, { cost: true, tribute: true }), move(SELF, GY, { cost: true, tribute: true }), draw(2)], MAIN)]),
   'Infestation Infection': some('Once per turn: You can shuffle 1 "lswarm"', [spell('Once per turn: You can shuffle 1 "lswarm" monster from your hand or field into the Main Deck; add 1 "lswarm" monster from your Deck to your hand.', [
-    move(pick(['hand', 'monsters'], 'mine', { ...M, named: 'lswarm' }), 'deck', cost), move(pick('deck', 'mine', { ...M, named: 'lswarm' }), 'hand')], { ...once(), ...MAIN })]),
+    move(pick(['hand', 'monsters'], 'mine', { ...M, named: 'lswarm', mainDeck: true }), 'deck', cost), move(pick('deck', 'mine', { ...M, named: 'lswarm' }), 'hand')], { ...once(), ...MAIN })]),
   'Psychic Path': some(['Pay 800 Life Points and select up to 2', 'Add them to your hand'], [spell('Pay 800 Life Points; add up to 2 of your removed from play Psychic-Type monsters to your hand.', [
     lp('me', -800, cost), move(pick('banished', 'mine', { ...M, race: 'Psychic' }, { n: 2, upTo: true, target: true }), 'hand')])]),
   'Genetic Woman': some(['Once per turn, you can pay 1000 Life Points', 'Add it to your hand'], [effect('Once per turn, you can pay 1000 Life Points; add 1 of your removed from play Psychic-Type monsters to your hand.', [

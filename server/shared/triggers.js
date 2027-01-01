@@ -616,7 +616,7 @@ export function findTriggers(before, after, { me, board }) {
     if (isIt(attacker, attack.attackerId) && lost > 0) {
       const direct = attack.targetId == null;
       const battled = direct ? null : locate(after, attack.targetId, board, other);
-      add(attacker, 'battleDamage', { zone: 'monsters', index: attack.attackerIndex, ...(battled ? { battled } : {}) }, `inflicted ${lost} battle damage`, (e) => !e.direct || direct);
+      add(attacker, 'battleDamage', { zone: 'monsters', index: attack.attackerIndex, ...(battled ? { battled } : {}) }, `inflicted ${lost} battle damage`, (e) => (!e.direct || direct) && !(e.notDirect && direct));
     }
     // Robbin' Goblin: your face-up cards that happen each time one of your monsters does it.
     const hitter = on((was.m1 || [])[attack.attackerIndex]);
@@ -667,7 +667,7 @@ export function findTriggers(before, after, { me, board }) {
       && (!e.lostLast || [card.destroyedTurn, card.killedBy && card.killedBy.turn].some((t) => t != null && Number(t) === nsDuel.turn - 1))
       && (!e.sentLast || (!!card.sentBy && !!card.wentToGrave && card.wentToGrave.turn === card.sentBy.turn && card.sentBy.turn >= nsDuel.turn - 2 && new RegExp(e.sentLast.type).test(card.sentBy.type || '') && card.sentBy.race === e.sentLast.race))
       // Skystarray: it hit directly this turn. Dark Lucius: in your next turn after it destroyed a monster by battle.
-      && (!e.hitNow || card.hitDirect === nsDuel.turn) && (!e.slewLast || (card.slewTurn != null && nsDuel.turn > card.slewTurn && nsDuel.turn <= card.slewTurn + 2))
+      && (!e.hitNow || card[e.hitNow === 'any' ? 'hitTurn' : 'hitDirect'] === nsDuel.turn) && (!e.slewLast || (card.slewTurn != null && nsDuel.turn > card.slewTurn && nsDuel.turn <= card.slewTurn + 2))
       // Poison Chain: "if you did not attack" (in your own turn, every battle is one of your attacks).
       && (!e.noAttacksNow || !battledIds.length)
       && (!e.lastTurnSummoned || (card.summonedTurn != null && card.summonedTurn === nsDuel.turn - 1))

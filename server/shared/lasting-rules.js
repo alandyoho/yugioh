@@ -178,6 +178,8 @@ const READERS = [
   // Amazoness Queen: ""Amazoness" monsters you control cannot be destroyed by battle." Substitoad,
   // The Lady in Wight ("... cannot be destroyed by battle and are unaffected by Spell/Trap effects"
   // is read for battle only when that's all of it), Aegis-style "by battle or card effects".
+  // Token Stampede (the ATK is stat-rules.js's).
+  [/^All Tokens in Attack Position gain 1000 ATK, also they cannot be destroyed by battle$/i, () => ({ kind: 'protect', filter: { kind: 'monster', frame: 'token', attackPosition: true }, who: 'both', words: 'Tokens in Attack Position', noBattleDestroy: true, noEffectDestroy: false, untargetable: false, byOpponent: false })],
   [/^(.+?) cannot be destroyed by battle( or (?:by )?card effects?)?$/i, (m) => {
     const s = subject(m[1]);
     return s && { kind: 'protect', ...s, noBattleDestroy: true, noEffectDestroy: !!m[2], untargetable: false, byOpponent: false };

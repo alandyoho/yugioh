@@ -86,7 +86,7 @@ export default {
   'Wave-Motion Inferno': some('You can send this face-up card', [effect('You can send this face-up card from the field to the Graveyard to send all cards from your hand to the Graveyard.', [
     move({ ...SELF, from: ['spelltraps'] }, GY, cost), move(all('hand', 'mine', CARD), GY)], { from: ['spelltraps'], ...MAIN })]),
   // ---- the Fire Fists Set a Fire Formation ----
-  'Brotherhood of the Fire Fist - Swallow': some('When this card is Normal or Special Summoned', [effect('When this card is Normal or Special Summoned: You can Set 1 "Fire Formation" Trap Card directly from your Deck.', [setFrom('trap', 'Fire Formation')], { trigger: 'summoned', how: 'all' })]),
+  'Brotherhood of the Fire Fist - Swallow': some('When this card is Normal or Special Summoned', [effect('When this card is Normal or Special Summoned: You can Set 1 "Fire Formation" Trap Card directly from your Deck.', [setFrom('trap', 'Fire Formation')], { trigger: 'summoned', how: 'any' })]),
   // ---- destroy and return ----
   'X-Saber Uruz': some('When this card destroys an opponent', [effect("When this card destroys an opponent's monster by battle and sends it to the Graveyard, you can Tribute this card to return the destroyed card to the top of its owner's Deck.", [move(SELF, GY, tribute), move(killed, 'deck', { top: true })], kills)]),
   'Tribe-Shocking Virus': some('Once per turn: You can banish 1 monster', [effect('Once per turn: You can banish 1 monster from your hand; destroy all face-up monsters on the field with the same Type as that monster.', [

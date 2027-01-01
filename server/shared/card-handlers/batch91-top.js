@@ -16,7 +16,7 @@ const ice = (enough) => effect(`When this card is Summoned: Place Ice Counters e
   trigger: 'summoned', how: 'any', boardNeeds: [{ side: 'theirs', min: 1, filter: UP }, ...(enough ? [{ side: 'mine', min: 2, filter: { ...UP, attribute: 'WATER' } }] : [])] /* this card is the third */, choice: 'ice' });
 const resort = (field) => spell(`When your opponent's monster declares an attack${field ? ' and they have a face-up Field Spell' : ''}: You can activate 1 "Ancient City - Rainbow Ruins" from your Deck.${field ? ' They can draw 1 card.' : ''}`, [
   { do: 'fieldSpell', pick: pick('deck', 'mine', { kind: 'spell', names: ['Ancient City - Rainbow Ruins'] }), say: 'Activate 1 "Ancient City - Rainbow Ruins" from your Deck' },
-  ...(field ? [{ do: 'drawTheirs', n: 1 }] : [])], {
+  ...(field ? [{ do: 'theirStep', theyMay: true, step: { do: 'draw', n: 1 }, say: 'Your opponent can draw 1 card' }] : [])], {
   whenText: "when an opponent's monster declares an attack", boardNeeds: [field ? { ...FIELD, min: 1 } : { ...FIELD, none: true }] });
 
 export default {

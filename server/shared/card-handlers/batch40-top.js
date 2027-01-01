@@ -44,7 +44,7 @@ export default {
   'Aquamirror Illusion': { effects: [spell('Special Summon 1 "Gishki" Ritual Monster from your hand. It cannot attack, and is returned to the hand during the End Phase.', [
     summon(pick('hand', 'mine', { ...M, named: 'Gishki', frame: 'ritual' }), null, { noAttack: true, endPhase: 'hand' })])] },
   'Evolsaur Vulcano': some(['When this card is Special Summoned by the effect', 'It cannot declare an attack'], [effect('When this card is Special Summoned by the effect of an "Evoltile" monster: You can target 1 "Evolsaur" monster in your Graveyard; Special Summon that target. It cannot declare an attack.', [
-    summon(pick(GY, 'mine', { ...M, named: 'Evolsaur' }, { target: true }), null, { noAttack: true })], { whenText: 'when this card is Special Summoned by the effect of an "Evoltile" monster' })]),
+    summon(pick(GY, 'mine', { ...M, named: 'Evolsaur' }, { target: true }), null, { neverAttacks: true })], { whenText: 'when this card is Special Summoned by the effect of an "Evoltile" monster' })]),
   'Radius, the Half-Moon Dragon': some(['If your opponent controls a face-up Xyz', "If you do, this card's Level becomes 8"], [effect("If your opponent controls a face-up Xyz Monster, you can Special Summon this card (from your hand). If you do, this card's Level becomes 8.", [
     summon(inHand, null, { levelOnSummon: 4 })], { from: ['hand'], boardNeeds: [{ side: 'theirs', min: 1, filter: { ...UP, frame: 'xyz' } }], ...MAIN })]),
   'Zenmailfunction': { effects: [spell('Target 1 "Wind-Up" monster in your Graveyard; Special Summon it in face-up Defense Position. Its effect(s) is negated, and it cannot be Tributed or used as a Synchro Material Monster.', [

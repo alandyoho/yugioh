@@ -1134,10 +1134,11 @@ export function applyTopRules(previous, next, writer) {
   }
   // Soul Exchange: only for that turn.
   if (turn !== was.turn) for (const b of ['hostBoard', 'guestBoard']) for (const x of fieldOf(out, b)) if (x.row === 'm1' && x.c.soulExchange) { const { soulExchange, ...rest } = x.c; out = setSlot(out, b, 'm1', x.index, rest); }
-  // Silent Swordsman LV5: it inflicted battle damage by a direct attack.
-  if (battle && battle.targetId == null) {
-    const at = boardOf(next, battle.by), foe = at && other(at), hitter = at && fieldOf(out, at).find((x) => x.row === 'm1' && up(x.c) && x.c.name === 'Silent Swordsman LV5' && sameCopy(x.c, { id: battle.attackerId, uid: battle.attackerUid }));
-    if (hitter && (Number(next[foe].lifePoints) || 0) < (Number(previous[foe].lifePoints) || 0)) out = setSlot(out, at, 'm1', hitter.index, { ...hitter.c, hitDirect: turn });
+  // Silent Swordsman LV5, Skystarray: it inflicted battle damage by a direct attack. Flyfang: by any attack.
+  if (battle) {
+    const direct = battle.targetId == null, at = boardOf(next, battle.by), foe = at && other(at);
+    const hitter = at && fieldOf(out, at).find((x) => x.row === 'm1' && up(x.c) && (direct ? ['Silent Swordsman LV5', 'Skystarray', 'Flyfang'] : ['Flyfang']).includes(x.c.name) && sameCopy(x.c, { id: battle.attackerId, uid: battle.attackerUid }));
+    if (hitter && (Number(next[foe].lifePoints) || 0) < (Number(previous[foe].lifePoints) || 0)) out = setSlot(out, at, 'm1', hitter.index, { ...hitter.c, [hitter.c.name === 'Flyfang' ? 'hitTurn' : 'hitDirect']: turn });
   }
   // The battle that just finished.
   if (battle && battle.targetId != null) {
