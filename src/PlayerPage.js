@@ -192,7 +192,7 @@ function Rank({ xp: { xp, losing, safeUntil }, picture, mine }) {
   const days = safeUntil ? Math.ceil((safeUntil - Date.now()) / DAY) : 0;
   const floor = now ? `You can't drop below ${now.name}.` : '';
   return (
-    <Panel label="Rank">
+    <Panel label={mine ? 'Your rank' : 'Their rank'}>
       <View style={styles.line}>
         <Text style={[styles.value, { flex: 1 }, now && { color: RANK_LOOKS[now.id].text }]}>{now ? now.name : 'No rank yet'}</Text>
         <Text style={[styles.score, { color: colors.text }]}>{xpText(xp)}</Text>
@@ -355,9 +355,9 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
           {mine && <AppButton size="small" variant="secondary" icon="edit-2" title="Edit" onPress={() => setEditing(true)} accessibilityLabel="Edit your profile" />}
         </View>
         <View style={styles.tabs} accessibilityRole="tablist">
-          {['Stats', 'Badges', ...(mine ? ['Rivals', 'History'] : [])].map((t) => (
+          {['Stats', 'Rank', 'Badges', ...(mine ? ['Rivals', 'History'] : [])].map((t) => (
             <TouchableOpacity key={t} style={[styles.tab, t === tab && styles.tabOn]} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: t === tab }} accessibilityLabel={t}>
-              <Text style={[styles.tabText, t === tab && { color: colors.onAccent }]}>{t}</Text>
+              <Text style={[styles.tabText, t === tab && { color: colors.onAccent }]} numberOfLines={1} adjustsFontSizeToFit>{t}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -373,7 +373,7 @@ function PlayerPage({ navigation, user, updateUser: saveUser }) {
             </Panel>
           )}
           {page && tab === 'Stats' && <Stats stats={page.stats} mine={mine} />}
-          {page && page.xp && tab === 'Badges' && <Rank xp={page.xp} picture={picture} mine={mine} />}
+          {page && page.xp && tab === 'Rank' && <Rank xp={page.xp} picture={picture} mine={mine} />}
           {page && tab === 'Badges' && <Badges badges={page.badges || []} shown={shown} filter={filter} onFilter={setFilter} onOpen={setLooking} />}
           {page && mine && tab === 'Rivals' && <Rivals rivals={page.rivals} month={page.month} me={me} onOpen={see} onChallenge={challenge} />}
           {mine && tab === 'History' && <History duels={history.duels} problem={history.problem} onOpen={(d) => navigation.push('DuelHistoryPage', { id: d.id, username: me })} />}
@@ -416,10 +416,11 @@ const styles = StyleSheet.create({
   detail: { alignItems: 'center', paddingTop: 22, paddingHorizontal: 4 },
   detailName: { marginTop: 12, fontSize: 23, fontWeight: '800', textAlign: 'center' },
   detailHow: { marginTop: 6, fontSize: 16, lineHeight: 22, color: colors.text, textAlign: 'center' },
-  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 4 },
-  tab: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 4 },
+  tabs: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingBottom: 4 },
+  tab: { flex: 1, height: 44, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 4 },
   tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tabText: { ...terminalText.button, color: colors.textMuted },
+  // Five have to fit across a small phone.
+  tabText: { ...terminalText.button, fontSize: 13, letterSpacing: 0, color: colors.textMuted },
   body: { padding: 16, paddingTop: 8, paddingBottom: 48, gap: 11 },
   panel: { backgroundColor: 'rgba(11, 17, 30, 0.92)', borderWidth: 1, borderColor: palette.grid, borderLeftWidth: 2, borderLeftColor: colors.accent, padding: 13 },
   pair: { flexDirection: 'row', gap: 12 },
