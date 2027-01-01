@@ -198,7 +198,9 @@ function describeBoard(name, before, after, duel, now = Date.now()) {
         if (c) fresh.push(c);
       }
       const was = (list, id) => (list || []).map(present).find((c) => c && c.id === id) || null;
-      const leftList = (list, id) => (list || []).some((c) => c && c.id === id) && !(after[list === before.graveyard ? 'graveyard' : 'banishedZone'] || []).some((c) => c && c.id === id);
+      // Counted: taking 1 of 2 copies leaves the other there.
+      const copies = (list, id) => (list || []).filter((c) => c && c.id === id).length;
+      const leftList = (list, id) => copies(list, id) > copies(after[list === before.graveyard ? 'graveyard' : 'banishedZone'], id);
       const returned = [], fromGy = [], fromBanished = [], searched = [];
       let fromDeck = 0;
       for (const c of fresh) {

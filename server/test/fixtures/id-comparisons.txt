@@ -7,7 +7,6 @@ scripts/duel-bot.js	request.order = [...top].sort((a, b) => (Number(b.atk) || 0)
 shared/activation-responses.js	const chosen = r.graveyard.filter((c) => fits(c) && ids.has(c.id));
 shared/activation-responses.js	const gone = [...chosen, ...r.graveyard.filter((c) => fits(c) && !ids.has(c.id))].slice(0, entry.banishFromGY);
 shared/battle-tricks.js	if (!exists(here) || here.id !== id || !exists(there) || there.id !== oId) return null;
-shared/card-actions.js	.filter((c) => exists(c) && c.id !== notId && (!filter.faceUp || !c.set) && matchesFilter(c, filter)).length;
 shared/card-actions.js	else if (self.zone === 'hand' || self.zone === 'graveyard') { const i = boards.mine[self.zone].findIndex((c, k) => c && sameCopy(c, self) && (k === self.index || (boards.mine[self.zone][self.index] || {}).id !== self.id)); if (i >= 0) own = boards.mine[self.zone].splice(i, 1)[0]; }
 shared/card-actions.js	if (here && exists(here) && here.id === (self.id != null ? self.id : self.card && self.card.id)) {
 shared/control-equips.js	if (!exists(target) || (to.id !== undefined && !sameCopy(target, to))) continue;
@@ -57,7 +56,7 @@ src/DraggableDuelingRoomPage.js	const names = [...new Set((mine.hand || []).filt
 src/DraggableDuelingRoomPage.js	if (c && c.exists && c.id === id) return c
 src/DraggableDuelingRoomPage.js	if (here && here.id === id) m1[index] = { ...here, [step.noDirectAttack ? "noDirectTurn" : "noAttackTurn"]: this.state.duel.turn }
 src/DraggableDuelingRoomPage.js	request.order = order.map(c => c.id)
-src/duel.js	const leftList = (list, id) => (list || []).some((c) => c && c.id === id) && !(after[list === before.graveyard ? 'graveyard' : 'banishedZone'] || []).some((c) => c && c.id === id);
+src/duel.js	const copies = (list, id) => (list || []).filter((c) => c && c.id === id).length;
 src/duel.js	const named = (card) => (card.name ? card : { ...card, name: card.id === 'token' || /\bToken\b/.test(card.desc || '') ? 'a Token' : 'a card' });
 src/duel.js	const was = (list, id) => (list || []).map(present).find((c) => c && c.id === id) || null;
 src/duel.js	for (const c of before.hand || []) if (c && c.id != null) had.set(c.id, (had.get(c.id) || 0) + 1);
