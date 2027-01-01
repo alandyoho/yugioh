@@ -87,7 +87,7 @@ export function factsOf(before, after, { me, board }) {
   const stopped = !!finished && fresh.some((l) => /attack (?:was|is) (?:stopped|negated)|(?:stopped|negated) the attack/i.test(l.text || ''));
   const d = newDraw(before.duel, after.duel);
   const drew = d ? { ...d, ids: d.uids || d.ids, side: d.by === me ? 'mine' : 'theirs' } : null;
-  return { chain: chainResolved(before, after), drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: finished && vassalHit(before, them) ? 0 : lp('theirs') }, duel: after.duel };
+  return { chain: chainResolved(before, after), drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: finished && vassalHit(before, them) ? 0 : lp('theirs') }, duel: after.duel, duelWas: before.duel };
 }
 
 // ---- which cards the words mean ----
@@ -261,10 +261,10 @@ function hostWent(spec, x, to) {
 }
 function leftBy(spec, x) {
   // Where it went: your graveyard, banished cards or hand.
-  const l = x.f.left.find((y) => y.side === 'mine' && y.zone === x.zone && y.index === x.index && sameCopy(y.card, x.card));
+  const l = x.backInExtra || x.f.left.find((y) => y.side === 'mine' && y.zone === x.zone && y.index === x.index && sameCopy(y.card, x.card));
   if (!l) return null;
   const old = l.field && l.field.c;
-  if (spec.zone ? l.zone !== spec.zone : !['graveyard', 'banished', 'hand'].includes(l.zone)) return null;
+  if (spec.zone ? l.zone !== spec.zone : !['graveyard', 'banished', 'hand', 'deck'].includes(l.zone)) return null;
   if (spec.fromField && !l.field) return null;
   if (spec.places && !((spec.places.includes('field') && l.field) || (spec.places.includes('hand') && l.fromHand) || (spec.places.includes('deck') && l.fromDeck))) return null;
   if (spec.monsterZone && !(l.field && l.field.row === 'm1')) return null;
@@ -749,6 +749,19 @@ export const knowsMoment = (effect) => !!(effect && effect.whenText && (watcherO
 // The opponent has a newly Set Spell or Trap Card (Blood Mefist).
 const setByThem = (was, now) => { const old = ((was.theirs && was.theirs.st) || []).map(on); return ((now.theirs && now.theirs.st) || []).map(on).some((c) => c && c.set && !old.some((o) => o && sameCopy(o, c))); };
 const tookMine = (f) => { const old = monstersOf(f.was.mine); return monstersOf(f.now.theirs).some((y) => old.some((o) => sameCopy(o.c, y.c))); };
+// Your face-up Fusion, Synchro and Xyz Monsters that went from the field back to your Extra Deck, where
+// neither player's board shows them (Elemental HERO Absolute Zero returned by Swap Frog). The same
+// kind of row as factsOf's left, in the zone "deck".
+function backInExtraDeck(f) {
+  const count = (r) => Number(r.mine.extraDeckCount) || 0;
+  if (count(f.now) <= count(f.was)) return [];
+  const shown = ['mine', 'theirs'].flatMap((s) => { const b = f.now[s] || {}; return [...fieldCards(b).map((y) => y.c), ...['graveyard', 'banishedZone', 'hand'].flatMap((z) => b[z] || [])].filter(Boolean); });
+  const working = [f.duel.resolving, f.duelWas.resolving].find((r) => r && !r.deciding);
+  return ['mine', 'theirs'].flatMap((s) => fieldCards(f.was[s]).filter(({ c, row }) => row === 'm1' && !c.set && !c.isToken && /Fusion|Synchro|XYZ/i.test(c.type || '')
+    && (c.user ? c.user === f.me : s === 'mine') && !shown.some((y) => sameCopy(y, c) || (y.xyzMaterials || []).some((k) => sameCopy(k, c))))
+    .map((x) => ({ card: { ...x.c, exists: false }, side: 'mine', zone: 'deck', index: x.index, field: { ...x, s }, fromHand: false, fromDeck: false, fromGrave: false, battle: false, destroyed: false, sentBy: null, foe: null,
+      by: working ? working.by : null, byOpponent: (working ? working.by : f.duel.turnPlayer) !== f.me })));
+}
 export function findMoments(before, after, { me, board }) {
   [before, after] = byCopy(before, after);
   if (!before || !after || !before.duel || !after.duel || after.duel.result || !before[board] || !after[board]) return [];
@@ -757,7 +770,8 @@ export function findMoments(before, after, { me, board }) {
   // Serpentine Princess: back in your Deck, so nowhere either player can see.
   const intoDeck = fieldCards(f.was.mine).filter(({ c, row }) => row === 'm1' && !c.set && !c.isToken && /returned from the field to your Deck/i.test(c.desc || '')
     && !['mine', 'theirs'].some((s) => { const b = f.now[s] || {}; return [...fieldCards(b).map((y) => y.c), ...['graveyard', 'banishedZone', 'hand'].flatMap((z) => b[z] || [])].some((y) => y && (sameCopy(y, c) || (y.xyzMaterials || []).some((k) => sameCopy(k, c)))); }));
-  if (!intoDeck.length && !f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.chain && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
+  const backInExtra = backInExtraDeck(f);
+  if (!intoDeck.length && !backInExtra.length && !f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.chain && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
   const found = [];
   const now = f.now.mine;
   const places = [];
@@ -766,11 +780,13 @@ export function findMoments(before, after, { me, board }) {
   (now.graveyard || []).forEach((c, index) => c && places.push({ card: c, zone: 'graveyard', index }));
   (now.banishedZone || []).forEach((c, index) => c && !c.set && places.push({ card: c, zone: 'banished', index }));
   for (const { c, index } of intoDeck) places.push({ card: c, zone: 'deck', index });
+  for (const l of backInExtra) places.push({ card: l.card, zone: 'deck', index: l.index, backInExtra: l });
   for (const p of places) {
     if (!p.card.desc || (p.card.user && p.card.user !== me && !(p.card.exists && p.card.controlTaken)) || (p.card.negated && p.card.exists)) continue;
     // A Set monster has no effects to offer; a Set Spell or Trap can be activated from the turn after it was Set.
     if (p.set && (p.zone === 'monsters' || (p.card.setTurn != null && p.card.setTurn === f.turn) || (p.card.race !== 'Quick-Play' && !/Trap/.test(p.card.type || '')))) continue;
     for (const w of watchers(p.card)) {
+      if (p.backInExtra && w.about !== 'left') continue;
       const from = w.effect.from || [];
       // Forced Requisition: what it does when activated, and once it's face-up.
       if ((w.effect.whileSet && !p.set) || (w.effect.whileUp && p.set)) continue;

@@ -162,3 +162,28 @@ test('a card without the moment stays quiet through a whole ordinary turn', () =
   assert.ok(knowsMoment({ whenText: 'if this card leaves the field' }));
   assert.ok(!knowsMoment({ whenText: 'when the moon is full' }));
 });
+
+test('leaving the field for the Extra Deck, where neither board shows the card', () => {
+  const zero = real('Elemental HERO Absolute Zero');
+  const b = room(board({ m: [zero], extraDeckCount: 14 }), board());
+  const back = board({ extraDeckCount: 15 });
+  for (const turnPlayer of ['yugi', 'kaiba']) {
+    const was = { ...b, duel: { ...b.duel, turnPlayer } };
+    assert.deepEqual(seen(was, room(back, board(), { turnPlayer })), [zero.name], `${turnPlayer}'s turn`);
+  }
+  const offer = findTriggers(b, room(back, board()), { me: 'yugi', board: 'hostBoard' })[0];
+  assert.equal(offer.self.zone, 'deck');
+  // Taken by the other player, then returned: still its owner's effect, and not the other player's.
+  const taken = room(board({ extraDeckCount: 14 }), board({ m: [{ ...zero, controlTaken: { by: 'kaiba' } }] }));
+  const after = room(back, board());
+  assert.deepEqual(seen(taken, after), [zero.name]);
+  assert.deepEqual(findTriggers(taken, after, { me: 'kaiba', board: 'guestBoard' }), []);
+});
+
+test('not the Extra Deck: still on the field, an Xyz Material, or the count unchanged', () => {
+  const zero = real('Elemental HERO Absolute Zero');
+  const b = room(board({ m: [zero], extraDeckCount: 14 }), board());
+  assert.deepEqual(seen(b, room(board({ m: [null, zero], extraDeckCount: 15 }), board())), []);
+  assert.deepEqual(seen(b, room(board({ m: [mon('Utopia', { type: 'XYZ Monster', frameType: 'xyz', xyzMaterials: [off(zero)] })], extraDeckCount: 15 }), board())), []);
+  assert.deepEqual(seen(b, room(board({ extraDeckCount: 14 }), board())), []);
+});
