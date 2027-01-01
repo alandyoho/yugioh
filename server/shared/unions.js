@@ -8,6 +8,7 @@
 // be destroyed by battle, destroy that equipped monster instead"): applyBattleSubstitutes puts
 // back a monster destroyed by battle and sends the equip to the graveyard instead.
 
+import { inGroup } from './card-actions.js';
 import { sameCopy, copyKey, isIt } from './copies.js';
 import { equipSubstitute, selfSubstitute, substituteFor, payGuard } from './substitutes.js';
 import { applySwap } from './shields.js';
@@ -62,7 +63,7 @@ export function unionEffects(card) {
 export function unionTargetOk(target, filter) {
   if (!exists(target) || target.set) return false;
   if (filter.names && !filter.names.includes(target.name)) return false;
-  if (filter.named && !String(target.name || '').includes(filter.named) && target.archetype !== filter.named) return false;
+  if (filter.named && !inGroup(target, filter.named)) return false;
   if (filter.race && target.race !== filter.race) return false;
   if (filter.nameOrMaterial && !namedOrListed(target, filter.nameOrMaterial)) return false;
   return true;

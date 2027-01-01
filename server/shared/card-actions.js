@@ -350,6 +350,12 @@ export function treatedAs(card) {
   }
   return out;
 }
+// The card database's group tag is loose: it files Judgment Dragon under "Lightsworn" and Great Shogun Shien
+// under "Six Samurai", which neither is. It only counts when the name has the group in it, whatever the
+// capitals (Daigusto Phoenix is a "Gusto" monster, Evigishki Mind Augus a "Gishki" one).
+const taggedAs = (card, name) => card.archetype === name && String(card.name || '').toLowerCase().includes(String(name).toLowerCase());
+// Whether a card is an "X" card: by its name, or by what its text says it's treated as.
+export const inGroup = (card, name) => !!card && (String(card.name || '').includes(name) || taggedAs(card, name) || treatedAs(card).some((n) => n.includes(name)));
 // What a card is called where it is now, for "the same name as": Ronintoadin on the field is "Des Frog"
 // and nothing else, and the ones in the Deck are "Ronintoadin". Mark a card in a graveyard inGrave.
 // "This card is always treated as an "Archfiend" card" isn't about its name.
@@ -481,7 +487,7 @@ export function matchesFilter(card, filter = {}) {
   const plural = filter.named && /s$/.test(filter.named) ? filter.named.slice(0, -1) : null;
   // Harpie Lady 1-3: "(This card's name is always treated as "Harpie Lady".)" (treatedAs).
   if (filter.named && filter.exactName && card.name !== filter.named && card.name !== plural && !treatedAs(card).includes(filter.named)) return false;
-  if (filter.named && card.name !== filter.named && !(card.name || '').includes(filter.named) && card.archetype !== filter.named && card.name !== plural && !treatedAs(card).some((n) => n === filter.named || n.includes(filter.named))) return false;
+  if (filter.named && card.name !== filter.named && card.name !== plural && !inGroup(card, filter.named)) return false;
   // Light and Darkness Dragon: "While face-up on the field, this card is also DARK-Attribute."
   // Elemental Mistress Doriado: the other four as well.
   if (filter.attribute && card.attribute !== filter.attribute && !(card.exists && !card.set && !card.negated && card.name === 'Elemental Mistress Doriado' && ['WIND', 'WATER', 'FIRE', 'EARTH'].includes(filter.attribute)) && !(card.exists && !card.set && !card.negated && new RegExp(`While this card is face-up on the field,? its Attribute is also treated as ${filter.attribute}\\b`, 'i').test(card.desc || '')) && !(card.exists && !card.set && !card.negated && new RegExp(`While face-up on the field, this card is also (?:[A-Z]+, )*(?:and )?${filter.attribute}(?:, [A-Z]+)*(?:,? and [A-Z]+)?-Attribute`, 'i').test(card.desc || ''))) return false;
@@ -4215,13 +4221,15 @@ export function candidates({ mine, theirs, mainDeck = [], extraDeck = [], step, 
   if (step.pick && step.to === 'graveyard' && (step.pick.from || []).includes('deck') && upOnField(mine, theirs, 'Dimension Fortress Weapon')) step = { ...step, pick: { ...step.pick, from: step.pick.from.filter((z) => z !== 'deck') } };
   const pick = step.pick;
   if (!pick) return [];
-  if (pick.self) return self ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
+  // A battle position is only for a card still on the field (Submarineroid, Kangaroo Champ after a lost battle).
+  const standing = (zone) => step.do !== 'position' || zone === 'monsters' || zone === 'spelltraps';
+  if (pick.self) return self && standing(self.zone) ? [{ key: 'self', card: self.card, side: self.side, zone: self.zone, index: self.index }] : [];
   if (pick.setOf && !pick.setOf.every((n) => mainDeck.some((c) => c && c.name === n))) return []; // Contact Out
   // The monster this card battled (self.battled, from findTriggers), wherever it is now; "the
   // attacking monster" (self.attacker, the attack in progress).
   if (pick.battled || pick.attacker || pick.battling) {
     const b = self && (pick.attacker ? self.attacker : pick.battling ? self.battling : self.battled);
-    if (!b) return [];
+    if (!b || !standing(b.zone)) return [];
     const board = b.side === 'mine' ? mine : theirs;
     const row = b.zone === 'monsters' ? board && board.m1 : b.zone === 'graveyard' ? board && board.graveyard : b.zone === 'banished' ? board && board.banishedZone : null; // Dimensional Inversion
     // A card that left the pile since (Infernity Avenger, Summoned from it) moves the others up.
@@ -4581,6 +4589,9 @@ export function counterProblem({ mine, theirs, steps, self, turn }) {
   }
   return null;
 }
+
+const ONLY_ON_FIELD = new Set(['position', 'negate', 'protect', 'unaffected', 'attackDirect', 'attackTwice', 'noAttackWhile']);
+const PILES_TO = new Set(['hand', 'graveyard', 'banished', 'deck', 'extraDeck', 'field']);
 
 // Ninjitsu Art of Shadow Sealing: the Monster Zone a banished monster goes back to.
 const gatedZone = (picks, card, boardNames) => { const p = (picks || []).find((x) => x.card && sameCopy(x.card, card)); return p && p.zone === 'monsters' ? { gatedTo: { board: boardNames[p.side], index: p.index } } : {}; };
@@ -4986,6 +4997,9 @@ export function applyStep({ mine, theirs, step, picks, me, opponent, position, t
   for (const p of sorted) {
     const b = boards[p.side];
     let card = p.card;
+    // These change a card where it stands. One that has left the field since (destroyed in the battle the effect
+    // follows: Submarineroid, Wattsquirrel) stays where it is now.
+    if (ONLY_ON_FIELD.has(step.do) && !['monsters', 'spelltraps'].includes(p.zone) && !PILES_TO.has(step.to)) continue;
     // Kycoo, Necrovalley, Chaos Hunter, Imperial Iron Wall: banishing is locked.
     if (step.to === 'banished' && p.zone !== 'taken') {
       const lock = banishLockOf(boards.mine, boards.theirs, p.zone);

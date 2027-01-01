@@ -45,10 +45,10 @@ test('Xyz Universe: the Ranks added together, or 1 less, and no "Number"', () =>
 });
 
 test('Excaliburn and Numeron Fall: which Ranks fit', () => {
-  const knight = (name, level) => xyz(name, { level, archetype: 'Noble Knight' }), utopia = (name, level) => xyz(name, { level, archetype: 'Utopia' });
+  const knight = (name, level) => xyz(`Noble Knight ${name}`, { level }), utopia = (name, level) => xyz(`Utopia ${name}`, { level });
   const a = knight('A', 4), u = utopia('U5', 5);
-  assert.deepEqual(from(effectsOf('Noble Arms - Excaliburn').find((e) => e.from.includes('graveyard')).steps[2], last(a), [a, knight('B', 5), knight('C', 3)], board({ m: [a] })), ['B', 'C']);
-  assert.deepEqual(from(effectsOf('Rank-Down-Magic Numeron Fall')[0].steps[1], last(u), [utopia('U5b', 5), utopia('U4', 4), utopia('U1', 1)], board({ m: [u] })), ['U4', 'U1']);
+  assert.deepEqual(from(effectsOf('Noble Arms - Excaliburn').find((e) => e.from.includes('graveyard')).steps[2], last(a), [a, knight('B', 5), knight('C', 3)], board({ m: [a] })), ['Noble Knight B', 'Noble Knight C']);
+  assert.deepEqual(from(effectsOf('Rank-Down-Magic Numeron Fall')[0].steps[1], last(u), [utopia('U5b', 5), utopia('U4', 4), utopia('U1', 1)], board({ m: [u] })), ['Utopia U4', 'Utopia U1']);
 });
 
 test('Numeron Fall: what the Summoned monster battles loses its effects for the Battle Phase', () => {
@@ -66,7 +66,7 @@ test('Genex Ally Triarm and Triforce: the Attributes they were made with', () =>
 });
 
 test('Noble Knights of the Round Table: different names in the graveyard and face-up', () => {
-  const k = (name, more) => card(name, { archetype: 'Noble Knight', ...more });
+  const k = (name, more) => card(`Noble Knight ${name}`, { ...more });
   const e = effectsOf('Noble Knights of the Round Table')[0], why = (mine) => !!boardNeedsProblem(e, mine, board(), null);
   assert.equal(why(board({ m: [k('A')], graveyard: [k('B'), k('C')] })), false);
   assert.equal(why(board({ m: [k('A')], graveyard: [k('A'), k('C')] })), true);

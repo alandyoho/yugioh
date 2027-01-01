@@ -1,7 +1,7 @@
 import { madeWithDjinn, DISSERERE } from './ritual-grants.js';
 import { sameCopy, isIt, hasIt, copyKey } from './copies.js';
 import { simpleAttackProblems, simpleDirect, notTargeted, notTargetedBy, simpleBattle, kishidoSaves, prisonShields, noBattlePhaseBy, doublesDirect } from './simple-rules.js';
-import { matchesFilter, isEffectMonster } from './card-actions.js';
+import { matchesFilter, isEffectMonster, inGroup } from './card-actions.js';
 import { shieldFor, vanishes, noDamageBattle, safeZoneOn } from './shields.js';
 import { forcedTargetProblem, mustAttack } from './forced-attacks.js';
 export { mustAttack };
@@ -1387,7 +1387,7 @@ export function materialBlock(card, kind, summoning) {
   if (kind === 'fusion') return r.noFusionMaterial ? `${card.name} can't be used as a Fusion Material.` : null;
   // "except for the ... of a Warrior-Type / "Constellar" monster".
   const only = (no) => (no.race ? (summoning && String(summoning.race || '').toLowerCase() === no.race.toLowerCase() ? null : `${card.name} can only be ${word} Material for a ${no.race} monster.`)
-    : no.archetype ? (summoning && String(summoning.name || '').includes(no.archetype) ? null : `${card.name} can only be ${word} Material for a "${no.archetype}" monster.`) : undefined);
+    : no.archetype ? (summoning && inGroup(summoning, no.archetype) ? null : `${card.name} can only be ${word} Material for a "${no.archetype}" monster.`) : undefined);
   if (kind === 'xyz') {
     // Xyz Remora: the monsters it Summoned.
     if (card.onlyXyzFor && !(summoning && summoning.attribute === card.onlyXyzFor)) return `${card.name} can only be an Xyz Material for a ${card.onlyXyzFor} monster.`;

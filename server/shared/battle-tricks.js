@@ -9,7 +9,7 @@
 import { uidOf, copyKey, hasIt, sameCopy } from './copies.js';
 import { parseTemporaryBoosts, withCurrentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
-import { leavesAfterUse, usedAlready, parseActions, boardNeedsProblem, describeStep, matchesFilter as fitsFilter, isEffectMonster } from './card-actions.js';
+import { leavesAfterUse, usedAlready, parseActions, boardNeedsProblem, describeStep, matchesFilter as fitsFilter, isEffectMonster, inGroup } from './card-actions.js';
 import { isUnaffected } from './restrictions.js';
 import { lockedOut } from './lockdown.js';
 import { detach, materialsOf } from './xyz.js';
@@ -57,7 +57,7 @@ const signed = (n, w) => `${n > 0 ? 'gains' : 'loses'} ${Math.abs(n)} ${w}`;
 function matchesFilter(m, f = {}) {
   if (f.races && !f.races.includes(m.race)) return false;
   if (f.attribute && m.attribute !== f.attribute) return false;
-  if (f.archetype && !(m.name || '').includes(f.archetype) && m.archetype !== f.archetype) return false;
+  if (f.archetype && !inGroup(m, f.archetype)) return false;
   if (f.frame && !(f.frame === 'tuner' ? /tuner/i.test(m.type || '') : f.frame === 'effect' ? isEffectMonster(m) : (m.frameType || '').startsWith(f.frame))) return false;
   if (f.normal && !/normal/i.test(m.frameType || '')) return false;
   return true;

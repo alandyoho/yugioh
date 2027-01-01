@@ -1,7 +1,7 @@
 // Whether a monster is a correct target for an Equip Card, from "Equip only to ...". Collected
 // Power destroys the ones left on a wrong monster, so only what the text plainly rules out counts.
 // The Equip window, Tailor of the Fickle and the practice bot offer only correct ones (canEquip).
-import { matchesFilter } from './card-actions.js';
+import { inGroup, matchesFilter } from './card-actions.js';
 import { isUnion, unionEffects, unionTargetOk } from './unions.js';
 
 const ATTRIBUTES = ['LIGHT', 'DARK', 'EARTH', 'WATER', 'FIRE', 'WIND', 'DIVINE'];
@@ -15,7 +15,7 @@ export const isEquipCard = (c) => !!(c && c.exists && !c.set && c.equippedTo && 
 function fitsTerm(term, monster) {
   const quoted = term.match(/"([^"]+)"/);
   if (quoted && !/\bmonster\b/i.test(term)) return String(monster.name).toLowerCase() === quoted[1].toLowerCase() || matchesFilter(monster, { named: quoted[1], exactName: true });
-  if (quoted && !(String(monster.name || '').includes(quoted[1]) || monster.archetype === quoted[1])) return false;
+  if (quoted && !inGroup(monster, quoted[1])) return false;
   const words = term.replace(/"[^"]*"/g, '');
   const attribute = ATTRIBUTES.find((a) => new RegExp(`\\b${a}\\b`).test(words));
   if (attribute && monster.attribute !== attribute) return false;
