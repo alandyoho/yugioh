@@ -421,7 +421,7 @@ const OTHERS = [
   // Forced Requisition: monsters, Spells and Traps that went from your hand to the graveyard.
   [/^you discard from your hand$/i, (m, x) => { const n = x.f.left.filter((y) => y.side === 'mine' && y.zone === 'graveyard' && y.fromHand && !(y.sentBy && y.sentBy.sent)).length; return n ? { discarded: n } : null; }],
   [/^your opponent Normal or Special Summons a monster with (\d+) or more ATK$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'theirs' && ['normal', 'special'].includes(y.how) && !y.card.set && Number(y.card.atk) >= Number(m[1])); return s ? about(s) : null; }],
-  [/^(your opponent|you) (Normal or Flip|Normal or Special|Normal|Flip|Special|Tribute|Synchro|Xyz)? ?Summons? (?:an? )?(.*?)(?:monsters?|Monsters?|"([^"]+)")( from their hand| from the Extra Deck| from their Main Deck)?$/i, (m, x) => {
+  [/^(your opponent|you) (Normal or Flip|Normal or Special|Normal|Flip|Special|Tribute|Synchro|Xyz|Fusion)? ?Summons? (?:an? )?(.*?)(?:monsters?|Monsters?|"([^"]+)")( from their hand| from the Extra Deck| from their Main Deck)?$/i, (m, x) => {
     const side = /opponent/i.test(m[1]) ? 'theirs' : 'mine', how = (m[2] || '').toLowerCase();
     const f = m[4] ? { kind: 'monster', names: [m[4]] } : filterOf(m[3]);
     const from = /hand/.test(m[5] || '') ? 'hand' : /Extra/.test(m[5] || '') ? 'extraDeck' : /Main/.test(m[5] || '') ? 'deck' : null;

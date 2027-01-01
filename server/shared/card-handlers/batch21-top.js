@@ -15,7 +15,7 @@ const have = (filter, min = 1, more = {}) => [{ side: 'mine', min, filter, ...mo
 const standby = { trigger: 'phase', phase: 'standby', turn: 'mine' };
 // Allure Queen LV3, LV5, LV7: a monster of theirs is equipped to her, and she becomes the next one.
 const allure = (words, filter, next, needs) => ({ effects: [
-  effect(`Once per turn, during your Main Phase: You can select 1 ${words} on your opponent's side of the field and equip it to this card.`, [{ do: 'equipTo', pick: pick('monsters', 'theirs', { ...UP, ...filter }) }], { ...once(0), ownNeeds: { noEquipHeld: true, ...(needs || {}) } }),
+  effect(`Once per turn, during your Main Phase: You can select 1 ${words} on your opponent's side of the field and equip it to this card.`, [{ do: 'equipTo', pick: pick('monsters', 'theirs', { ...(words === 'monster' ? { kind: 'monster' } : UP), ...filter }) }], { ...once(0), ownNeeds: { noEquipHeld: true, ...(needs || {}) } }),
   ...(next ? [effect(`During your Standby Phase, by sending this card to the Graveyard while it's equipped due to its effect: Special Summon 1 "${next}" from your hand or Deck.`, [move(SELF, 'graveyard', { cost: true }), summon(pick(['hand', 'deck'], 'mine', { kind: 'monster', names: [next] }))], { ...standby, ownNeeds: { equipHeld: true } })] : []),
 ] });
 

@@ -3063,6 +3063,10 @@ function withWords(read, card) {
     if (s.do === 'stats' && s.set && s.set.atk === 'halfOriginal' && !s.original && /\boriginal ATK becomes? halved\b/i.test((card && card.desc) || '')) return { ...s, original: true };
     // The Fortune Ladies: "Increase this card's Level by 1 (max. 12)".
     if (s.do === 'level' && s.by > 0 && !s.levelCap && s.pick && s.pick.self && /\(max\.? 12\)/i.test((card && card.desc) || '')) return { ...s, levelCap: 12 };
+    // The ATK it gives up isn't its own; the monster that was just turned to Attack Position; this card stays; the Summon does no damage.
+    if (card && card.name === 'Elemental HERO Terra Firma' && s.tribute && s.pick && !s.pick.notSelf) return { ...s, pick: { ...s.pick, notSelf: true } };
+    if (card && card.name === 'Photon Papilloperative' && s.do === 'stats' && !s.sameTarget) { const { defensePosition, ...filter } = s.pick.filter; return { ...s, sameTarget: true, pick: { ...s.pick, filter } }; }
+    if (card && card.name === 'Giant Trunade' && s.pick && !s.pick.notSelf) return { ...s, pick: { ...s.pick, notSelf: true } };
     if (card && card.name === 'Ring of Destruction' && s.do === 'move' && s.pick && !s.pick.atkToTheirLp) return { ...s, pick: { ...s.pick, atkToTheirLp: true } };
     // 'Tribute 1 "Cyber Dragon"' (no "monster" after it): that card, not "Cyber Dragon Zwei".
     if (s.do === 'move' && s.pick && s.pick.filter && s.pick.filter.named && !s.pick.filter.exactName && new RegExp(`\\bTribute \\d+ (?:face-up )?"${s.pick.filter.named.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"(?=[.;,:]| you control[.;,:])`, 'i').test(text) && (s.pick.from || []).includes('monsters')) return { ...s, pick: { ...s.pick, filter: { ...s.pick.filter, exactName: true } } };
