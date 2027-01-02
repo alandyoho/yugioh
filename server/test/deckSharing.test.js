@@ -21,14 +21,19 @@ test('friends can send each other decks, and copy each other\'s', async () => {
     return { status: res.status, body: await res.json() };
   };
   try {
-    const signup = async (name, friends) => {
+    const signup = async (name) => {
       const token = (await go('POST', '/auth/signup', { body: { email: `${name}@example.test`, password: 'secret123' } })).body.token;
-      await go('PUT', `/db/users/${name}`, { token, body: { data: { username: name, email: `${name}@example.test`, decks: [], friends } } });
+      await go('PUT', `/db/users/${name}`, { token, body: { data: { username: name, email: `${name}@example.test`, decks: [], friends: [] } } });
       return token;
     };
-    const yugi = await signup('yugi', ['joey']);
-    const joey = await signup('joey', ['yugi']);
-    const kaiba = await signup('kaiba', []);
+    const yugi = await signup('yugi');
+    const joey = await signup('joey');
+    const kaiba = await signup('kaiba');
+    // Friends the way the app makes them: joey asks, yugi says yes on both profiles.
+    const add = (name) => ({ __op: 'arrayUnion', values: [name] });
+    assert.equal((await go('PATCH', '/db/users/yugi', { token: joey, body: { fields: { friendRequests: add('joey') } } })).status, 200);
+    assert.equal((await go('PATCH', '/db/users/yugi', { token: yugi, body: { fields: { friends: add('joey') } } })).status, 200);
+    assert.equal((await go('PATCH', '/db/users/joey', { token: yugi, body: { fields: { friends: add('yugi') } } })).status, 200);
     const deck = { mainDeck: [{ id: 1, name: 'Dark Magician', type: 'Normal Monster', quantity: 3 }], extraDeck: [{ id: 2, name: 'Dark Paladin', type: 'Fusion Monster', quantity: 1 }] };
     await go('PUT', '/db/decks/yugi-Magicians', { token: yugi, body: { data: deck } });
     await go('PATCH', '/db/users/yugi', { token: yugi, body: { fields: { decks: { __op: 'arrayUnion', values: ['Magicians'] } } } });

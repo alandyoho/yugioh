@@ -34,7 +34,9 @@ function verifyPassword(password, stored) {
 }
 
 function validateEmail(email) {
-  if (typeof email !== 'string' || !EMAIL_RE.test(email.trim())) {
+  // Plain characters only: two addresses that differ by a look-alike letter (a Kelvin sign for
+  // "k") would be two accounts here and one player wherever emails are compared without capitals.
+  if (typeof email !== 'string' || !EMAIL_RE.test(email.trim()) || !/^[\x21-\x7e]+$/.test(email.trim())) {
     throw new AuthError('auth/invalid-email', "That email address isn't valid.");
   }
   return email.trim();

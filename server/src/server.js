@@ -61,8 +61,9 @@ import { arrangeDeck } from '../shared/side-deck.js';
 import { xpOf } from '../shared/xp.js';
 import { createRanks } from './ranks.js';
 import { dueReview, reminderFor, withLessons, withReview } from '../shared/tutorial-units.js';
-import { checkWrite, AccessError } from './access.js';
-import { changeName, NameError, namesOfAll, nameTaken } from './playerNames.js';
+import crypto from 'node:crypto';
+import { checkWrite, canReadDeck, ownFriendLists, nameShadows, forgetPlayer, AccessError } from './access.js';
+import { changeName, NameError, namesOfAll, nameProblem, nameTaken } from './playerNames.js';
 import { shownName, withShownNames } from '../shared/player-names.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
@@ -115,6 +116,31 @@ const FILE_NAME_RE = /^[A-Za-z0-9._-]{1,200}$/;
 // Hosts the server may copy card images from. Kept to a fixed list so the mirror
 // endpoint can't be used to make the server fetch arbitrary URLs.
 const MIRROR_HOSTS = new Set(['images.ygoprodeck.com']);
+// What kind of picture these bytes are, from how such a file starts; null if none the app uses.
+export function pictureType(bytes) {
+  const starts = (...b) => b.every((v, i) => v === null || bytes[i] === v);
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (starts(0x47, 0x49, 0x46, 0x38)) return 'image/gif';
+  if (starts(0x52, 0x49, 0x46, 0x46, null, null, null, null, 0x57, 0x45, 0x42, 0x50)) return 'image/webp';
+  // HEIC and HEIF, which iPhones take photos in: an "ftyp" box naming one of their brands.
+  if (starts(null, null, null, null, 0x66, 0x74, 0x79, 0x70) && /^(heic|heix|hevc|mif1|msf1|heim|heis)/.test(bytes.subarray(8, 12).toString('latin1'))) return 'image/heic';
+  return null;
+}
+const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic'];
+// Saved whole or not at all: someone downloading the file it replaces keeps reading the old one.
+function saveFile(file, bytes) {
+  const part = `${file}.${crypto.randomBytes(6).toString('hex')}.part`;
+  fs.writeFileSync(part, bytes);
+  fs.renameSync(part, file);
+}
+// An account, as kept beside what is its own (a file it sent, a name it left): not its email,
+// which can change and be taken by someone else afterwards.
+const uploaderOf = (user) => crypto.createHash('sha256').update(`account:${user.uid}`).digest('hex').slice(0, 32);
+// Names of players who left, by the name in small letters: { by: the account, at }. Their duels
+// are still in other players' history and records under that name, so nobody else gets it.
+const FORMER = 'formerPlayers';
+
 const CONTENT_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp' };
 
 class HttpError extends Error {
@@ -520,6 +546,11 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     }
   };
 
+  // A name nobody may take: its player left (they may come back to it themselves).
+  const nameRetired = (id, me = null) => {
+    const left = db.getDocument(FORMER, String(id).toLowerCase());
+    return !!left && !(me && left.by === uploaderOf(me));
+  };
   const allowWrite = (me, collection, id, method, body, previous, next) => checkWrite({
     me, collection, id, method, body, previous, next,
     profiles: db.listDocuments('users'),
@@ -1170,7 +1201,20 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           return send(res, 200, { user: requireUser() });
         case 'PATCH profile': {
           const { displayName, photoURL } = await readJson(req);
-          return send(res, 200, { user: auth.updateProfile(requireUser().uid, { displayName, photoURL }) });
+          const me = requireUser();
+          // The name an account goes by is its profile's, or one a profile could be made under:
+          // app versions from before usernames had rules set it first and make the profile after.
+          if (displayName !== undefined && displayName !== null && displayName !== me.displayName) {
+            const profiles = db.listDocuments('users');
+            const own = profiles.find((p) => p.id === displayName);
+            const isMine = !!(own && own.data && typeof own.data.email === 'string' && own.data.email.toLowerCase() === String(me.email).toLowerCase());
+            if (!isMine && displayName !== practiceBotName()) {
+              const problem = typeof displayName === 'string' ? nameProblem(displayName) : 'Use letters, numbers and _.';
+              if (problem) throw new HttpError(400, `That username can't be used. ${problem}`, 'invalid-argument');
+              if (own || nameTaken(profiles, displayName) || nameShadows(profiles, displayName) || nameRetired(displayName, me)) throw new HttpError(409, 'That username is taken.', 'already-exists');
+            }
+          }
+          return send(res, 200, { user: auth.updateProfile(me.uid, { displayName, photoURL }) });
         }
         case 'POST password': {
           const { currentPassword, newPassword } = await readJson(req);
@@ -1244,7 +1288,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           throw new HttpError(400, "Players can't be looked up by email");
         }
         const viewerNames = collection === 'rooms' ? namesOf(viewer) : null;
-        const docs = queryDocuments(db.listDocuments(collection), filters, limit).map((doc) => ({ ...doc, data: shownTo(viewer, collection, doc.data, viewerNames) }));
+        // A deck is its owner's to read (friends see each other's through /friends/<name>/decks).
+        const profiles = collection === 'decks' ? db.listDocuments('users') : null;
+        const all = profiles ? db.listDocuments(collection).filter((doc) => canReadDeck(viewer, profiles, doc.id)) : db.listDocuments(collection);
+        const docs = queryDocuments(all, filters, limit).map((doc) => ({ ...doc, data: shownTo(viewer, collection, doc.data, viewerNames) }));
         return sendDocs(res, req, 200, { docs });
       }
 
@@ -1254,8 +1301,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           if (!user) {
             if (collection !== 'users') requireUser();
             // Signing up asks this: a name someone is shown by is taken too.
-            return send(res, 200, { id, exists: data !== null || nameTaken(db.listDocuments('users'), id) });
+            // (Also one no profile could be made under: app versions from before names had rules make the account first.)
+            return send(res, 200, { id, exists: data !== null || nameTaken(db.listDocuments('users'), id) || nameShadows(db.listDocuments('users'), id) || nameRetired(id) || !!nameProblem(id) });
           }
+          if (collection === 'decks' && !canReadDeck(user, db.listDocuments('users'), id)) throw new AccessError('That deck belongs to another player');
           return sendDocs(res, req, 200, { id, exists: data !== null, data: shownTo(user, collection, data) });
         }
         case 'PUT':
@@ -1272,6 +1321,12 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             // Which player of the room wrote this (the Standby revivals ask whose effect sent a card).
             const writer = collection === 'rooms' && previous ? [previous.host, previous.opponent].find((name) => name && (db.getDocument('users', name) || {}).email === me.email) : undefined;
             let next = collection === 'rooms' ? applyRoomRules(previous, updated, { writer }) : updated;
+            // Your own profile: your lists of friends only grow by what the other player did first.
+            if (collection === 'users' && next && typeof next.email === 'string' && next.email.toLowerCase() === String(me.email).toLowerCase() && (!previous || String(previous.email).toLowerCase() === next.email.toLowerCase())) {
+              // And its email is the account's, letter for letter, wherever the two are compared.
+              next = { ...ownFriendLists(id, previous, next), email: me.email };
+            }
+            if (collection === 'users' && !previous && nameRetired(id, me)) throw new AccessError('That username is taken');
             // Who may change what: access.js.
             if (allowWrite(me, collection, id, req.method, body, previous, next) === 'skip') return { skipped: true, data: previous };
             // A Deck is about to go: it still counts.
@@ -1299,9 +1354,20 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const previous = db.getDocument(collection, id);
           if (previous === null) return send(res, 200, { ok: true });
           allowWrite(me, collection, id, 'DELETE', null, previous, null);
-          db.deleteDocument(collection, id);
+          // The name can be taken again: nothing of this player's is left for whoever takes it.
+          const gone = collection === 'users' ? db.transaction(() => {
+            const left = forgetPlayer(db, id, { gifts: GIFTS });
+            db.putDocument(FORMER, id.toLowerCase(), { by: uploaderOf(me), at: Date.now() });
+            db.deleteDocument(collection, id);
+            db.deleteDocument(TUTORIAL, id); milestones.forget(id);
+            return left;
+          }) : null;
+          if (!gone) db.deleteDocument(collection, id);
           if (collection === 'rooms') { writes.forget(id); db.deleteDocument(ENGINE, id); }
-          if (collection === 'users') { db.deleteDocument(TUTORIAL, id); milestones.forget(id); } // the name can be taken again
+          if (gone) {
+            for (const room of gone.rooms) { writes.forget(room); db.deleteDocument(ENGINE, room); notify('rooms', room); }
+            for (const other of gone.users) notify('users', other);
+          }
           notify(collection, id);
           return send(res, 200, { ok: true });
         }
@@ -1331,11 +1397,12 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (!fs.existsSync(file)) {
         const upstream = await fetchImpl(sourceUrl, { redirect: 'error' });
         if (!upstream.ok) throw new HttpError(502, `Image download failed (${upstream.status})`);
-        const contentType = (upstream.headers.get('content-type') || '').split(';')[0];
-        if (!contentType.startsWith('image/')) throw new HttpError(502, 'That URL is not an image');
         const body = Buffer.from(await upstream.arrayBuffer());
         if (body.length > MAX_FILE_BYTES) throw new HttpError(502, 'Image too large');
-        fs.writeFileSync(file, body);
+        // What it is comes from the file itself, as for uploads.
+        const contentType = pictureType(body);
+        if (!contentType) throw new HttpError(502, 'That URL is not an image');
+        saveFile(file, body);
         fs.writeFileSync(`${file}.meta.json`, JSON.stringify({ contentType }));
       }
       return send(res, 201, { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` });
@@ -1371,24 +1438,40 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const file = path.join(uploadsDir, name);
       const metaFile = `${file}.meta.json`;
       if (req.method === 'PUT' || req.method === 'POST') {
-        requireUser();
+        const me = requireUser();
         const body = await readBody(req, MAX_FILE_BYTES);
         if (!body.length) throw new HttpError(400, 'Empty upload');
-        const contentType = (req.headers['content-type'] || '').split(';')[0] || CONTENT_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
-        fs.writeFileSync(file, body);
-        fs.writeFileSync(metaFile, JSON.stringify({ contentType }));
-        return send(res, 201, { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` });
+        const link = { url: `${baseUrl(req)}/files/${encodeURIComponent(name)}` };
+        // A name that's in use stays whoever's it is: only the account that sent a file may send
+        // it again. (Answered as done, since a card's picture is the same whoever sends it.)
+        if (name.endsWith('.meta.json') || pictures.file(name)) return send(res, 201, link);
+        if (fs.existsSync(file)) {
+          let by = null;
+          try { by = JSON.parse(fs.readFileSync(metaFile, 'utf8')).by || null; } catch { /* sent before files had an owner */ }
+          if (!by || by !== uploaderOf(me)) return send(res, 201, link);
+        }
+        // What it is comes from the file itself, never from what the sender calls it: a picture is
+        // shown as that kind of picture, and anything else is only ever downloaded.
+        const contentType = pictureType(body) || 'application/octet-stream';
+        saveFile(file, body);
+        fs.writeFileSync(metaFile, JSON.stringify({ contentType, by: uploaderOf(me) }));
+        return send(res, 201, link);
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
         const own = pictures.file(name);
         const file = own || path.join(uploadsDir, name);
         if (name.endsWith('.meta.json') || !fs.existsSync(file)) throw new HttpError(404, 'No such file');
         let contentType = CONTENT_TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
-        if (!own && fs.existsSync(metaFile)) contentType = JSON.parse(fs.readFileSync(metaFile, 'utf8')).contentType || contentType;
+        if (!own && fs.existsSync(metaFile)) {
+          // Only the kinds of picture an upload can be; anything else (also from before uploads were checked) is a download.
+          let noted = null;
+          try { noted = JSON.parse(fs.readFileSync(metaFile, 'utf8')).contentType; } catch { /* a damaged note */ }
+          if (noted) contentType = PICTURE_TYPES.includes(noted) ? noted : 'application/octet-stream';
+        }
         const { size } = fs.statSync(file);
         // Pictures never change once saved (card pictures are named after the card), so phones
         // may keep them for a year.
-        res.writeHead(200, { 'Content-Type': contentType, 'Content-Length': size, 'Cache-Control': 'public, max-age=31536000, immutable' });
+        res.writeHead(200, { 'Content-Type': contentType, 'Content-Length': size, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
         if (req.method === 'HEAD') return res.end();
         return sendFile(file, res);
       }
@@ -1514,6 +1597,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         // A live connection follows one document: "rooms/ann", never a whole collection.
         if (id === undefined || more !== undefined) throw new HttpError(400, 'Invalid document id');
         checkDocumentPath(collection, id);
+        if (collection === 'decks' && !canReadDeck(ws.user, db.listDocuments('users'), id)) throw new AccessError('That deck belongs to another player');
       } catch (err) {
         return ws.send(JSON.stringify({ type: 'error', path: msg.path, message: err.message }));
       }

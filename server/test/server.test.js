@@ -138,7 +138,7 @@ test('collection queries', async () => {
 
 test('file upload and download', async () => {
   const { token } = await newUser();
-  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
   assert.equal((await call('PUT', '/files/avatar.png', { raw: png, contentType: 'image/png' })).status, 401);
   const up = await call('PUT', '/files/avatar.png', { token, raw: png, contentType: 'image/png' });
   assert.equal(up.status, 201);
@@ -573,24 +573,24 @@ test('through Funnel, picture links use the public address and the downloads pag
   try {
     const { token } = await (await fetch(`${base}/auth/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'f@example.test', password: 'secret123' }) })).json();
     const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-    await fetch(`${base}/db/users/f`, { method: 'PUT', headers: auth, body: JSON.stringify({ data: { username: 'f', email: 'f@example.test' } }) });
+    await fetch(`${base}/db/users/fay`, { method: 'PUT', headers: auth, body: JSON.stringify({ data: { username: 'fay', email: 'f@example.test' } }) });
     const data = {
       own: 'http://127.0.0.1:4000/files/a.jpg',
       tailnet: 'http://pi.example.ts.net/files/b.jpg',
       elsewhere: 'https://images.ygoprodeck.com/images/cards/1.jpg',
     };
-    await fetch(`${base}/db/decks/f-1`, { method: 'PUT', headers: auth, body: JSON.stringify({ data }) });
+    await fetch(`${base}/db/decks/fay-1`, { method: 'PUT', headers: auth, body: JSON.stringify({ data }) });
 
-    const direct = await (await fetch(`${base}/db/decks/f-1`, { headers: auth })).json();
+    const direct = await (await fetch(`${base}/db/decks/fay-1`, { headers: auth })).json();
     assert.equal(direct.data.own, `${base}/files/a.jpg`);
     assert.equal(direct.data.elsewhere, data.elsewhere);
 
-    const outside = await (await fetch(`${base}/db/decks/f-1`, { headers: { ...auth, ...funnel } })).json();
+    const outside = await (await fetch(`${base}/db/decks/fay-1`, { headers: { ...auth, ...funnel } })).json();
     assert.equal(outside.data.own, 'https://pi.example.ts.net/files/a.jpg');
     assert.equal(outside.data.tailnet, 'https://pi.example.ts.net/files/b.jpg');
     assert.equal(outside.data.elsewhere, data.elsewhere);
     // What's stored doesn't change.
-    assert.equal(local.db.getDocument('decks', 'f-1').own, data.own);
+    assert.equal(local.db.getDocument('decks', 'fay-1').own, data.own);
 
     assert.equal((await fetch(`${base}/downloads`)).status, 200);
     assert.equal((await fetch(`${base}/downloads`, { headers: funnel })).status, 404);
@@ -607,20 +607,29 @@ test('the player list shows names and pictures only, and how each player relates
   const json = { 'Content-Type': 'application/json' };
   const signup = async (email) => (await (await fetch(`${base}/auth/signup`, { method: 'POST', headers: json, body: JSON.stringify({ email, password: 'secret123' }) })).json()).token;
   try {
-    const [ann, bo, cy, di] = await Promise.all(['ann', 'bo', 'cy', 'di'].map((n) => signup(`${n}@example.test`)));
+    const [ann, bob, cyd, dee] = await Promise.all(['ann', 'bob', 'cyd', 'dee'].map((n) => signup(`${n}@example.test`)));
     const profile = (username, extra = {}) => ({ username, email: `${username}@example.test`, imageURL: null, friends: [], friendRequests: [], decks: ['secret deck'], ...extra });
     const put = (token, username, data) => fetch(`${base}/db/users/${username}`, { method: 'PUT', headers: { ...json, Authorization: `Bearer ${token}` }, body: JSON.stringify({ data }) });
-    await put(ann, 'ann', profile('ann', { friends: ['bo'], friendRequests: ['cy'] }));
-    await put(bo, 'bo', profile('bo', { friends: ['ann'] }));
-    await put(cy, 'cy', profile('cy'));
-    await put(di, 'Di', profile('Di', { email: 'di@example.test', friendRequests: ['ann'], imageURL: 'https://images.example/di.jpg' }));
+    await put(ann, 'ann', profile('ann'));
+    await put(bob, 'bob', profile('bob'));
+    await put(cyd, 'cyd', profile('cyd'));
+    await put(dee, 'Dee', profile('Dee', { email: 'dee@example.test', imageURL: 'https://images.example/dee.jpg' }));
+    // Friends and requests the way the app makes them: ask on the other player's profile, and say yes on both.
+    const patch = (token, username, fields) => fetch(`${base}/db/users/${username}`, { method: 'PATCH', headers: { ...json, Authorization: `Bearer ${token}` }, body: JSON.stringify({ fields }) });
+    const add = (name) => ({ __op: 'arrayUnion', values: [name] });
+    assert.equal((await patch(bob, 'ann', { friendRequests: add('bob') })).status, 200);
+    assert.equal((await patch(ann, 'ann', { friends: add('bob') })).status, 200);
+    assert.equal((await patch(ann, 'bob', { friends: add('ann') })).status, 200);
+    assert.equal((await patch(ann, 'ann', { friendRequests: { __op: 'arrayRemove', values: ['bob'] } })).status, 200);
+    assert.equal((await patch(cyd, 'ann', { friendRequests: add('cyd') })).status, 200);
+    assert.equal((await patch(ann, 'Dee', { friendRequests: add('ann') })).status, 200);
 
     assert.equal((await fetch(`${base}/players`)).status, 401);
     const { players } = await (await fetch(`${base}/players`, { headers: { Authorization: `Bearer ${ann}` } })).json();
     assert.deepEqual(players, [
-      { username: 'bo', imageURL: null, rank: null, friend: true, requestSent: false, requestReceived: false },
-      { username: 'cy', imageURL: null, rank: null, friend: false, requestSent: false, requestReceived: true },
-      { username: 'Di', imageURL: 'https://images.example/di.jpg', rank: null, friend: false, requestSent: true, requestReceived: false },
+      { username: 'bob', imageURL: null, rank: null, friend: true, requestSent: false, requestReceived: false },
+      { username: 'cyd', imageURL: null, rank: null, friend: false, requestSent: false, requestReceived: true },
+      { username: 'Dee', imageURL: 'https://images.example/dee.jpg', rank: null, friend: false, requestSent: true, requestReceived: false },
     ]);
   } finally {
     await local.close();
@@ -724,28 +733,28 @@ test('card search uses the card library: names first, then card text, filtered b
 
 test("other players' profiles come without their email, over HTTP and live updates", async () => {
   const alice = await newUser();
-  const bob = await newPlayer('bob-p');
-  await call('PUT', '/db/users/alice-p', { token: alice.token, body: { data: { username: 'alice-p', email: alice.email, uid: alice.uid, friends: [], imageURL: 'pic' } } });
+  const bob = await newPlayer('bob_p');
+  await call('PUT', '/db/users/alice_p', { token: alice.token, body: { data: { username: 'alice_p', email: alice.email, uid: alice.uid, friends: [], imageURL: 'pic' } } });
   // Your own profile is whole.
-  assert.equal((await call('GET', '/db/users/alice-p', { token: alice.token })).body.data.email, alice.email);
+  assert.equal((await call('GET', '/db/users/alice_p', { token: alice.token })).body.data.email, alice.email);
   // Someone else's has no email or account id, but everything else.
-  const seen = (await call('GET', '/db/users/alice-p', { token: bob.token })).body.data;
-  assert.deepEqual(seen, { username: 'alice-p', friends: [], imageURL: 'pic' });
+  const seen = (await call('GET', '/db/users/alice_p', { token: bob.token })).body.data;
+  assert.deepEqual(seen, { username: 'alice_p', friends: [], imageURL: 'pic' });
   // Writing to someone's profile (a friend request) doesn't hand back their email either.
-  const written = await call('PATCH', '/db/users/alice-p', { token: bob.token, body: { fields: { friendRequests: { __op: 'arrayUnion', values: ['bob-p'] } } } });
+  const written = await call('PATCH', '/db/users/alice_p', { token: bob.token, body: { fields: { friendRequests: { __op: 'arrayUnion', values: ['bob_p'] } } } });
   assert.equal(written.status, 200);
-  assert.deepEqual(written.body, { id: 'alice-p', exists: true });
-  const after = (await call('GET', '/db/users/alice-p', { token: bob.token })).body.data;
+  assert.deepEqual(written.body, { id: 'alice_p', exists: true });
+  const after = (await call('GET', '/db/users/alice_p', { token: bob.token })).body.data;
   assert.equal(after.email, undefined);
-  assert.deepEqual(after.friendRequests, ['bob-p']);
-  assert.equal((await call('GET', '/db/users/alice-p', { token: alice.token })).body.data.email, alice.email, 'the email is still stored');
+  assert.deepEqual(after.friendRequests, ['bob_p']);
+  assert.equal((await call('GET', '/db/users/alice_p', { token: alice.token })).body.data.email, alice.email, 'the email is still stored');
   // Lists, and no looking players up by email.
-  const list = (await call('GET', '/db/users', { token: bob.token })).body.docs.find((d) => d.id === 'alice-p');
+  const list = (await call('GET', '/db/users', { token: bob.token })).body.docs.find((d) => d.id === 'alice_p');
   assert.equal(list.data.email, undefined);
   const byEmail = await call('GET', `/db/users?filters=${encodeURIComponent(JSON.stringify([{ field: 'email', op: '==', value: alice.email }]))}`, { token: bob.token });
   assert.equal(byEmail.status, 400);
   // Signed out: still only whether the name is taken.
-  assert.deepEqual((await call('GET', '/db/users/alice-p')).body, { id: 'alice-p', exists: true });
+  assert.deepEqual((await call('GET', '/db/users/alice_p')).body, { id: 'alice_p', exists: true });
 
   // Live updates: alice gets her profile whole, bob without the email.
   const watch = async (token) => {
@@ -754,7 +763,7 @@ test("other players' profiles come without their email, over HTTP and live updat
     let wake;
     ws.on('message', (m) => { got.push(JSON.parse(m.toString())); if (wake) wake(); });
     await new Promise((resolve) => ws.on('open', resolve));
-    ws.send(JSON.stringify({ type: 'subscribe', path: 'users/alice-p' }));
+    ws.send(JSON.stringify({ type: 'subscribe', path: 'users/alice_p' }));
     const waitFor = (n) => new Promise((resolve) => { wake = () => got.length >= n && resolve(); wake(); });
     return { ws, got, waitFor };
   };
@@ -763,7 +772,7 @@ test("other players' profiles come without their email, over HTTP and live updat
   await a.waitFor(1); await b.waitFor(1);
   assert.equal(a.got[0].data.email, alice.email);
   assert.equal(b.got[0].data.email, undefined);
-  await call('PATCH', '/db/users/alice-p', { token: alice.token, body: { fields: { imageURL: 'new' } } });
+  await call('PATCH', '/db/users/alice_p', { token: alice.token, body: { fields: { imageURL: 'new' } } });
   await a.waitFor(2); await b.waitFor(2);
   assert.equal(a.got[1].data.email, alice.email);
   assert.equal(b.got[1].data.email, undefined);
@@ -971,9 +980,11 @@ test('watching a duel: hands and face-down cards are hidden from anyone not play
 
   // The list: only friends' duels.
   assert.deepEqual((await call('GET', '/duel/live?username=watchfan', { token: fan.token })).body.duels, []);
-  await call('PATCH', '/db/users/watchfan', { token: fan.token, body: { fields: { friends: ['watchguest'] } } });
-  const g = (await call('GET', '/db/users/watchguest', { token: guest.token })).body.data;
-  await call('PUT', '/db/users/watchguest', { token: guest.token, body: { data: { ...g, friends: ['watchfan'] } } });
+  // Friends the way the app makes them: one asks, the other says yes on both profiles.
+  const add = (name) => ({ __op: 'arrayUnion', values: [name] });
+  assert.equal((await call('PATCH', '/db/users/watchguest', { token: fan.token, body: { fields: { friendRequests: add('watchfan') } } })).status, 200);
+  assert.equal((await call('PATCH', '/db/users/watchguest', { token: guest.token, body: { fields: { friends: add('watchfan') } } })).status, 200);
+  assert.equal((await call('PATCH', '/db/users/watchfan', { token: guest.token, body: { fields: { friends: add('watchguest') } } })).status, 200);
   assert.deepEqual((await call('GET', '/duel/live?username=watchfan', { token: fan.token })).body.duels, [{ room: 'watchhost', host: 'watchhost', opponent: 'watchguest', turn: 3, turnPlayer: 'watchhost' }]);
 });
 

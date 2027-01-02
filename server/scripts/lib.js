@@ -9,7 +9,10 @@ import { createInvites } from '../src/invites.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.join(here, '..', 'data');
-export const BOT_ACCOUNT_FILE = path.join(DATA_DIR, 'bot-account.json');
+// The folder the server was told to use (src/index.js), if it was: the server looks there for the
+// practice bot's name, and lets only that name be one that breaks the rules for usernames.
+const SERVER_DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : DATA_DIR;
+export const BOT_ACCOUNT_FILE = path.join(SERVER_DATA_DIR, 'bot-account.json');
 
 // Call the server by the address phones use. The server builds picture links from the
 // address it was called on, so "localhost" here would save links a phone can't open.
@@ -76,7 +79,7 @@ export async function botLogin(username = 'kaiba-bot') {
     session = await anon.request('POST', '/auth/login', { email: account.email, password: account.password });
   } catch {
     // The bot runs next to the server, so it can make its own invite code for the first signup.
-    const db = openDatabase(path.join(process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : DATA_DIR, 'yugioh.sqlite'));
+    const db = openDatabase(path.join(SERVER_DATA_DIR, 'yugioh.sqlite'));
     let inviteCode;
     try {
       inviteCode = createInvites(db).create('practice bot');
@@ -84,7 +87,7 @@ export async function botLogin(username = 'kaiba-bot') {
       db.raw.close();
     }
     session = await anon.request('POST', '/auth/signup', { email: account.email, password: account.password, inviteCode });
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.mkdirSync(SERVER_DATA_DIR, { recursive: true });
     fs.writeFileSync(BOT_ACCOUNT_FILE, JSON.stringify(account, null, 2) + '\n', { mode: 0o600 });
   }
   const api = new Api(session.token);
