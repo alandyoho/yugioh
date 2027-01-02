@@ -23,11 +23,11 @@ function MenuPicture() {
     </View>
   );
   return (
-    <View style={styles.menu} accessible accessibilityLabel="The menu, with the Tutorial between Friends and Preferences">
+    <View style={styles.menu} accessible accessibilityLabel="The menu, with Duel-lingo between Friends and Preferences">
       <View style={styles.menuButton}><Icon name="menu" size={22} color="#FFFFFF" /></View>
       <View style={styles.rows}>
         {row('users', 'Friends')}
-        {row('book-open', 'Tutorial', true)}
+        {row('book-open', 'Duel-lingo', true)}
         {row('settings', 'Preferences')}
       </View>
     </View>
@@ -45,7 +45,7 @@ function WelcomePage({ navigation, user }) {
   const line = useMemo(() => ({
     hello: juno('joy', `Hey, ${nameOf(user.username)}! I’m Juno. Good to meet you.`),
     choose: juno('calm', 'New to dueling? I’ll teach you. Lesson 1 is short, and you’ll win your first fight.'),
-    skipped: juno('hint', 'No problem! When you want a lesson, open the menu at the top left and tap Tutorial.'),
+    skipped: juno('hint', 'No problem! When you want a lesson, open the menu at the top left and tap Duel-lingo.'),
   }[stage]), [stage, user.username]);
 
   // Once they've chosen, they aren't greeted again. If it can't be saved, Juno says hello next time.
@@ -69,7 +69,7 @@ function WelcomePage({ navigation, user }) {
             <>
               <AppButton title="Start Lesson 1" icon="play" onPress={learn} />
               <AppButton title="Skip for Now" variant="secondary" onPress={skip} />
-              <Text style={styles.later}>You can always find the Tutorial in the menu.</Text>
+              <Text style={styles.later}>You can always find Duel-lingo in the menu.</Text>
             </>
           ) : null}
           {stage === 'skipped' ? (

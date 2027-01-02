@@ -97,7 +97,7 @@ export const BADGES = [
   { id: 'friends-10', name: 'Friendship Speech', how: 'Make 10 friends', icon: 'heart', kept: true, gold: true, goal: 10, progress: true, count: (t) => t.friends },
   ...UNIT_BADGES.map(([unit, name, icon], i) => {
     const { lessons } = TUTORIAL_UNITS.find(({ id }) => id === unit);
-    return { id: `unit-${unit}`, name, how: `Finish Unit ${i + 1} of the Tutorial`, icon, unit, gold: unit === 'mastery', goal: lessons.length, progress: true, count: (t) => lessons.filter((id) => t.lessons.includes(id)).length };
+    return { id: `unit-${unit}`, name, how: `Finish Unit ${i + 1} of Duel-lingo`, icon, unit, gold: unit === 'mastery', goal: lessons.length, progress: true, count: (t) => lessons.filter((id) => t.lessons.includes(id)).length };
   }),
 ];
 const BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]));

@@ -95,7 +95,7 @@ export default class SettingsPopup extends Component {
                 <View style={styles.card}>
                     {this.renderRow("Music", "Background music on the menus", this.state.musicEnabled, (isOn) => this.updateMusicEnabled(isOn))}
                     {this.renderRow("Sound Effects", "Sounds during a duel", this.state.soundEffectsEnabled, (isOn) => this.updateSoundEffectsEnabled(isOn))}
-                    {this.renderRow("Tutorial Reminders", "A question from Juno, once a day", !!this.state.reminders, (isOn) => this.updateReminders(isOn), true, this.state.reminders === null)}
+                    {this.renderRow("Duel-lingo Reminders", "A question from Juno, once a day", !!this.state.reminders, (isOn) => this.updateReminders(isOn), true, this.state.reminders === null)}
                 </View>
             </View>
         )

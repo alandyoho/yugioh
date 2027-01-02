@@ -235,7 +235,7 @@ export function responseNotification(previous, next, { botName, roomId = next &&
 // A question about a Tutorial lesson is waiting (shared/tutorial-units.js).
 export const reviewNotification = () => ({
   title: 'Juno has a question',
-  body: 'One quick question about something you learned in the Tutorial.',
+  body: 'One quick question about something you learned in Duel-lingo.',
   data: { type: 'review' },
   collapse: 'tutorial-review',
 });
