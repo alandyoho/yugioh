@@ -33,6 +33,29 @@ test('where every copy is', () => {
   assert.equal(after.size, 14);
   // In two places.
   assert.deepEqual(census({ ...r, hostBoard: { ...r.hostBoard, graveyard: [card(1)] } }, decks).get('uid1').map((p) => p.at), ['hostBoard.hand', 'hostBoard.graveyard']);
+  // The Extra Deck is counted too.
+  const extra = census(r, { ...decks, guest: { ...decks.guest, extraDeck: [card(70), card(1)] } });
+  assert.deepEqual(extra.get('uid70').map((p) => p.at), ['guest Extra Deck']);
+  assert.deepEqual(extra.get('uid1').map((p) => p.at), ['hostBoard.hand', 'guest Extra Deck']);
+});
+
+test('another duel beginning, and a player who left the server: what had lasted is written down, and their rooms go', () => {
+  let t = 1000, rev = 0;
+  const db = openDatabase(':memory:');
+  const ev = createEvidence({ db, dataDir: ':memory:', now: () => t, log: {} });
+  const decks = { host: stored(10), guest: stored(50) };
+  const at = (hand, duel = {}) => ({ ...start(), hostBoard: { ...start().hostBoard, hand }, rev: ++rev, duel: { ...start().duel, ...duel } });
+  assert.deepEqual(ev.cards('yugi', at([card(1), card(2)]), decks), []);
+  t += 1000; assert.deepEqual(ev.cards('yugi', at([card(2)]), decks), []);
+  // A minute on, with nothing saved in between, the next duel begins: the loss is written down with the duel it was in.
+  t += 61_000;
+  assert.deepEqual(ev.cards('yugi', at([card(1), card(2)], { startedAt: 2 }), decks).map((e) => [e.name, e.kind, e.why, e.duel]), [['Card 1', 'lost', 'the duel ended', 1]]);
+  // The rooms an account took with it are named by the server: their lines go as well.
+  ev.wrote('kaiba', null, { host: 'kaiba', opponent: 'joey', rev: 1 }, { by: 'joey', route: 'update', parts: ['duel.phase'] });
+  ev.wrote('mai', null, { host: 'mai', opponent: 'joey', rev: 1 }, { by: 'joey', route: 'update', parts: ['duel.phase'] });
+  ev.forgetPlayer('tea', ['kaiba']);
+  assert.deepEqual([ev.writesOf('kaiba').length, ev.writesOf('mai').length], [0, 1]);
+  db.close();
 });
 
 test('a copy that is lost or doubled is written down once it has lasted, not while a card is on its way', () => {
@@ -416,11 +439,12 @@ test('an error nobody caught is written down before the server stops', () => {
       import { createEvidence } from ${url('../src/evidence.js')};
       const evidence = createEvidence({ db: openDatabase(':memory:'), dataDir: ${JSON.stringify(dir)} });
       watchForCrashes(process, { error() {} }, (err, where) => evidence.error(err, { where }));
-      setTimeout(() => { throw new Error('nobody caught this'); }, 5);
+      Promise.reject(new Error('a promise failed'));
+      setTimeout(() => { throw new Error('nobody caught this'); }, 50);
       setTimeout(() => {}, 5000);
     `], { encoding: 'utf8' });
     assert.equal(run.status, 1, run.stderr);
-    const [entry] = readEvidence({ dataDir: dir }).errors;
-    assert.deepEqual([entry.where, entry.message], ['an error nobody caught: the server stopped', 'nobody caught this']);
+    // A promise that failed is written down and the server goes on; the other stops it.
+    assert.deepEqual(readEvidence({ dataDir: dir }).errors.map((e) => [e.where, e.message]), [['a promise nobody handled', 'a promise failed'], ['an error nobody caught: the server stopped', 'nobody caught this']]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
