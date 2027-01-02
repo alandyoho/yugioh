@@ -1,4 +1,4 @@
-import { levelOf } from './card-actions.js';
+import { applyStep, levelOf, matchesFilter } from './card-actions.js';
 // Ritual Summons. A Ritual Monster is Special Summoned from the hand with a Ritual Spell: you
 // Tribute monsters from your hand or field whose Levels add up to what the Spell asks, then the
 // Spell goes to the graveyard. Most Spells of this era say "total Levels equal 8 or more" and
@@ -17,6 +17,9 @@ export const isRitualSpell = (card) => !!card && /Spell/.test(card.type || "") &
 export function spellFits(spell, monster) {
     const desc = (spell && spell.desc) || ""
     if (desc.includes(`"${monster.name}"`)) return true
+    // Forbidden Arts of the Gishki: 'any "Gishki" Ritual Monster'.
+    const group = desc.match(/used to Ritual Summon any "([^"]+)" Ritual Monster/)
+    if (group) return matchesFilter(monster, { named: group[1] })
     return !/Ritual Summon "[^"]+"|used to Ritual Summon "/.test(desc)
 }
 
@@ -47,6 +50,16 @@ export function ritualRequirement(spell, monster) {
 
 // Advanced Ritual Art: "send Normal Monsters from your Deck to the GY" instead of Tributing.
 export const ritualFromDeck = (spell) => /send Normal Monsters from your Deck to the (?:GY|Graveyard)/i.test((spell && spell.desc) || "")
+
+// Forbidden Arts of the Gishki: face-up monsters on either side of the field, and none from the hand.
+export const ritualFromField = (spell) => /Tribute face-up monsters from anywhere on the field/i.test((spell && spell.desc) || "")
+// ... and the Ritual Monster's ATK is halved: your Monster Zones with the one at `index` changed.
+export const ritualHalves = (spell) => /Halve the ATK of the monster Ritual Summoned by this effect/i.test((spell && spell.desc) || "")
+export function halveRitual(m1, index) {
+    const pick = { from: ["monsters"], side: "mine", filter: { kind: "monster" }, n: 1, all: false, upTo: false }
+    const mine = { m1, st: [], hand: [], graveyard: [], banishedZone: [] }
+    return applyStep({ mine, theirs: { ...mine, m1: [] }, step: { do: "stats", pick, set: { atk: "half" }, until: null }, picks: [{ side: "mine", zone: "monsters", index, card: m1[index] }] }).mine.m1
+}
 
 export const levelSum = (cards) => cards.reduce((sum, c) => sum + levelOf(c), 0)
 

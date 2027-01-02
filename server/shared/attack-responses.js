@@ -55,6 +55,8 @@ export const RESPONSES = {
   // tie: the attacker can't attack or change its position while the card stays (as Nightmare Wheel).
   'Spellbinding Circle': { from: 'st', stop: true, after: 'stay', tie: true },
   'Shadow Spell': { from: 'st', stop: true, losesWhile: 700, after: 'stay', tie: true },
+  // The attacked "Inzektor" becomes an Equip Card on the attacker, whose control it takes (control-equips.js).
+  'Zekt Conversion': { from: 'st', stop: true, equipTarget: true },
   'Kuriboh': { from: 'hand', modifiers: { noBattleDamage: true } },
   'Swift Scarecrow': { from: 'hand', stop: true, endBattle: true, directOnly: true },
   'Battle Fader': { from: 'hand', stop: true, endBattle: true, directOnly: true, after: 'summonDefense' },
@@ -92,6 +94,7 @@ export function describeResponse(entry) {
   if (entry.modifiers?.nutrientZ) parts.push('you gain 4000 LP first if you would take 2000 or more');
   if (entry.then && entry.then.do === 'lockOpponent') parts.push('the attacker can\'t declare another attack this turn');
   else if (entry.then) parts.push('then you can add 1 Warrior Tuner with 1500 or less DEF from your graveyard to your hand');
+  if (entry.equipTarget) parts.push('equips your attacked monster to the attacker, and you take control of it while it stays equipped');
   if (entry.draw) parts.push(`you draw ${entry.draw} card${entry.draw === 1 ? '' : 's'}`);
   if (entry.after === 'setAgain') parts.push('then it is set again');
   if (entry.detach) parts.unshift(`detach ${entry.detach} material${entry.detach === 1 ? '' : 's'}`);
@@ -136,6 +139,7 @@ export function askedFromHand(card) {
 // Set cards that answer only some attacks: (the attacked monster, or null for a direct attack; that player's field).
 const ANSWERS_ONLY = {
   'Mirror Gate': (target) => exists(target) && !target.set && String(target.name || '').includes('Elemental HERO'),
+  'Zekt Conversion': (target) => exists(target) && !target.set && String(target.name || '').includes('Inzektor'),
   'Magical Arm Shield': (target, board) => SLOTS.some((i) => exists(board.m1 && board.m1[i])),
   'Reanimation Wave': (target) => !target,
   'Super Junior Confrontation': (target, board) => SLOTS.some((i) => { const c = board.m1 && board.m1[i]; return exists(c) && !c.set && c.defensePosition; }),
@@ -271,6 +275,17 @@ export function applyResponse({ option, defender, attacker, pending, defenderNam
   if (entry.tie && attackerCard && exists(a.m1[ai]) && !shielded(attackerCard) && d.st[option.index] && d.st[option.index].exists) {
     a.m1[ai] = { ...a.m1[ai], chainedNoAttack: card.name };
     if (attackerBoardName) d.st[option.index] = { ...d.st[option.index], equippedTo: { board: attackerBoardName, index: ai, id: attackerCard.id, ...(attackerCard.uid ? { uid: attackerCard.uid } : {}) } };
+  }
+  const attacked = entry.equipTarget && pending.targetIndex != null ? d.m1[pending.targetIndex] : null;
+  if (exists(attacked) && attackerCard && !shielded(attackerCard) && attackerBoardName) {
+    const zone = SLOTS.find((i) => !exists(d.st[i]));
+    if (zone) {
+      const { xyzMaterials, equippedTo, controlTaken, controlUntil, controlBy, ...kept } = attacked;
+      d.m1[pending.targetIndex] = emptySlot();
+      for (const mat of xyzMaterials || []) owner(mat).graveyard.push(leaving(mat));
+      d.st[zone] = { ...kept, exists: true, set: false, defensePosition: false, equipMonster: true, takesControl: true, user: attacked.user || defenderName,
+        equippedTo: { board: attackerBoardName, index: ai, id: attackerCard.id, ...(attackerCard.uid ? { uid: attackerCard.uid } : {}) } };
+    }
   }
   if (entry.attackerLoses && attackerCard && exists(a.m1[ai]) && !shielded(attackerCard)) a.m1[ai] = { ...a.m1[ai], atk: Math.max(0, atk(a.m1[ai]) - entry.attackerLoses) };
   const power = atk(attackerCard || { atk: pending.attackerAtk });

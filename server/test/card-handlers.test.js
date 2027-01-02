@@ -12,7 +12,7 @@ test('every handler reads with nothing left over', () => {
     const card = { id: `t-${name}`, name, type: h.type || 'Effect Monster', race: '', desc: h.keepText ? (h.sample || h.text || '') : 'x' };
     const p = parseActions(card);
     assert.ok(p.handler, `${name}: handler used`);
-    assert.ok(p.effects.length > 0, `${name}: has effects`);
+    assert.ok(h.elsewhere ? p.effects.length === 0 : p.effects.length > 0, `${name}: has effects`);
     assert.deepEqual(p.left, [], `${name}: nothing left`);
   }
 });

@@ -35,7 +35,7 @@ export function applyControlEquips(previous, next) {
     (out[board].st || []).forEach((slot, i) => {
       const spell = cardIn(slot);
       const to = exists(spell) && !spell.set && spell.equippedTo;
-      if (!to || !(takesControlWhenEquipped(spell) || TAKES_BY_EFFECT.test(spell.desc || '')) || to.board === board) return;
+      if (!to || !(spell.takesControl || takesControlWhenEquipped(spell) || TAKES_BY_EFFECT.test(spell.desc || '')) || to.board === board) return;
       const monster = cardIn(out[to.board].m1 && out[to.board].m1[to.index]);
       if (!exists(monster) || (to.id != null && !sameCopy(monster, to))) return;
       const free = SLOTS.find((k) => vacant(out[board].m1[k]));

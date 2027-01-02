@@ -183,8 +183,13 @@ export const ACTIVATION_RESPONSES = {
   // reflect 'fake': the effect doesn't destroy Trap Cards of its player's; this card is what's destroyed.
   'Fake Trap': { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, reflect: 'fake', judged: 'that would destroy a Trap Card you control', boardNeeds: [{ side: 'mine', row: 'st', min: 2, filter: { kind: 'trap' } }] },
   // goesOn: the effect isn't negated, but the card it targeted is gone; then it's Special Summoned (its followUp).
+  // From the hand, in a Chain: nothing is negated, and the card comes out once the Chain has resolved.
+  'Winged Kuriboh LV9': { kinds: ['spell', 'trap', 'monster'], from: 'hand', anyTurn: true, keepsSelf: true, goesOn: true, then: 'Special Summon this card from your hand.', covers: /^Activate only as Chain Link 3 or higher/i,
+    thenSteps: [{ do: 'move', pick: { self: true, from: ['hand'], side: 'mine', filter: {}, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon this card from your hand' }] },
+  'Achacha Chanbara': { kinds: ['spell', 'trap', 'monster'], from: 'hand', anyTurn: true, keepsSelf: true, goesOn: true, judged: 'that will inflict damage', then: 'Special Summon this card from your hand, and if you do, inflict 400 damage to your opponent.', covers: /^During either player's turn, when a card or effect is activated that will inflict damage/i,
+    thenSteps: [{ do: 'move', pick: { self: true, from: ['hand'], side: 'mine', filter: {}, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon this card from your hand' }, { do: 'lp', who: 'opponent', amount: -400, ifDone: true }] },
   'Dragonic Knight': { kinds: ['monster'], from: 'hand', anyTurn: true, opponentsOnly: true, keepsSelf: true, goesOn: true, judged: 'that targets and destroys a card you control', tribute: { filter: { kind: 'card' }, rows: ['m1', 'st'], to: 'graveyard', says: 'send the targeted card' }, then: 'Special Summon this card from your hand.',
-    thenSteps: [{ do: 'move', pick: { from: ['hand'], side: 'mine', filter: { kind: 'monster', names: ['Dragonic Knight'] }, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon this card from your hand' }] },
+    thenSteps: [{ do: 'move', pick: { self: true, from: ['hand'], side: 'mine', filter: {}, n: 1, all: false, upTo: false }, to: 'field', say: 'Special Summon this card from your hand' }] },
   "Fairy's Hand Mirror": { kinds: ['spell'], opponentsOnly: true, retarget: 'any', judged: 'that targets exactly 1 monster on the field and nothing else' },
   'Cairngorgon, Antiluminescent Knight': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 1, retarget: 'any', judged: 'that targets exactly 1 card on the field and nothing else' },
   'Kagemusha of the Six Samurai': { kinds: ['spell', 'trap', 'monster'], from: 'm1', detach: 0, retarget: 'self', judged: 'that targets exactly 1 face-up "Six Samurai" monster you control, and could target this card' },
@@ -399,7 +404,7 @@ export function describeActivationResponse(entry) {
   if (entry.spellCounters) parts.push(`remove ${entry.spellCounters} Spell Counters from your field`);
   if (entry.retarget === 'discards') { parts.push('its effect becomes "Your opponent discards 1 random card" (you do)'); return parts.join(', '); }
   if (entry.retarget === 'becomes') { parts.push('its effect becomes "Destroy 1 Spell/Trap Card your opponent controls"'); return parts.join(', '); }
-  if (entry.goesOn) { parts.push(`then ${entry.then.charAt(0).toLowerCase()}${entry.then.slice(1).replace(/\.$/, '')}`); return parts.join(', '); }
+  if (entry.goesOn) { parts.push(`then ${entry.then.replace(/\.$/, '')}`); return parts.join(', '); }
   if (entry.retarget === 'player') { parts.push('its effect is applied to the other player instead'); return parts.join(', '); }
   if (entry.reflect === 'fake') { parts.push('this card is destroyed instead of your Trap Cards'); return parts.join(', '); }
   if (entry.retarget) { parts.push(entry.retarget === 'self' ? 'this card becomes its target' : 'you choose its new target'); return parts.join(', '); }
@@ -549,6 +554,7 @@ function responsesTo({ board, duel, pending, room }) {
       if (!user || !pendingSummons(pending, room) || handTrapProblem(card, { duel, me: user, them: pending.by })) return;
       if ([pending, ...(pending.chain || [])].some((l) => l.response === card.name) || ((duel && duel.used) || []).some((u) => u && u.by === user && u.turn === duel.turn && u.key === `${card.name}#activate`)) return;
     }
+    if (chainProblem(card, pending)) return;
     if (entry.onField && pending.zone !== 'monsters') return;
     if (entry.inGraveyard && pending.zone !== 'graveyard') return;
     if (!entry.anyTurn && duel && duel.turnPlayer && duel.turnPlayer !== pending.by) return;
@@ -884,6 +890,14 @@ export function applyChainRule(previous, next) {
   const events = [];
   const used = [];
   const locks = [];
+  // What the links resolved so far leave behind: also when the Chain waits for a player to carry out a link.
+  const setUp = () => {
+    const back = comeBack.length ? { later: [...(next.duel.later || []), ...comeBack] } : {};
+    const later = followUps.length ? { followUps: [...(next.duel.followUps || []).filter((x) => x && x.turn === next.duel.turn), ...followUps] } : {};
+    const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
+    const locked = locks.length ? { locks: [...(next.duel.locks || []).filter((l) => l && l.turn >= next.duel.turn), ...locks] } : {};
+    return { ...usedNow, ...locked, ...later, ...back };
+  };
   const ev = next.duel.event;
   const before = ev ? (Array.isArray(ev) ? ev : [ev]) : [];
   // The other player never saw this link (they couldn't respond to it): their screen shows it.
@@ -898,7 +912,7 @@ export function applyChainRule(previous, next) {
     if (link.generic) {
       // Its player's screen carries it out, then the Chain goes on (pendingActivation.resolved).
       const waiting = { ...p, passed: true, resolving: link.at, resolved: [...resolved].filter((at) => at !== link.at), negatedLinks: [...negatedAt] };
-      return { ...next, ...boards, duel: { ...next.duel, pendingActivation: waiting, ...reveal, event: [...before, ...events] } };
+      return { ...next, ...boards, duel: { ...next.duel, ...setUp(), pendingActivation: waiting, ...reveal, event: [...before, ...events] } };
     }
     const target = links[i - 1];
     const entry = entryOfLink(link);
@@ -915,8 +929,8 @@ export function applyChainRule(previous, next) {
     }
     // Dragonic Knight: the activated effect goes ahead, without the card it targeted.
     if (entry.goesOn) {
-      events.push({ by: link.by, kind: 'effect', name: link.response, steps: ['Send the targeted card to the graveyard'] });
-      if (i === 1) retarget = { by: link.by, name: link.response, id: link.id, where: 'gone' };
+      events.push({ by: link.by, kind: 'effect', name: link.response, steps: [entry.tribute ? 'Send the targeted card to the graveyard' : 'Special Summon itself from the hand'] });
+      if (i === 1 && entry.tribute) retarget = { by: link.by, name: link.response, id: link.id, where: 'gone' };
       followUps.push({ user: link.by, id: copyKey(link), name: link.response, target: target.name, at: link.at, turn: next.duel.turn, inHand: true, goesOn: true });
       continue;
     }
@@ -986,11 +1000,7 @@ export function applyChainRule(previous, next) {
   // Lightning Punisher, Iris: a Chain of 3 or more links, none with the same name.
   const chainNames = links.map((l) => l.response || l.name);
   const long = links.length >= 2 ? { longChain: { at: p.at, n: links.length, distinct: new Set(chainNames).size === links.length, main1: next.duel.phase === 'main1' ? next.duel.turn : (next.duel.longChain || {}).main1 || null } } : {};
-  const back = comeBack.length ? { later: [...(next.duel.later || []), ...comeBack] } : {};
-  const later = followUps.length ? { followUps: [...(next.duel.followUps || []).filter((x) => x && x.turn === next.duel.turn), ...followUps] } : {};
-  const usedNow = used.length ? { used: [...(next.duel.used || []).filter((u) => u && (u.duel || u.turn === next.duel.turn)), ...used] } : {};
-  const locked = locks.length ? { locks: [...(next.duel.locks || []).filter((l) => l && l.turn >= next.duel.turn), ...locks] } : {};
-  return { ...next, ...boards, duel: { ...next.duel, ...usedNow, ...locked, ...later, ...back, ...reveal, ...long, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+  return { ...next, ...boards, duel: { ...next.duel, ...setUp(), ...reveal, ...long, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
 
 // What an attack response does after damage calculation (its modifiers carry afterBattle; top-rules.js adds the entry).

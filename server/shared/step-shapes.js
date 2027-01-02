@@ -11,7 +11,7 @@ import { ALL_TYPES, ALL_ATTRIBUTES, DECLARED } from './card-actions.js';
 
 // What any step may carry.
 const COMMON = {
-  pick: 'object', cost: 'boolean', ifRoll: 'array', ifControl: 'object', ifMoved: 'boolean', saidRoll: 'boolean', nRolled: 'boolean', setSaid: 'boolean', timesSaid: 'boolean', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', sameTarget: 'boolean',
+  pick: 'object', cost: 'boolean', ifRoll: 'array', ifControl: 'object', ifMoved: 'boolean', saidRoll: 'boolean', nRolled: 'boolean', setSaid: 'boolean', timesSaid: 'boolean', ifKinds: 'number', addPicks: 'boolean', say: 'string', ifDone: 'boolean', unlessDone: 'boolean', sameTarget: 'boolean',
   coinWrong: 'boolean', per: 'object', n: 'number|string', kind: 'string', ifHandHas: 'object', ifHandLacks: 'object', ifOwns: 'string', unlessGrave: 'string', ifTotal: 'number', maxRollTimes: 'number', setAtkOfLastNow: 'boolean', halfTheirLp: 'boolean', liveSum: 'boolean', ifLowerChosen: 'boolean',
 };
 
@@ -28,12 +28,12 @@ export const STEPS = {
     name: 'string', except: 'string', optional: 'boolean', times: 'number', attribute: 'string',
     many: 'boolean', race: 'string', level: 'number', normal: 'boolean',
   },
-  choose: { optional: 'boolean', reveal: 'boolean', tie: 'boolean', saysLevel: 'boolean' },
+  choose: { ifEquips: 'boolean', optional: 'boolean', reveal: 'boolean', tie: 'boolean', saysLevel: 'boolean' },
   clearCounters: {},
   coin: { times: 'number', atLeast: 'number', wrong: 'boolean', faces: 'boolean' },
   comeBack: { when: 'string', position: 'string' },
   copyCard: { ontoLast: 'boolean', ifLastIs: 'object', atk: 'boolean', stays: 'boolean', stats: 'boolean' },
-  copyChosen: { thenBanish: 'boolean', noCost: 'boolean', ifLastIs: 'object' },
+  copyChosen: { ofMonster: 'boolean', thenBanish: 'boolean', noCost: 'boolean', ifLastIs: 'object' },
   counter: { shield: 'boolean', perDamage: 'number', perTributed: 'string' },
   iChoose: { options: 'array', steps: 'array', upTo: 'number', upToTributed: 'string' },
   swapLp: {},
@@ -52,7 +52,7 @@ export const STEPS = {
   endBattle: { ifLastIs: 'object' },
   equipHere: { host: 'boolean', toLast: 'boolean' },
   equipSelf: { fromZones: 'array', union: 'boolean', optional: 'boolean' },
-  equipTo: { max1: 'boolean', onLast: 'boolean', union: 'boolean' },
+  equipTo: { max1: 'boolean', onLast: 'boolean', spread: 'boolean', union: 'boolean' },
   excavateTop: { shuffleBack: 'boolean', dude: 'boolean', declaredNames: 'boolean', filter: 'object', rest: 'string', to: 'string', takeAll: 'boolean', chooseN: 'boolean', tally: 'boolean', shuffle: 'boolean', look: 'boolean', perTheirs: 'boolean', askRest: 'boolean', same: 'boolean' },
   fieldSpell: { ifLastIs: 'object' },
   fusion: {
@@ -175,7 +175,7 @@ export const STEPS = {
     noTributeSummonTurn: 'boolean', noAttack: 'string', noSynchroMaterial: 'boolean', destroyDamage: 'number',
     highestAtk: 'boolean', statsOfDamage: 'boolean', destroyDamageFoe: 'number',
   },
-  tributeNow: {},
+  tributeNow: { normal: 'boolean', filter: 'object', setToo: 'boolean' },
   trapMonster: { likeSummoned: 'boolean', normal: 'boolean', defense: 'boolean', stats: 'object' },
   turnLock: { ifLastIs: 'object',
     theirs: 'boolean', turns: 'array', race: 'string', extra: 'object', about: 'string', name: 'string',
@@ -196,6 +196,7 @@ const PICK = {
   random: 'boolean', atLeastSelf: 'boolean', equipped: 'boolean', theirChoice: 'boolean',
   attacker: 'boolean', notBattled: 'boolean', levelOverLast: 'number', kindOfLast: 'boolean', minTotalLevel: 'number',
   sameLevelAsLast: 'boolean', levelOfRemoved: 'boolean', look: 'boolean', battling: 'boolean',
+  including: 'object', includingWords: 'string',
   key: 'string', onlyZeroAtk: 'boolean', differentNames: 'boolean', notNamesOfMine: 'boolean', hasEquip: 'boolean|string', countOf: 'object', aboveSelf: 'boolean', atkToTheirLp: 'boolean', levelOverTheirs: 'boolean',
   zeroAtkNow: 'boolean', atkMaxOfMine: 'boolean', atkPerMoved: 'number', levelMaxLastPlusSelf: 'boolean', levelSumOfLast: 'boolean', countEquips: 'boolean', copies: 'number', downTo: 'number', attributeOfLast: 'boolean', notAttributeOfLast: 'boolean', lowerOrDown: 'boolean', raceOfLast: 'boolean',
   newest: 'boolean', fill: 'boolean', nDiscarded: 'boolean', sameRankAsLast: 'boolean', usableSpell: 'boolean', nJudged: 'boolean', listedSet: 'boolean', hasUnion: 'boolean|string', unionFits: 'boolean|string', unionWorn: 'boolean', wearsNamed: 'string', wearsExactly: 'boolean', wornBySelf: 'boolean', nReturned: 'string', paidThisTurn: 'boolean', copyable: 'boolean', tuckedBySelf: 'boolean', evenSplit: 'boolean', turnedDefense: 'boolean', heldBySelf: 'boolean', wearsUnion: 'boolean', nGained: 'boolean', madeFrom: 'boolean', fillZones: 'boolean', listedByLast: 'boolean', listedAny: 'boolean', levelUpToCounters: 'boolean', notNamesOfLast: 'boolean',

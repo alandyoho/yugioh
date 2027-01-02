@@ -108,7 +108,7 @@ const trapActivatesFromHand = (card, board) => /activate this card from your han
 import { isXyzMonster, xyzRequirement, xyzRequirementFor, countText, materialProblem, asMaterials } from './utils/xyz';
 import { attachOptions, attachMaterials } from '../server/shared/attach-material';
 import { tributesNeeded, canSkipTributes, asTributed, noTributeAtk, noTributeDef, noTributeLevel, noAttackWhenSummonedFromHand, tributeWorth, necroshadeIndex, handTrapCondition } from './utils/tribute';
-import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, ritualPay, levelSum, requirementWords, ritualFromDeck } from './utils/ritual';
+import { isRitualMonster, isRitualSpell, spellFits, findRitualSpell, ritualRequirement, ritualProblems, ritualPay, levelSum, requirementWords, ritualFromDeck, ritualFromField, ritualHalves, halveRitual } from './utils/ritual';
 import { positionProblems, nextPosition, changeName } from './utils/position';
 import { isSynchroMonster, isTuner, synchroRequirement, synchroMaterialProblem, synchroProblems, asDeclaredType, levelTotal, requirementText, synchroSets } from './utils/synchro';
 import { colors } from './ui/duelTheme';
@@ -1436,6 +1436,13 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`Roll a die: ${zone}${there && there.exists ? `; destroy ${there.set ? "the face-down monster" : there.name} in that zone` : "; no monster in that zone"}`)
                     continue
                 }
+                // Level Retuner, Evolsaur Darwino: "by up to 2".
+                if (step.do === "level" && step.by && step.choose) {
+                    const most = step.choose, up = step.by > 0
+                    const i = await this.askChoice(card.name, `${up ? "Increase" : "Reduce"} the Level by how many?`, Array.from({ length: most }, (_, k) => `${up ? "+" : "-"}${k + 1}`))
+                    if (i === null) throw stop(null)
+                    step = { ...step, choose: undefined, by: (up ? 1 : -1) * (i + 1) }
+                }
                 // Gagaga Magician: "declare a Level from 1 to 8".
                 if (step.do === "level" && step.choose) {
                     const least = step.chooseMin || 1
@@ -1776,6 +1783,8 @@ class DraggableDuelingRoomPage extends Component {
                 // "..., and if you do, ...": only if the step before moved a card.
                 const prev = steps[stepIndex - 1]
                 if (step.ifDone && prev && (prev.do === "move" || prev.do === "token") && lastMoved === 0) break
+                // Crop Circles: "If you fail to find a monster to Special Summon, you take 2000 damage."
+                if (step.unlessDone && lastMoved > 0) continue
                 // Dragon Shrine: "then, if that monster is a Dragon Normal Monster, you can ...".
                 if (step.ifLastIs && !(lastPicks[0] && lastPicks[0].card && matchesFilter(lastPicks[0].card, declaredFilter(step.ifLastIs, declared)))) { lastMoved = 0; continue }
                 // "You can ...": the player may skip it.
@@ -2208,7 +2217,16 @@ class DraggableDuelingRoomPage extends Component {
                 // Spellbook of the Master: the effect of the Spell just chosen, as this card's.
                 if (step.do === "copyChosen") {
                     const from = lastPicks[0] && lastPicks[0].card
-                    const copied = copyableEffects(from)
+                    const copied = copyableEffects(from, step.ofMonster ? "monsters" : "spelltraps").filter(e => !step.ofMonster || !(needsProblem(e, this.state[this.state.thisBoard]) || boardNeedsProblem(e, mine, theirs, card)))
+                    // Majestic Star Dragon: you can use 1 of the negated monster's effects, or none.
+                    if (step.ofMonster) {
+                        if (!copied.length) { done.push(`${from ? from.name : "That monster"} has no effect this card can use now`); continue }
+                        const i = await this.askChoice(card.name, `Use 1 of ${from.name}'s effects as this card's?`, [...copied.map(e => e.steps.map(st => describeStep(st)).join(", then ")), "Don't Use One"])
+                        if (i == null || !copied[i]) continue
+                        steps.splice(stepIndex + 1, 0, ...copied[i].steps)
+                        done.push(`Use ${from.name}'s effect`)
+                        continue
+                    }
                     if (!copied.length) throw stop(`${from ? from.name : "That card"} has no effect the app can carry out for this card.`)
                     let which = 0
                     if (copied.length > 1) {
@@ -2222,6 +2240,14 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(`Its effect becomes ${from.name}'s`)
                     continue
                 }
+                // Gilford the Legend: as many Equip Spells as possible, among any of your Warriors: asked again for
+                // another monster while there's an Equip Spell and a free zone left.
+                if (step.do === "choose" && step.ifEquips) {
+                    const next = steps[stepIndex + 1]
+                    const left = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: next, self, source: card }).length
+                    if (!left || lastMoved === 0 || ![1, 2, 3, 4, 5].some(i => vacant((mine.st || [])[i]))) { steps.splice(stepIndex + 1, 1); continue }
+                }
+                if (step.do === "equipTo" && step.spread) steps.splice(stepIndex + 1, 0, { ...prev, ifEquips: true }, { ...step })
                 if (step.do === "choose") {
                     const options = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step, self, source: card })
                     if (!options.length && step.addPicks && step.optional) continue
@@ -2401,18 +2427,34 @@ class DraggableDuelingRoomPage extends Component {
                     continue
                 }
                 // Escalation of the Monarchs: "Immediately after this effect resolves, Tribute Summon 1 monster".
+                // Harpie Dancer, Gemini Summoner (step.normal): Normal Summon 1 that fits, with Tributes only if it needs them.
                 if (step.do === "tributeNow") {
-                    const room = this.roomNow(), bodies = (mine.m1 || []).filter(z => { const c = z && z.card ? z.card : z; return c && c.exists }).length
+                    const room = this.roomNow(), zoneOf = () => [1, 2, 3, 4, 5].find(i => vacant((mine.m1 || [])[i])), bodies = (mine.m1 || []).filter(z => { const c = z && z.card ? z.card : z; return c && c.exists }).length
+                    const needs = (c) => Math.max(0, tributesNeeded(c) - fewerTributes(room, c, this.state.thisBoard))
                     const options = (mine.hand || []).map((c, i) => ({ key: `mine:hand:${c && c.id}:${i}`, card: c, side: "mine", zone: "hand", index: i })).filter(o => {
-                        const need = o.card && /Monster/.test(o.card.type || "") ? tributesNeeded(o.card) - fewerTributes(room, o.card, this.state.thisBoard) : 0
-                        return need > 0 && need <= bodies && !summonProblems(o.card, { how: "normal", from: "hand", boards: [mine, theirs], duel: { ...this.state.duel, turnPlayer: me, phase: "main1" }, username: me }).length
+                        if (!o.card || !/Monster/.test(o.card.type || "") || (step.filter && !matchesFilter(o.card, step.filter))) return false
+                        const need = needs(o.card)
+                        if (need ? need > bodies : !step.normal || !zoneOf()) return false
+                        return !summonProblems(o.card, { how: "normal", from: "hand", boards: [mine, theirs], duel: { ...this.state.duel, turnPlayer: me, phase: "main1" }, username: me }).length
                     })
-                    if (!options.length) throw stop("You have no monster in your hand that you can Tribute Summon now.")
-                    const keys = await this.pickCards({ title: card.name, question: "Tribute Summon which monster?", options, n: 1, upTo: false })
-                    if (!keys || !keys.length) throw stop(null)
+                    if (!options.length && step.normal && done.length) { done.push("no monster that can be Normal Summoned"); continue }
+                    if (!options.length) throw stop(step.normal ? "You have no monster in your hand that you can Normal Summon now." : "You have no monster in your hand that you can Tribute Summon now.")
+                    const keys = await this.pickCards({ title: card.name, question: step.normal ? `${describeStep(step)}:` : "Tribute Summon which monster?", options, n: 1, upTo: false })
+                    if (!keys || !keys.length) { if (step.normal && !step.setToo) { lastMoved = 0; continue } throw stop(null) }
                     const chosen = options.find(o => keys.includes(o.key)).card
-                    this.beginTributeSummon(chosen, [1, 2, 3, 4, 5].find(i => vacant((mine.m1 || [])[i])) || 1, false, true)
-                    done.push(`Tribute Summon ${chosen.name}`)
+                    const set = !!step.setToo && (await this.askChoice(chosen.name, "Summon it or Set it?", ["Normal Summon", "Set"])) === 1
+                    if (needs(chosen)) {
+                        // The card may have only just come back to the hand.
+                        for (let i = 0; i < 30 && !(this.state[this.state.thisBoard].hand || []).some(c => c && sameCopy(c, chosen)); i++) await new Promise(r => setTimeout(r, 100))
+                        this.beginTributeSummon(chosen, zoneOf() || 1, set, true)
+                    } else {
+                        const up = set && setsFaceUp(room), zone = zoneOf()
+                        const changed = { ...mine, hand: mine.hand.filter(c => !(c && sameCopy(c, chosen))), m1: mine.m1.map((z, i) => (i === zone ? { ...chosen, exists: true, set: set && !up, defensePosition: set, user: chosen.user || me } : z)) }
+                        await this.writeBoards(changed, theirs, { mine, theirs })
+                        mine = changed
+                        lastMoved = 1
+                    }
+                    done.push(set ? "Set 1 monster" : `${step.normal ? "Normal" : "Tribute"} Summon ${chosen.name}`)
                     continue
                 }
                 // Swap Frog: one more Normal Summon this turn, of a "Frog" monster.
@@ -2559,6 +2601,13 @@ class DraggableDuelingRoomPage extends Component {
                 }
                 if (step.pick.totalLevel && !totalLevelPossible(step.pick.totalLevel, options.map(o => o.card))) throw stop(`No choice of cards has the total Level for "${describeStep(step)}".`)
                 let picks = options
+                // Mirror of the Ice Barrier: "up to 2 random cards": you say how many.
+                if (step.pick.random && step.pick.upTo && options.length > 1) {
+                    const i = await this.askChoice(card.name, `${describeStep(step)}: how many, up to ${options.length}?`.replace(/ \d+ random/, " random"), options.map((_, k) => `${k + 1}`))
+                    if (i === null) throw stop(null)
+                    picks = options.slice(0, i + 1)
+                    step = { ...step, pick: { ...step.pick, n: i + 1, upTo: false } }
+                }
                 // "that target" again (Forbidden Lance: "it loses 800 ATK, but is unaffected ..."): the
                 // same target pick as the step before means the card already chosen.
                 const again = step.sameTarget && lastPicks.length ? options.filter(o => (lastTargets.length ? lastTargets : lastPicks).some(l => sameCopy(l.card, o.card))) : step.pick.target && lastTargetPick === JSON.stringify(step.pick) && lastTargets.length ? options.filter(o => lastTargets.some(l => l.key === o.key)) : null
@@ -3609,18 +3658,19 @@ class DraggableDuelingRoomPage extends Component {
             return true
         }
         // search, random: cards of your Deck by name.
-        const pool = (((await this.deckOp("get")) || {}).mainDeck || []).filter(c => String(c.name || "").includes(choice.named))
+        const pool = (((await this.deckOp("get")) || {}).mainDeck || []).filter(c => choice.filter ? matchesFilter(c, choice.filter) : String(c.name || "").includes(choice.named))
+        const what = choice.what || `"${choice.named}" card`
         const n = choice.n || 1
-        if (pool.length < n) { Alert.alert(card.name, `You need ${n === 1 ? "a" : n} "${choice.named}" card${n === 1 ? "" : "s"} in your Deck, so you draw as usual.`); return false }
+        if (pool.length < n) { Alert.alert(card.name, `You need ${n === 1 ? "a" : n} ${what}${n === 1 ? "" : "s"} in your Deck, so you draw as usual.`); return false }
         const chosen = []
         while (chosen.length < n) {
             const left = pool.filter(c => !chosen.includes(c))
-            const i = await this.askChoice(card.name, n === 1 ? `Add which "${choice.named}" card?` : `Choose ${n} "${choice.named}" cards (${chosen.length + 1} of ${n}):`, left.map(c => c.name))
+            const i = await this.askChoice(card.name, n === 1 ? `Add which ${what}?` : `Choose ${n} ${what}s (${chosen.length + 1} of ${n}):`, left.map(c => c.name))
             if (i == null) return false
             chosen.push(left[i])
         }
         const got = await take(chosen[Math.floor(Math.random() * chosen.length)])
-        await toHand(got, `Add 1 "${choice.named}" card from the Deck to the hand`, { addedFrom: { zone: "deck", turn: duel.turn, shown: true } })
+        await toHand(got, `Add 1 ${what} from the Deck to the hand`, { addedFrom: { zone: "deck", turn: duel.turn, shown: true } })
         await this.deckOp("shuffle")
         return true
     }
@@ -5863,6 +5913,8 @@ class DraggableDuelingRoomPage extends Component {
             ], { cancelable: true, onDismiss: () => resolve(false) }))
             if (!go) return
         }
+        // Forbidden Arts of the Gishki: not after this turn's Battle Phase.
+        if (found && found.from === "hand" && !(await this.confirmActivation(found.card, "hand"))) return
         Haptics.impactAsync("medium")
         this.setState({ ritualSummon: { monster, index, spell: found, requirement: ritualRequirement(found && found.card, monster), chosen: [] } })
     }
@@ -5874,6 +5926,11 @@ class DraggableDuelingRoomPage extends Component {
         const hand = board.hand || []
         const own = hand.findIndex(c => sameCopy(c, ritualSummon.monster))
         const spellInHand = ritualSummon.spell && ritualSummon.spell.from === "hand" ? ritualSummon.spell.index : -1
+        // Forbidden Arts of the Gishki: face-up monsters on both sides of the field, and nothing else.
+        if (ritualSummon.spell && ritualFromField(ritualSummon.spell.card)) {
+            const up = (b, key) => ((b && b.m1) || []).map((card, i) => ({ key: `${key}:${i}`, card })).filter(({ card }) => card && card.exists && !card.set && !tributeBlock(card, "ritual"))
+            return { fromHand: [], fromField: up(board, "m1"), fromTheirs: up(this.state[this.state.thatBoard], "theirs"), fromDeck: [], fromGrave: [], own }
+        }
         const fromHand = hand.map((card, i) => ({ key: `hand:${i}`, card })).filter(({ card }, i) => i !== own && i !== spellInHand && /Monster/.test(card.type || ""))
         const fromField = (board.m1 || []).map((card, i) => ({ key: `m1:${i}`, card })).filter(({ card }) => card && card.exists && card.user === this.props.user.username)
         // Advanced Ritual Art: Normal Monsters from the Deck, and nothing else.
@@ -5886,9 +5943,9 @@ class DraggableDuelingRoomPage extends Component {
         return { fromHand, fromField, fromDeck: [], fromGrave, own }
     }
     ritualTributes = () => {
-        const { fromHand, fromField, fromDeck, fromGrave } = this.ritualCandidates()
+        const { fromHand, fromField, fromTheirs = [], fromDeck, fromGrave } = this.ritualCandidates()
         const chosen = this.state.ritualSummon.chosen
-        return [...fromHand, ...fromField, ...fromDeck, ...fromGrave].filter(item => chosen.includes(item.key))
+        return [...fromHand, ...fromField, ...fromTheirs, ...fromDeck, ...fromGrave].filter(item => chosen.includes(item.key))
     }
     confirmRitualSummon = () => {
         const { ritualSummon } = this.state
@@ -5925,7 +5982,15 @@ class DraggableDuelingRoomPage extends Component {
         const fromGrave = tributes.filter(t => t.key.startsWith("gy:"))
         const graveTaken = new Set(fromGrave.map(t => Number(t.key.split(":")[1])))
         const graveyard = board.graveyard.filter((_, i) => !graveTaken.has(i))
-        const used = tributes.filter(t => !t.key.startsWith("deck:") && !t.key.startsWith("gy:"))
+        const used = tributes.filter(t => !t.key.startsWith("deck:") && !t.key.startsWith("gy:") && !t.key.startsWith("theirs:"))
+        // Your opponent's monsters (Forbidden Arts of the Gishki) go to their owner's graveyard.
+        const fromTheirs = tributes.filter(t => t.key.startsWith("theirs:"))
+        const { thatBoard } = this.state
+        const theirM1 = [...this.state[thatBoard].m1], theirGrave = [...(this.state[thatBoard].graveyard || [])]
+        for (const t of fromTheirs) {
+            theirM1[Number(t.key.split(":")[1])] = empty()
+            for (const c of asTributed(t.card)) (c.user === this.props.user.username ? graveyard : theirGrave).push(c)
+        }
         // Advanced Ritual Art: the Normal Monsters leave the Deck for the graveyard (sent, not Tributed).
         const fromDeck = tributes.filter(t => t.key.startsWith("deck:"))
         for (const t of fromDeck) {
@@ -5941,10 +6006,11 @@ class DraggableDuelingRoomPage extends Component {
             if (spell.from === "st") st[spell.index] = empty()
         }
         // Dawn of the Herald: the Spell that made it and its Tributes (shared/triggers.js).
-        m1[target] = { ...monster, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, ...(spell ? { ritualBy: copyKey(spell.card), ritualTributes: used.map(t => copyKey(t.card)) } : {}), ...ritualWith(tributes.map(t => t.card)) }
+        m1[target] = { ...monster, exists: true, set: false, defensePosition: position === "defense", user: this.props.user.username, specialSummoned: true, ...(spell ? { ritualBy: copyKey(spell.card), ritualTributes: used.map(t => copyKey(t.card)) } : {}), ...ritualWith(tributes.map(t => t.card)) }
+        if (spell && ritualHalves(spell.card)) m1.splice(0, m1.length, ...halveRitual(m1, target))
         const hand = (board.hand || []).filter((_, i) => !handTaken.has(i))
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-        const fields = { [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }
+        const fields = { ...(fromTheirs.length ? { [`${thatBoard}.m1`]: theirM1, [`${thatBoard}.graveyard`]: theirGrave } : {}), [`${thisBoard}.m1`]: m1, [`${thisBoard}.st`]: st, [`${thisBoard}.hand`]: hand, [`${thisBoard}.graveyard`]: graveyard }
         if (pay) fields[`${thisBoard}.lifePoints`] = lpNow - pay
         if (fromGrave.length) fields[`${thisBoard}.banishedZone`] = [...(board.banishedZone || []), ...fromGrave.map(t => ({ ...t.card, exists: false }))]
         fields["duel.event"] = { by: this.props.user.username, kind: "ritual", name: monster.name, spell: spell ? spell.card.name : null, tributes: tributes.map(t => t.card.name), ...(fromDeck.length ? { fromDeck: true } : {}) }
@@ -5958,7 +6024,7 @@ class DraggableDuelingRoomPage extends Component {
     renderRitualSummon = () => {
         const { ritualSummon } = this.state
         const { monster, spell, requirement, chosen } = ritualSummon
-        const { fromHand, fromField, fromDeck, fromGrave } = this.ritualCandidates()
+        const { fromHand, fromField, fromTheirs = [], fromDeck, fromGrave } = this.ritualCandidates()
         const total = levelSum(this.ritualTributes().map(t => t.card))
         const ready = !ritualProblems(this.ritualTributes().map(t => t.card), requirement).length
         const level = (c) => (Number(c.level) ? `Level ${c.level}` : "")
@@ -5970,6 +6036,7 @@ class DraggableDuelingRoomPage extends Component {
                 sections={[
                     { title: "Your hand", items: fromHand.map(i => ({ ...i, note: level(i.card) })) },
                     { title: "Your monsters", items: fromField.map(i => ({ ...i, note: i.card.set ? "Face-down" : level(i.card) })) },
+                    ...(fromTheirs.length ? [{ title: "Your opponent's monsters", items: fromTheirs.map(i => ({ ...i, note: level(i.card) })) }] : []),
                     ...(fromDeck.length ? [{ title: "Normal Monsters in your Deck", items: fromDeck.map(i => ({ ...i, note: level(i.card) })) }] : []),
                     ...(fromGrave.length ? [{ title: "Banish from your graveyard", items: fromGrave.map(i => ({ ...i, note: level(i.card) })) }] : []),
                 ]}

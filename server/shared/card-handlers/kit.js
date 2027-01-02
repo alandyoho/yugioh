@@ -4,6 +4,8 @@ export const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // read from its own text.
 export const start = (s) => { const at = s.indexOf('('); return (at >= 20 ? s.slice(0, Math.min(at, 60)) : s.replace(/\s*\([^)]*\)/g, '').slice(0, 60)).replace(/\.$/, '').trim(); };
 export const some = (samples, effects, text) => ({ keepText: true, replaces: true, sample: [].concat(samples)[0], covers: [].concat(samples).map((s) => new RegExp(`^(?:● )?${esc(start(s))}`, 'i')), ...(text ? { text } : {}), ...(effects ? { effects } : {}) });
+// Sentences carried out somewhere else (a response, the draw): read here as no effect to use.
+export const elsewhere = (...samples) => ({ ...some(samples, []), elsewhere: true });
 export const SELF = { self: true, from: ['monsters'], side: 'mine', filter: {}, n: 1, all: false };
 export const pick = (from, side, filter = {}, more = {}) => ({ from: [].concat(from), side, filter, n: 1, all: false, upTo: false, ...more });
 export const target = (side, filter = {}, more = {}) => pick('monsters', side, { faceUp: true, kind: 'monster', ...filter }, { target: true, ...more });

@@ -1,5 +1,5 @@
 // Fire Fists from the graveyard, Tokens for beasts, and battles both monsters leave by.
-import { SELF, pick, all, move, summon, stats, detach, effect, spell, some, once, MANY, MOVED_N } from './kit.js';
+import { SELF, pick, all, move, summon, stats, lp, detach, effect, spell, some, once, MANY, MOVED_N } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { kind: 'monster', faceUp: true };
@@ -35,5 +35,6 @@ export default {
   'Crop Circles': some(['Send any number of monsters from your side of the field', 'If you fail to find a monster'], [
     spell('Send any number of monsters you control to the Graveyard; Special Summon from your Deck 1 "Alien" monster whose Level equals their total Levels.', [
       move(pick('monsters', 'mine', M, { n: MANY, upTo: true }), GY, { cost: true }),
-      summon(pick('deck', 'mine', { ...M, named: 'Alien' }, { paid: true, levelSumOfLast: true }))], { boardNeeds: [{ side: 'mine', min: 1, filter: M }] })]),
+      summon(pick('deck', 'mine', { ...M, named: 'Alien' }, { paid: true, levelSumOfLast: true })),
+      lp('me', -2000, { unlessDone: true, say: 'If no monster was Special Summoned, you take 2000 damage' })], { boardNeeds: [{ side: 'mine', min: 1, filter: M }] })]),
 };

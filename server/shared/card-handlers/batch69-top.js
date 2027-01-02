@@ -15,7 +15,7 @@ export default {
       { do: 'mark', pick: battled(), set: { pierceTurn: 'turn' }, say: 'It inflicts piercing battle damage' }], { whenText: 'when another "Meklord" monster you control declares an attack on a Defense Position monster', ...once(1) })]),
   'Gemini Summoner': some("Once per turn, during your opponent's End Phase", [
     effect("Once per turn, during your opponent's End Phase: You can pay 500 LP; Normal Summon/Set 1 Gemini monster from your hand.", [
-      lp('me', -500, cost), summon(pick('hand', 'mine', { ...M, sub: 'Gemini' }), null, { attackOrSet: true })], { ...theirEnd, ...once(1), boardNeeds: [{ pile: 'hand', min: 1, filter: { ...M, sub: 'Gemini' } }] }),
+      lp('me', -500, cost), { do: 'tributeNow', normal: true, setToo: true, filter: { ...M, sub: 'Gemini' }, say: 'Normal Summon or Set 1 Gemini monster from your hand' }], { ...theirEnd, ...once(1), boardNeeds: [{ pile: 'hand', min: 1, filter: { ...M, sub: 'Gemini' } }] }),
     effect("Once per turn, during your opponent's End Phase: You can pay 500 LP; Normal Summon 1 face-up Gemini monster you control.", [
       lp('me', -500, cost), { do: 'mark', pick: pick('monsters', 'mine', { ...UP, sub: 'Gemini' }), set: { geminiActive: true }, say: 'Normal Summon 1 face-up Gemini monster you control: it gains its effects' }], { ...theirEnd, ...once(1), boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, sub: 'Gemini' } }] })]),
   'Yellow-Bellied Oni': some('Once per turn: You can detach 1 Xyz Material from a monster you control', [

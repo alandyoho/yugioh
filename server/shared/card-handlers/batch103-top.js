@@ -51,7 +51,7 @@ export default {
   'Gilford the Legend': some('When this card is Normal Summoned', [
     effect('When this card is Normal Summoned: You can equip as many Equip Spell Cards from your Graveyard as possible to a Warrior-Type monster you control.', [
       { do: 'choose', pick: pick('monsters', 'mine', { ...UP, race: 'Warrior' }, { selfToo: true }), say: 'Choose the Warrior monster to equip' },
-      { do: 'equipTo', onLast: true, pick: pick(GY, 'mine', { kind: 'spell', sub: 'Equip' }, { n: 5, upTo: true }), say: 'Equip it with Equip Spell Cards from your Graveyard' }], { trigger: 'summoned', how: 'normal' })]),
+      { do: 'equipTo', onLast: true, spread: true, pick: pick(GY, 'mine', { kind: 'spell', sub: 'Equip' }, { n: 5, upTo: true }), say: 'Equip it with Equip Spell Cards from your Graveyard' }], { trigger: 'summoned', how: 'normal' })]),
   'ZW - Leo Arms': some('During your Battle Phase, if a monster attacked', [
     effect('During your Battle Phase, if a monster attacked this turn while equipped with this card: You can send this Equip Card to the Graveyard; that monster can make a second attack, on an opponent\'s monster, during this Battle Phase.', [
       { do: 'choose', pick: HOST, say: 'Choose the equipped monster' }, move({ ...SELF, from: ['spelltraps'] }, GY, cost),
