@@ -36,7 +36,7 @@ console.log(inviteOnly ? 'New accounts need an invite code (npm run invite).' : 
 console.log(mailer.configured() ? 'Password-reset codes are emailed (data/mail.json).' : 'Password-reset emails are off: add data/mail.json to turn them on (see src/mailer.js).');
 console.log(push.configured() ? 'Duel invites are pushed to iPhones (data/apns.json).' : 'Push notifications are off: add data/apns.json to turn them on (see src/push.js).');
 
-watchForCrashes();
+watchForCrashes(process, console, (err, where) => app.evidence.error(err, { where }));
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {

@@ -68,6 +68,7 @@ import { shownName, withShownNames } from '../shared/player-names.js';
 import { applySet, applyUpdate, queryDocuments, BadRequestError, NotFoundError } from './documents.js';
 import { applyRoomRules } from './rules.js';
 import { createWrites } from './writes.js';
+import { createEvidence } from './evidence.js';
 import { recordReplay, replayFor, REPLAYS } from './replay.js';
 import { reduce, ActionError, TOLD } from './engine/reduce.js';
 import { createSwitch, engineOf, keepAction, ENGINE } from './engine/store.js';
@@ -295,7 +296,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     const ended = surrenderAnyway(previous, { duel: { surrender: username } }, username);
     if (!ended) return null;
     log.error?.(`Ending ${host}'s duel on ${username}'s surrender without the usual steps, after:`, cause);
-    const room = writes.save(host, previous, ended, { by: username, ...write, fields: { 'duel.surrender': username }, told: ['duel.surrender'] });
+    evidence.error(cause, { where: 'a surrender, ended without the usual steps', room: host, who: username, code: write && write.code });
+    const room = writes.save(host, previous, ended, { by: username, ...write, fields: { 'duel.surrender': username }, told: ['duel.surrender'], route: 'surrender only' });
     if (write && write.id) writes.remember(who, write.id, {});
     try { recordReplay(db, host, previous, room); } catch (err) { log.error?.('Could not record the surrender for the replay:', err.message); }
     keepDuel(host, previous, room, username);
@@ -303,7 +305,20 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   });
   // The actions the duel engine carries out (engine/store.js); engine: a fixed list, for tests.
   const engineOn = createSwitch({ dataDir, fixed: engine, log });
-  const writes = createWrites({ db, dataDir, log, engine: engineOn });
+  // What is written down for looking into a problem afterwards (evidence.js).
+  const evidence = createEvidence({ db, dataDir, log });
+  const writes = createWrites({ db, dataDir, log, engine: engineOn, evidence });
+  // The card rules, for a change by `who` to `room`: a rule that threw on a surrender is written down
+  // (the duel ended anyway). One that threw on anything else fails the request, and is written down there.
+  const ruled = (room, who, more = {}) => ({ writer: who, ...more, onError: (err, { surrendered }) => { if (surrendered) evidence.error(err, { where: 'card rules, on a surrender', room, who }); } });
+  // After a change to a room is saved: is every copy of a card still in one place?
+  const checkCards = (host) => {
+    const room = db.getDocument('rooms', host);
+    if (!room) return evidence.forgetCards(host);
+    // Only a Deck dealt for this duel: one left from the duel before isn't part of it.
+    const dealt = (name) => { const d = name ? db.getDocument(DECKS, deckId(host, name)) : null; return d && room.duel && d.startedAt === (room.duel.startedAt ?? null) ? d : null; };
+    evidence.cards(host, room, { host: dealt(room.host), guest: dealt(room.opponent) });
+  };
   const timings = createTimings({ dataDir, log });
   const auth = createAuth(db);
   const uploadsDir = dataDir === ':memory:' ? fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'yugioh-uploads-')) : path.join(dataDir, 'uploads');
@@ -320,6 +335,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     socket.send(message);
   };
   const notify = (collection, id) => {
+    if (collection === 'rooms') { try { checkCards(id); } catch (err) { log.error?.('Could not check the cards of a duel:', err.message); } }
     const key = `${collection}/${id}`;
     const sockets = watchers.get(key);
     if (!sockets || !sockets.size) return;
@@ -581,6 +597,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   });
 
   async function handle(req, res) {
+    // What an error in this request is written down with (evidence.js): the room, who, their app's code.
+    const about = (req.about = {});
     let url, parts;
     try {
       url = new URL(req.url, 'http://local');
@@ -904,8 +922,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           checkRoomForMore(rooms, mine.username);
           const roomId = pickRoomId(rooms, mine.username, (name) => !!db.getDocument('users', name));
           const previous = db.getDocument('rooms', roomId);
-          const room = applyRoomRules(previous, newRoom(mine.username, { invited: invited || '', format: format === 'match' ? 'match' : 'duel' }), { writer: mine.username });
-          writes.save(roomId, previous, settle(roomId, room), { by: mine.username });
+          const room = applyRoomRules(previous, newRoom(mine.username, { invited: invited || '', format: format === 'match' ? 'match' : 'duel' }), ruled(roomId, mine.username));
+          writes.save(roomId, previous, settle(roomId, room), { by: mine.username, route: 'open' });
           return roomId;
         });
         notify('rooms', id);
@@ -932,7 +950,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (room.opponent) throw new HttpError(409, 'Your room already has an opponent', 'already-exists');
       if (running(bots.get(roomId))) return send(res, 200, { ok: true, alreadyRunning: true });
       if (!botFree()) throw new HttpError(409, `The practice bot is already in ${MAX_BOTS} duels. Try again in a few minutes.`, 'resource-exhausted');
-      db.transaction(() => writes.save(roomId, room, { ...room, botLevel: level }));
+      db.transaction(() => writes.save(roomId, room, { ...room, botLevel: level }, { route: 'bot invite' }));
       notify('rooms', roomId);
       launchBot(roomId, `http://127.0.0.1:${req.socket.localPort}`);
       log.log(`Started the practice bot (${level}) in room ${roomId}`);
@@ -950,7 +968,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const out = db.transaction(() => {
           const previous = db.getDocument('rooms', host);
           const result = applyRematch(previous, username, { first });
-          writes.save(host, previous, result.room);
+          writes.save(host, previous, result.room, { route: 'rematch' });
           return result;
         });
         notify('rooms', host);
@@ -973,7 +991,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const previous = db.getDocument('rooms', host);
           const room = applyDrawRequest(previous, username, action, { botName: practiceBotName() });
           if (room !== previous) {
-            writes.save(host, previous, room, { by: username });
+            writes.save(host, previous, room, { by: username, route: 'rematch' });
             recordReplay(db, host, previous, room);
             keepDuel(host, previous, room, username);
           }
@@ -999,7 +1017,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const turn = db.transaction(() => {
           const previous = db.getDocument('rooms', host);
           const out = applyNudge(previous, username, { botName: practiceBotName(), roomId: host });
-          writes.save(host, previous, out.room, { by: username });
+          writes.save(host, previous, out.room, { by: username, route: 'draw offer' });
           return out.turn;
         });
         notify('rooms', host);
@@ -1083,6 +1101,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
       if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
       const write = writes.read(request, username);
+      Object.assign(about, { room: host, who: username, code: write.code });
       const looking = ['get', 'peek', 'side'].includes(request.op);
       let result;
       try {
@@ -1107,8 +1126,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             next[otherBoard] = { ...next[otherBoard], deckCount: theirs.mainDeck.length, extraDeckCount: theirs.extraDeck.length };
             db.putDocument(DECKS, deckId(host, username), mine);
             db.putDocument(DECKS, deckId(host, other), theirs);
-            const room = settle(host, applyRoomRules(previous, next, { writer: username, trusted: true }));
-            writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`] });
+            const room = settle(host, applyRoomRules(previous, next, ruled(host, username, { trusted: true })));
+            writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`], route: `deck ${/^[a-z]{1,16}$/i.test(request.op) ? request.op : '?'}` });
             recordReplay(db, host, previous, room);
             keepDuel(host, previous, room, username);
             const answer = { ...out.result, mainDeck: [...mine.mainDeck].sort(byName), extraDeck: mine.extraDeck, hand: room[board].hand || [], graveyard: room[board].graveyard || [] };
@@ -1124,9 +1143,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             tokenPicture: tokens.picture,
           });
           db.putDocument(DECKS, deckId(host, username), out.stored);
-          const room = settle(host, applyRoomRules(previous, out.room, { writer: username }));
+          const room = settle(host, applyRoomRules(previous, out.room, ruled(host, username)));
           const board = previous && previous.host === username ? 'hostBoard' : 'guestBoard';
-          writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`] });
+          writes.save(host, previous, room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`], route: `deck ${/^[a-z]{1,16}$/i.test(request.op) ? request.op : '?'}` });
           recordReplay(db, host, previous, room);
           keepDuel(host, previous, room, username);
           if (!looking) writes.remember(me.email, write.id, out.result);
@@ -1152,6 +1171,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
       if (typeof host !== 'string' || !host || host.includes('/')) throw new HttpError(400, 'host is required');
       const write = writes.read(request, username);
+      Object.assign(about, { room: host, who: username, code: write.code });
       let outcome;
       try {
         outcome = db.transaction(() => {
@@ -1169,10 +1189,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             const stored = name && db.getDocument(DECKS, deckId(host, name));
             if (stored) before[name] = stored;
           }
-          const { state, events, result } = reduce({ room: previous, decks: before, seed: kept.seed, n: kept.n }, action);
+          const { state, events, result } = reduce({ room: previous, decks: before, seed: kept.seed, n: kept.n }, action, ruled(host, username));
           for (const [name, stored] of Object.entries(state.decks)) db.putDocument(DECKS, deckId(host, name), stored);
           const board = previous.host === username ? 'hostBoard' : 'guestBoard';
-          const room = writes.save(host, previous, state.room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`, ...TOLD] });
+          const room = writes.save(host, previous, state.room, { by: username, ...write, told: [`${board}.hand`, `${board}.graveyard`, ...TOLD], route: `action ${action.type}` });
           keepAction(db, host, kept, { n: state.n, rev: room.rev, action, events });
           writes.remember(me.email, write.id, result);
           recordReplay(db, host, previous, room);
@@ -1335,6 +1355,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const me = requireUser();
           const body = await readJson(req);
           const write = collection === 'rooms' ? writes.read(body, me.email) : null;
+          if (collection === 'rooms') Object.assign(about, { room: id, code: write.code });
           const attempt = () => db.transaction(() => {
             const previous = db.getDocument(collection, id);
             // Sent again because the answer got lost: it's done already.
@@ -1343,7 +1364,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             if (collection === 'rooms') updated = checkDeckOut(previous, updated, (u) => db.getDocument(DECKS, deckId(id, u)));
             // Which player of the room wrote this (the Standby revivals ask whose effect sent a card).
             const writer = collection === 'rooms' && previous ? [previous.host, previous.opponent].find((name) => name && sameEmail((db.getDocument('users', name) || {}).email, me.email)) : undefined;
-            let next = collection === 'rooms' ? applyRoomRules(previous, updated, { writer }) : updated;
+            if (collection === 'rooms') Object.assign(about, { who: writer || null });
+            let next = collection === 'rooms' ? applyRoomRules(previous, updated, ruled(id, writer)) : updated;
             // Your own profile: your lists of friends only grow by what the other player did first.
             if (collection === 'users' && next && typeof next.email === 'string' && next.email.toLowerCase() === String(me.email).toLowerCase() && (!previous || String(previous.email).toLowerCase() === next.email.toLowerCase())) {
               // And its email is the account's, letter for letter, wherever the two are compared.
@@ -1356,7 +1378,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             if (collection === 'users' && previous && (next.decks || []).length < (previous.decks || []).length) milestones.record(id);
             if (collection === 'rooms') next = settle(id, next);
             if (collection === 'rooms') {
-              next = writes.save(id, previous, next, { by: writer, ...write, fields: req.method === 'PUT' ? body.data : body.fields });
+              next = writes.save(id, previous, next, { by: writer, ...write, fields: req.method === 'PUT' ? body.data : body.fields, route: req.method === 'PUT' ? 'set' : 'update' });
               writes.remember(me.email, write.id);
               const before = beforeLeaving(previous, next);
               recordReplay(db, id, before, next);
@@ -1396,8 +1418,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             return left;
           }) : null;
           if (!gone) db.deleteDocument(collection, id);
-          if (collection === 'rooms') { writes.forget(id); db.deleteDocument(ENGINE, id); }
+          if (collection === 'rooms') { writes.forget(id); evidence.forgetCards(id); db.deleteDocument(ENGINE, id); }
           if (gone) {
+            // Nothing written down about their changes is kept either.
+            evidence.forgetPlayer(id, gone.rooms);
             for (const room of gone.rooms) { writes.forget(room); db.deleteDocument(ENGINE, room); notify('rooms', room); }
             for (const other of gone.users) notify('users', other);
           }
@@ -1536,6 +1560,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const hungUp = !known && err?.code === 'ECONNRESET' && req.aborted && !res.headersSent;
       if (hungUp) return res.destroy();
       if (!known) log.error(err);
+      if (!known) evidence.error(err, { where: `${req.method} ${String(req.url || '').split('?')[0].split('/').slice(0, 3).join('/')}`.slice(0, 80), ...(req.about || {}) });
       if (!res.headersSent) {
         send(res, known ? err.status : 500, { error: { code: err.code || (err.status === 404 ? 'not-found' : 'error'), message: known ? err.message : 'Internal server error' } });
       } else {
@@ -1674,6 +1699,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   return {
     server,
     db, // for tests and the scripts that run beside the server
+    evidence,
     remindReviews, // for tests
     async listen(port, host) {
       const address = await new Promise((resolve) => server.listen(port, host, () => resolve(server.address())));

@@ -110,7 +110,8 @@ const ACTIONS = {
 };
 export const ACTION_TYPES = Object.keys(ACTIONS);
 
-export function reduce(state, action) {
+// rules: more for the card rules (rules.js applyRoomRules options: onError).
+export function reduce(state, action, rules = {}) {
   const { type, by, at } = action || {};
   if (!ACTION_TYPES.includes(type)) refuse(`Unknown action "${type}"`, 'unknown-action', 400);
   if (!state.room || !boardOf(state.room, by)) refuse("You aren't in this duel", 'not-yours', 403);
@@ -126,7 +127,7 @@ export function reduce(state, action) {
     const work = { room: structuredClone(state.room), decks: structuredClone(state.decks) };
     const { events, result = {} } = ACTIONS[type](work, action);
     const io = [(u) => work.decks[u] || null, (u, stored) => { work.decks[u] = stored; }];
-    const room = settleTurnedDecks(settleReturns(applyRoomRules(state.room, work.room, { writer: by }), ...io), ...io);
+    const room = settleTurnedDecks(settleReturns(applyRoomRules(state.room, work.room, { ...rules, writer: by }), ...io), ...io);
     if (room.duel.result) events.push({ type: 'duelEnded', winner: room.duel.result.winner });
     return { state: { room, decks: work.decks, seed: state.seed, n }, events, result };
   });

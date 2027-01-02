@@ -34,7 +34,7 @@ export class Api {
   noteSeen(room) { if (room && Number.isInteger(room.rev)) this.seen = room.rev; }
 
   async request(method, url, body) {
-    if (body && ((/^P/.test(method) && url.startsWith('/db/rooms/')) || url === '/duel/deck')) body = { ...body, _write: { id: crypto.randomUUID(), seen: this.seen, app: 2 } };
+    if (body && ((/^P/.test(method) && url.startsWith('/db/rooms/')) || url === '/duel/deck')) body = { ...body, _write: { id: crypto.randomUUID(), seen: this.seen, app: 2, code: 'bot' } };
     const res = await fetch(API + url, {
       method,
       headers: {
