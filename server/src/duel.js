@@ -244,6 +244,7 @@ function describeBoard(name, before, after, duel, now = Date.now()) {
 
 const EVENTS = {
   special: (by, e) => `${by} carried out ${e.name}: ${e.text}.`,
+  interrupted: (by, e) => (typeof e.name === 'string' ? `${e.name.slice(0, 80)} was interrupted: ${by} left the duel while carrying it out. It may be only partly done.` : null),
   noResponse: (by) => `${by} didn't respond.`,
   noSummonResponse: (by) => `${by} didn't respond to the Summon.`,
   noActivationResponse: (by) => `${by} didn't respond.`,

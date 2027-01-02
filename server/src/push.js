@@ -191,7 +191,7 @@ export function responseNotification(previous, next, { botName, roomId = next &&
   const fresh = (key) => duel[key] && !(was[key] && was[key].at === duel[key].at);
 
   const choice = duel.pendingChoice;
-  if (fresh('pendingChoice') && choice.chooser && choice.chooser !== choice.by) return say(choice.by, 'You have a choice to make', `${choice.by} used ${choice.name || 'a card'}. You have about a minute to answer before it's picked for you.`);
+  if (fresh('pendingChoice') && choice.chooser && choice.chooser !== choice.by) return say(choice.by, 'You have a choice to make', `${choice.by} used ${choice.name || 'a card'}. They're waiting for your answer.`);
 
   // What goes instead of a monster that would be destroyed (saving.js).
   const saving = savingIn(next).find((s) => !savingIn(previous).some((w) => w.key === s.key && w.at === s.at));
