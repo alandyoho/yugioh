@@ -73,7 +73,7 @@ import { reduce, ActionError, TOLD } from './engine/reduce.js';
 import { createSwitch, engineOf, keepAction, ENGINE } from './engine/store.js';
 import { FINISHED, recordDuel } from './finishedDuels.js';
 import { RECORDS, monsterTypes } from './duelRecords.js';
-import { beforeLeaving } from './duel.js';
+import { beforeLeaving, surrenderAnyway } from './duel.js';
 import { createMilestones, deckPrint } from './milestones.js';
 import { addOlderDuels, duelMoves, historyOf } from './duelHistory.js';
 import { rivalsOf, statsOf, versus } from './playerStats.js';
@@ -260,6 +260,9 @@ const BOT_LEVELS = ['easy', 'normal', 'hard'];
 const BOT_DECKS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'bot-decks.json');
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
+// Errors that are an answer to the request, not the server going wrong.
+const expected = (err) => err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError || err instanceof LimitError || err instanceof AccessError;
+
 export function createServer({ dataDir, log = console, fetchImpl = fetch, startBot = null, downloadsDir = null, inviteOnly = false, limits = {}, cardLibraryFile = null, mailer = null, push = null, awayMs = undefined, engine = null } = {}) {
   const db = openDatabase(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'yugioh.sqlite'));
   // Cards the room rules sent back to a stored Deck (board.returning): moved there now.
@@ -280,6 +283,22 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const keepDuel = (host, previous, room, writer, pending = null) => {
     try { recordDuel(db, host, previous, room, room && room.duel ? deckAs(host, room) : undefined, { writer, pending, isBot: (name) => name === practiceBotName() }); } catch (err) { log.error?.('Could not write the duel down:', err.message); }
   };
+  // Surrender always works. The card rules already end the duel on a surrender when one of them
+  // throws (rules.js); this is for anything else on the way that does (a stored Deck, the replay,
+  // the save's own checks): the duel is ended from the room as it was and nothing else is done.
+  // Returns { previous, room }, or null when this isn't that player's surrender of a duel going on.
+  const surrenderOnly = (host, username, write, who, cause) => db.transaction(() => {
+    const previous = db.getDocument('rooms', host);
+    if (!previous || ![previous.host, previous.opponent].includes(username)) return null;
+    const ended = surrenderAnyway(previous, { duel: { surrender: username } }, username);
+    if (!ended) return null;
+    log.error?.(`Ending ${host}'s duel on ${username}'s surrender without the usual steps, after:`, cause);
+    const room = writes.save(host, previous, ended, { by: username, ...write, fields: { 'duel.surrender': username }, told: ['duel.surrender'] });
+    if (write && write.id) writes.remember(who, write.id);
+    try { recordReplay(db, host, previous, room); } catch (err) { log.error?.('Could not record the surrender for the replay:', err.message); }
+    keepDuel(host, previous, room, username);
+    return { previous, room };
+  });
   // The actions the duel engine carries out (engine/store.js); engine: a fixed list, for tests.
   const engineOn = createSwitch({ dataDir, fixed: engine, log });
   const writes = createWrites({ db, dataDir, log, engine: engineOn });
@@ -1160,7 +1179,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         });
       } catch (err) {
         if (err instanceof ActionError || err instanceof DeckError) throw new HttpError(err.status, err.message, err.code);
-        throw err;
+        const ended = sent.type === 'surrender' && !expected(err) ? surrenderOnly(host, username, write, me.email, err) : null;
+        if (!ended) throw err;
+        outcome = { result: {}, ...ended };
       }
       if (outcome.room) {
         notify('rooms', host);
@@ -1312,7 +1333,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const me = requireUser();
           const body = await readJson(req);
           const write = collection === 'rooms' ? writes.read(body, me.email) : null;
-          const outcome = db.transaction(() => {
+          const attempt = () => db.transaction(() => {
             const previous = db.getDocument(collection, id);
             // Sent again because the answer got lost: it's done already.
             if (write && writes.done(me.email, write.id)) return { skipped: true, data: previous };
@@ -1341,6 +1362,16 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             } else db.putDocument(collection, id, next);
             return { data: next, previous };
           });
+          let outcome;
+          try { outcome = attempt(); } catch (err) {
+            // Surrender always works (surrenderOnly): whatever else this write carried is dropped.
+            const sent = req.method === 'PUT' ? body && body.data && body.data.duel && body.data.duel.surrender : body && body.fields && body.fields['duel.surrender'];
+            if (collection !== 'rooms' || typeof sent !== 'string' || expected(err)) throw err;
+            // Only the player themself: the account that sent this is that player's.
+            const ended = (db.getDocument('users', sent) || {}).email === me.email ? surrenderOnly(id, sent, write, me.email, err) : null;
+            if (!ended) throw err;
+            outcome = { data: ended.room, previous: ended.previous };
+          }
           if (!outcome.skipped) notify(collection, id);
           if (!outcome.skipped && collection === 'rooms') pushTurn(id, outcome.previous, outcome.data);
           // Someone else's write to this player's profile: a request to be friends, or a yes to one.
@@ -1497,7 +1528,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     try {
       await handle(req, res);
     } catch (err) {
-      const known = err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError || err instanceof LimitError || err instanceof AccessError;
+      const known = expected(err);
       if (err instanceof LimitError && !res.headersSent) res.setHeader('Retry-After', String(err.retryAfter));
       // A phone that hung up in the middle of sending isn't the server going wrong.
       const hungUp = !known && err?.code === 'ECONNRESET' && req.aborted && !res.headersSent;

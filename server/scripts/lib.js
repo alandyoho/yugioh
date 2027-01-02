@@ -45,7 +45,14 @@ export class Api {
     });
     const text = await res.text();
     const json = text ? JSON.parse(text) : null;
-    if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${json?.error || text}`);
+    if (!res.ok) {
+      // The server's errors are { error: { code, message } }: the code tells a caller why.
+      const told = json && json.error;
+      const err = new Error(`${method} ${url}: ${res.status} ${told && typeof told === 'object' ? told.message : told || text}`);
+      err.status = res.status;
+      if (told && typeof told === 'object' && told.code) err.code = told.code;
+      throw err;
+    }
     return json;
   }
 

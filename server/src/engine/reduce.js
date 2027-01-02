@@ -22,6 +22,7 @@ import { phaseAfter } from '../../shared/turn-locks.js';
 import { phaseProblem } from '../../shared/restrictions.js';
 import { skipsDraw } from '../../shared/special-flips.js';
 import { seeded } from './seeded.js';
+import { stuckOn } from '../../shared/unstick.js';
 
 export class ActionError extends Error {
   constructor(status, message, code) {
@@ -34,6 +35,22 @@ const refuse = (message, code, status = 409) => { throw new ActionError(status, 
 
 // The parts of the room each action may change that its player then knows about (writes.js: told).
 export const TOLD = ['duel.phase', 'duel.turn', 'duel.turnPlayer', 'duel.drawnTurn', 'duel.deckOut', 'duel.surrender'];
+
+// The turn doesn't move on under something that is waiting for an answer: a response window, a
+// Chain link being carried out, a question, a Summon's window or an attack. (Not the note that an
+// effect is being carried out, which a closed phone can leave behind.) What is really stuck is
+// cleared from the Duel Menu first (shared/unstick.js).
+const WAITS = {
+  link: (s) => `${s.name || 'A Chain link'} is still being carried out.`,
+  window: (s) => `${s.on || 'Your opponent'} can still respond${s.name ? ` to ${s.name}` : ''}.`,
+  choice: (s) => `${s.on || 'A player'} still has a choice to make${s.name ? ` for ${s.name}` : ''}.`,
+  summon: (s) => `${s.on || 'Your opponent'} can still respond to the Summon.`,
+  attack: () => 'An attack is still going on.',
+};
+function nothingWaiting(room) {
+  const stuck = stuckOn(room);
+  if (stuck && WAITS[stuck.what]) refuse(`${WAITS[stuck.what](stuck)} If the duel is stuck, use "Duel Stuck?" in the Duel Menu.`, 'waiting');
+}
 
 // Each changes work.room and work.decks (copies), and returns { events, result }.
 const ACTIONS = {
@@ -57,6 +74,7 @@ const ACTIONS = {
     const { room } = work, { duel } = room;
     const next = phaseAfter(duel);
     if (!next) refuse('This is the End Phase: end your turn instead.', 'not-next');
+    nothingWaiting(room);
     if (Array.isArray(duel.upkeep) && duel.upkeep.length) refuse('A card is waiting for you to pay for it first.', 'upkeep');
     const past = next === 'battle' ? (duel.phase === 'main2' ? 'end' : 'main2') : null;
     if (to !== next && to !== past) refuse("That isn't the next phase.", 'not-next');
@@ -70,6 +88,7 @@ const ACTIONS = {
   endTurn(work, { by }) {
     const { room } = work, { duel } = room;
     if (phaseAfter(duel)) refuse('Go to your End Phase first.', 'not-next');
+    nothingWaiting(room);
     if (Array.isArray(duel.upkeep) && duel.upkeep.length) refuse('A card is waiting for you to pay for it first.', 'upkeep');
     const them = by === room.host ? room.opponent : room.host;
     // Gamble: "skip your next turn".

@@ -314,14 +314,29 @@ async function waitForTheirEffect() {
   return waited;
 }
 // A move the server's engine works out when the room says so (room.engine): its answer, or null when
-// it's off or refused, and the bot then writes the result itself as before.
+// it's off or refused, and the bot then writes the result itself as before. (Refused because
+// something is still waiting for an answer: it waits and asks again.)
 async function act(action) {
   const { duel, engine } = latest || {};
   if (!duel || !(engine || []).includes(action.type)) return null;
   let answer;
-  try {
-    answer = await api.request('POST', '/duel/action', { host: ROOM, username: BOT, action: { ...action, turn: duel.turn, phase: duel.phase } });
-  } catch (err) { log(`The engine didn't take "${action.type}": ${err.message}`); return null; }
+  for (let told = false; ;) {
+    try {
+      answer = await api.request('POST', '/duel/action', { host: ROOM, username: BOT, action: { ...action, turn: duel.turn, phase: duel.phase } });
+      break;
+    } catch (err) {
+      // Something is still waiting for an answer (yours, or the bot's own): the turn doesn't move on
+      // under it, and the bot doesn't go round the engine by writing the phase itself.
+      if (err.code !== 'waiting') { log(`The engine didn't take "${action.type}": ${err.message}`); return null; }
+      if (!told) { told = true; log(`Waiting before "${action.type}": ${err.message}`); }
+      if (roomGone || over()) return {};
+      try { await answerChoice(); } catch (e) { log('Answering a choice failed:', e.message); }
+      await sleep(1000);
+      latest = (await getDoc(api, 'rooms', ROOM)) || latest;
+      const now = latest.duel;
+      if (!now || now.result || now.turn !== duel.turn || now.phase !== duel.phase) return {};
+    }
+  }
   await sleep(STEP_MS);
   await waitOnSummon();
   return answer || {};
