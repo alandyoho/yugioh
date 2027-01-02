@@ -26,8 +26,8 @@ export default {
       move({ battling: true, from: ['monsters'], side: 'mine', filter: KNIGHT, n: 1, all: false, upTo: false }, 'banished', { comesBack: { when: 'standby' } }), summon(FROM_HAND, null, { ifDone: true })], {
       from: ['hand'], trigger: 'attackDeclared', otherTargeted: KNIGHT }),
     effect('When your opponent targets exactly 1 LIGHT Beast-Warrior monster you control with a card effect: Banish that monster until your next Standby Phase, and if you do, Special Summon this card from your hand.', [
-      move(pick('monsters', 'mine', KNIGHT), 'banished', { comesBack: { when: 'standby' } }), summon(FROM_HAND, null, { ifDone: true })], {
-      from: ['hand'], whenText: 'when your opponent activates a card or effect that targets a LIGHT Beast-Warrior monster you control', boardNeeds: [{ side: 'mine', min: 1, filter: KNIGHT }] })] },
+      move(pick('monsters', 'mine', KNIGHT), 'banished', { comesBack: { when: 'standby' }, say: 'Banish the monster your opponent targeted until your next Standby Phase' }), summon(FROM_HAND, null, { ifDone: true })], {
+      from: ['hand'], whenText: 'when your opponent targets exactly 1 LIGHT Beast-Warrior monster you control, and no other cards, with a card effect', boardNeeds: [{ side: 'mine', min: 1, filter: KNIGHT }] })] },
   'Naturia White Oak': { effects: [
     effect("When this card is targeted by an opponent's card effect: You can send this face-up card to the Graveyard; Special Summon 2 Level 4 or lower \"Naturia\" monsters from your Deck. They cannot declare an attack, and are destroyed during your End Phase.", [
       move(SELF, GY, cost), summon(pick('deck', 'mine', { ...M, named: 'Naturia', levelMax: 4 }, { n: 2 }), null, { noAttack: true, endPhase: 'destroy', endPhaseTurn: 'mine' })], { whenText: "when this card is targeted by an opponent's card effect" })] },

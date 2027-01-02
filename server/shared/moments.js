@@ -422,7 +422,7 @@ const OTHERS = [
   // Automatic Laser.
   // Forced Requisition: monsters, Spells and Traps that went from your hand to the graveyard.
   [/^you discard from your hand$/i, (m, x) => { const n = x.f.left.filter((y) => y.side === 'mine' && y.zone === 'graveyard' && y.fromHand && !(y.sentBy && y.sentBy.sent)).length; return n ? { discarded: n } : null; }],
-  [/^your opponent Normal or Special Summons a monster with (\d+) or more ATK$/i, (m, x) => { const s = x.f.summons.find((y) => y.side === 'theirs' && ['normal', 'special'].includes(y.how) && !y.card.set && Number(y.card.atk) >= Number(m[1])); return s ? about(s) : null; }],
+  [/^your opponent Normal or Special Summons a monster with (\d+) or more ATK$/i, (m, x) => { const s = x.f.summons.filter((y) => y.side === 'theirs' && ['normal', 'special'].includes(y.how) && !y.card.set && Number(y.card.atk) >= Number(m[1])); return s.length ? { cards: s.map((y) => copyKey(y.card)) } : null; }],
   [/^(your opponent|you) (Normal or Flip|Normal or Special|Normal|Flip|Special|Tribute|Synchro|Xyz|Fusion)? ?Summons? (?:an? )?(.*?)(?:monsters?|Monsters?|"([^"]+)")( from their hand| from the Extra Deck| from their Main Deck)?$/i, (m, x) => {
     const side = /opponent/i.test(m[1]) ? 'theirs' : 'mine', how = (m[2] || '').toLowerCase();
     const f = m[4] ? { kind: 'monster', names: [m[4]] } : filterOf(m[3]);
@@ -645,7 +645,7 @@ const OTHERS = [
   }],
   // Fire Princess, Coffin Seller, Blood Mefist, Gearfried the Swordmaster (card-handlers/prompts.js).
   [/^you gain Life Points$/i, (m, x) => (x.f.lp.mine > 0 ? { damage: x.f.lp.mine } : null)],
-  [/^a monster you control is banished during the Battle Phase$/i, (m, x) => (x.f.duel.phase === 'battle' && x.f.left.some((y) => y.side === 'mine' && y.zone === 'banished' && !y.fromGrave && isMonster(y.card) && lostMonster(y)) ? true : null)],
+  [/^a monster you control is banished during the Battle Phase$/i, (m, x) => { const gone = x.f.duel.phase === 'battle' ? x.f.left.filter((y) => y.side === 'mine' && y.zone === 'banished' && !y.fromGrave && isMonster(y.card) && lostMonster(y)) : []; return gone.length ? { cards: gone.map((y) => copyKey(y.card)) } : null; }],
   [/^a monster is sent to your opponent's Graveyard$/i, (m, x) => (x.f.left.some((y) => y.side === 'theirs' && y.zone === 'graveyard' && isMonster(y.card) && !y.card.isToken) ? true : null)],
   // Flying Fortress SKY FIRE.
   [/^your opponent Sets a card$/i, (m, x) => (setByThem(x.f.was, x.f.now) || x.f.summons.some((y) => y.side === 'theirs' && y.how === 'set') ? true : null)],

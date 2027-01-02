@@ -39,7 +39,7 @@ import { lockedOut } from "../server/shared/lockdown"
 import { attackCosts, attackCostProblem, attackCostWords, attackCostTotal, lastingExtraNormal, fewerTributes, setsFaceUp } from "../server/shared/lasting-rules"
 import { contactFusion, contactMaterials } from "../server/shared/extra-summon"
 import { resolveUpkeep, upkeepOptions } from "../server/shared/upkeep"
-import { findSummonResponses, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions, turnedUp } from "../server/shared/summon-responses"
+import { findSummonResponses, summonFits, paySummonResponse, summonLink, summonTributeOptions, summonDiscardOptions, turnedUp } from "../server/shared/summon-responses"
 import { attackStaysFree, lockProblems, xyzLevelLock, effectActions, damageTurned, NAME_LOCK } from "../server/shared/turn-locks"
 import { simpleLockProblems, handLimit } from "../server/shared/simple-rules"
 import { handTrapProblem, handTrapLock, handTrapOffer, maxxDraws } from "../server/shared/hand-traps"
@@ -63,9 +63,9 @@ import { findBattleTricks, useBattleTrick, damageStepOptions, battleEffectUsedWr
 import DamageStepDialog from "./DuelingRoomPageComponents/DamageStepDialog"
 import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCount, movedNone, tossFor, matchesFilter, declaredFilter, withoutOne } from "../server/shared/card-actions"
 import { drawChoices } from "../server/shared/normal-draw"
-import { targetsNeeded, prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, ownsNow, copyableEffects, fusionProblem, mayBeMaterial, canFuse, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
+import { targetsNeeded, prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, ownsNow, copyableEffects, fusionProblem, mayBeMaterial, canFuse, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, deckNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
-import { findTriggers, damageTaken } from "../server/shared/triggers"
+import { findTriggers, ownAttackTraps, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
 import NamePickDialog from "./DuelingRoomPageComponents/NamePickDialog"
@@ -2037,6 +2037,19 @@ class DraggableDuelingRoomPage extends Component {
                     done.push(describeStep(step))
                     continue
                 }
+                // The Humble Sentry, The Stern Mystic, Golden Ladybug: cards of yours your opponent sees.
+                if (step.do === "show") {
+                    const sets = [...(mine.m1 || []), ...(mine.st || [])].map(z => z && z.card ? z.card : z).filter(c => c && c.exists && c.set)
+                    const cards = step.what === "self" ? [card] : step.what === "set" ? sets : (mine.hand || []).filter(Boolean)
+                    if (cards.length) await this.updateDuel(this.shownWrite(cards, `revealed for ${card.name}`))
+                    if (step.what === "self") {
+                        const r = applyStep({ mine, theirs, step, picks: [], self, me, opponent: them, turn: this.state.duel && this.state.duel.turn })
+                        await this.writeBoards(r.mine, r.theirs, { mine, theirs })
+                        mine = r.mine
+                    }
+                    done.push(step.what === "set" && !cards.length ? "No face-down cards to reveal" : describeStep(step))
+                    continue
+                }
                 // Fengsheng Mirror: "Look at your opponent's hand": shown to you only.
                 if (step.do === "look" && step.setCards) {
                     const names = [...(step.setMonsters && theirs && theirs.m1 || []), ...((theirs && theirs.st) || [])].map(slot => slot && slot.card ? slot.card : slot).filter(c => c && c.exists && c.set).map(c => c.name)
@@ -2264,6 +2277,9 @@ class DraggableDuelingRoomPage extends Component {
                     // Safe Zone, Battle-Scarred: this card is tied to the monster chosen (it leaves with it).
                     const tied = step.tie ? tieCard(mine, self, card, lastPicks[0], lastPicks[0] && lastPicks[0].side === "mine" ? this.state.thisBoard : this.state.thatBoard) : mine
                     if (tied !== mine) { await this.writeBoards(tied, theirs, { mine, theirs }); mine = tied }
+                    // "reveal 1 ... in your hand": your opponent sees it.
+                    const revealed = step.reveal ? lastPicks.filter(p => p.side === "mine" && p.zone === "hand").map(p => p.card) : []
+                    if (revealed.length) await this.updateDuel(this.shownWrite(revealed, `revealed for ${card.name}`))
                     done.push(`${step.reveal ? "Reveal" : "Choose"} ${lastPicks.map(p => p.card.name).join(", ")}`)
                     continue
                 }
@@ -2898,7 +2914,7 @@ class DraggableDuelingRoomPage extends Component {
     }
     // "Once per turn", "You can only use 1 Redox effect per turn": why it can't be used again, or null.
     limitProblem = (card, effect, self) => {
-        const early = timingProblem(effect, this.state.duel, this.props.user.username, card) || boardNeedsProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard], card) || handNeedsProblem(effect, this.state[this.state.thatBoard]) || materialNeedsProblem(effect, card) || ownNeedsProblem(effect, this.state[this.state.thisBoard], card, this.state.duel, this.state[this.state.thatBoard]) || banishCostProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard])
+        const early = deckNeedsProblem(effect, this.state.mainDeck) || timingProblem(effect, this.state.duel, this.props.user.username, card) || boardNeedsProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard], card) || handNeedsProblem(effect, this.state[this.state.thatBoard]) || materialNeedsProblem(effect, card) || ownNeedsProblem(effect, this.state[this.state.thisBoard], card, this.state.duel, this.state[this.state.thatBoard]) || banishCostProblem(effect, this.state[this.state.thisBoard], this.state[this.state.thatBoard])
         if (early) return early
         const turnLocked = this.turnLockProblems(card, effect, self)
         if (turnLocked.length) return turnLocked.join(" ")
@@ -3867,6 +3883,11 @@ class DraggableDuelingRoomPage extends Component {
         this.resolvingLink = link.at
         setTimeout(() => this.resolveChainLink(link), 300)
     }
+    // Cards of yours your opponent is shown (SearchedCards on their screen). why: "revealed for Iron Core Luster".
+    shownWrite = (cards, why) => {
+        const duel = this.roomNow().duel || {}, at = Date.now(), before = Array.isArray(duel.shown) ? duel.shown : []
+        return cards.length ? { "duel.shown": [...before.slice(-8), ...cards.map(c => ({ by: this.props.user.username, id: c.id, name: c.name, at, why }))] } : {}
+    }
     resolveChainLink = async (link) => {
         const finish = () => {
             const p = this.state.duel && this.state.duel.pendingActivation
@@ -4063,6 +4084,14 @@ class DraggableDuelingRoomPage extends Component {
             if (!keys) return
             banish = options.filter(o => keys.includes(o.key)).map(o => o.card.id)
         }
+        // Iron Core Luster, Snake Deity's Command: the card in your hand that your opponent is shown.
+        let shownNow = {}
+        if (entry && entry.showHas) {
+            const fits = (this.state[thisBoard].hand || []).filter((c, i, all) => c && matchesFilter(c, entry.handHas) && all.findIndex(x => x && x.name === c.name) === i)
+            const i = fits.length < 2 ? 0 : await this.askChoice(option.card.name, "Show your opponent which card?", fits.map(c => c.name))
+            if (i == null || i < 0 || !fits[i]) return
+            shownNow = this.shownWrite([fits[i]], `revealed for ${option.card.name}`)
+        }
         // A Quick-Play Spell or a Trap chained: face-up in its zone (one from the hand goes to a free
         // Spell & Trap Zone), carried out when the Chain resolves down to it. Not while an effect of
         // yours is being carried out on this screen (it would have to wait for itself).
@@ -4093,7 +4122,7 @@ class DraggableDuelingRoomPage extends Component {
         this.setState({ answeringActivation: true })
         try {
             const paid = payResponse({ option, responder: this.state[thisBoard], discard, banish, tribute, turn: duel.turn })
-            const fields = {}
+            const fields = { ...shownNow }
             for (const key of ["m1", "st", "hand", "graveyard", "banishedZone", "lifePoints"]) fields[`${thisBoard}.${key}`] = paid[key]
             if (option.entry) fields["duel.pendingActivation"] = linkFor({ option, by: me, board: thisBoard, turn: duel.turn, under: p })
             else fields["duel.pendingActivation.passed"] = true
@@ -4156,6 +4185,14 @@ class DraggableDuelingRoomPage extends Component {
             if (i == null || i < 0 || !opts[i]) return
             discard = opts[i].card
         }
+        // Void Trap Hole: 1 of the monsters Summoned together.
+        let picked = null
+        if (entry && entry.pickOne) {
+            const fits = pending.summons.filter(s => summonFits(entry, s))
+            const i = fits.length < 2 ? 0 : await this.askChoice(option.card.name, "Negate and destroy which monster?", fits.map(s => s.name))
+            if (i == null || i < 0 || !fits[i]) return
+            picked = copyKey(fits[i])
+        }
         this.setState({ answeringSummon: true })
         try {
             const me = this.props.user.username
@@ -4163,7 +4200,7 @@ class DraggableDuelingRoomPage extends Component {
             const fields = {}
             for (const key of ["st", "m1", "graveyard", "banishedZone", "lifePoints", "hand"]) fields[`${thisBoard}.${key}`] = paid[key]
             fields["duel.pendingSummon"] = null
-            if (option.entry) fields["duel.pendingActivation"] = summonLink({ option, by: me, board: thisBoard, pending, turn: duel.turn })
+            if (option.entry) fields["duel.pendingActivation"] = summonLink({ option, by: me, board: thisBoard, pending, turn: duel.turn, picked })
             else fields["duel.event"] = { by: me, kind: "summonResponse", name: option.card.name, destroyed: [] }
             await this.updateDuel(fields)
             if (!option.entry) Alert.alert(option.card.name, "It's face-up now. Carry out its effect by hand.")
@@ -4455,11 +4492,16 @@ class DraggableDuelingRoomPage extends Component {
         // Number 39: Utopia and Utopia Roots: "any player's monster", so your own attack too. They answer the attack only if it goes on.
         const roots = this.ownAttackStopper(battle.attackerIndex)
         const stops = roots && (await this.askChoice(roots.card.name, `Detach 1 material to negate ${attacker.name}'s attack${roots.card.name === "Number 39: Utopia Roots" && /XYZ/i.test(attacker.type || "") ? ` and gain ${500 * (Number(attacker.level) || 0)} ATK` : ""}?`, ["Attack", "Negate My Attack"])) === 1
+        // Meklord Factory: your own card for the monster you attack, used while the attack waits.
+        const trap = stops || targetIndex == null ? null : ownAttackTraps(this.roomNow(), { me, board: thisBoard, targetIndex }).find(t => this.momentUsable(t.card, t.effect, t.self))
+        const sprung = trap ? await this.askChoice(trap.card.name, `Use it as you attack ${targetName}? ${trap.effect.steps.map(describeStep).join(", then ")}.`, ["Attack", `Use ${trap.card.name}`]) : 0
+        if (trap && sprung !== 0 && sprung !== 1 && !costs.length) return // Cancel: no attack (once its cost is paid, it goes on)
+        const springs = !!trap && sprung === 1
         try {
             await this.updateDuel({
                 ...paid,
                 "duel.pendingAttack": {
-                    by: me, status: stops ? "own" : "declared",
+                    by: me, status: stops || springs ? "own" : "declared",
                     attackerIndex: battle.attackerIndex, attackerId: attacker.id, attackerName: attacker.name, attackerAtk: attacker.atk,
                     targetIndex: targetIndex == null ? null : targetIndex, targetId: target ? target.id : null, targetName,
                 },
@@ -4471,6 +4513,16 @@ class DraggableDuelingRoomPage extends Component {
                 await this.runEffect(roots.card, roots.effect, roots.self)
                 const still = (this.roomNow().duel || {}).pendingAttack
                 if (still && still.by === me && still.status === "own") await this.updateDuel({ "duel.pendingAttack.status": "declared" })
+            }
+            if (springs) {
+                await this.waitForRoom(s => !!(s.duel && s.duel.pendingAttack), 3000)
+                await this.runEffect(trap.card, trap.effect, trap.self)
+                const after = this.roomNow(), still = (after.duel || {}).pendingAttack
+                if (still && still.by === me && still.status === "own") {
+                    const there = ((after[thatBoard] || {}).m1 || [])[targetIndex], left = there && there.card ? there.card : there
+                    // The monster is gone: you choose again, or call the attack off.
+                    await this.updateDuel(left && left.exists && sameCopy(left, target) ? { "duel.pendingAttack.status": "declared" } : replayWrite(me, targetName))
+                }
             }
         } catch (error) {
             Alert.alert("Couldn't declare the attack", error.message)
@@ -7101,6 +7153,8 @@ class DraggableDuelingRoomPage extends Component {
                         data={thatHand}
                         renderItem={({ index, item }) => {
                             return (
+                                // Golden Ladybug: face-up until the end of the turn it was revealed.
+                                item && item.revealedTurn != null && this.state.duel && item.revealedTurn === this.state.duel.turn ? <View style={{ width: 100, height: 200 }} accessible accessibilityLabel={`${item.name}, revealed in your opponent's hand`}><FadeScaleImage source={{ uri: item.card_images[0].image_url_small }} resizeMode={"contain"} style={{ width: 100, height: 200 }} /></View> :
                                 <CardFlip style={{ width: 100, height: 200 }} ref={(card) => this[`opponentHand${index}`] = card} onFlip={(idx) => console.log("what we have to work with", idx)} >
                                     <TouchableOpacity style={{ width: 100, height: 200 }} onLongPress={() => this.handleCardFlip(`request`)}><FadeScaleImage source={require("../assets/default_card.png")} resizeMode={"contain"} style={{ width: 100, height: 200 }} /></TouchableOpacity>
                                     <TouchableOpacity style={{ width: 100, height: 200 }} onLongPress={() => this.handleCardFlip(`request`)}><FadeScaleImage source={{ uri: item.card_images[0].image_url_small }} resizeMode={"contain"} style={{ width: 100, height: 200 }} /></TouchableOpacity>

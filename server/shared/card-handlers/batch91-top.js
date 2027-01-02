@@ -29,7 +29,10 @@ export default {
       { do: 'theirStep', step: move(pick(GY, 'theirs', CARD), 'banished'), say: 'Your opponent banishes 1 card from your graveyard' }], { trigger: 'phase', phase: 'end', turn: 'both', noResponse: true, boardNeeds: [{ pile: GY, min: 1, filter: CARD }] })]),
   'Dragunity Javelin': some('If this face-up card is destroyed while in the Monster Card Zone', [
     effect('If this face-up card is destroyed while in the Monster Card Zone: You can equip it to 1 face-up Winged Beast-Type "Dragunity" monster you control.', [
-      { do: 'equipSelf', pick: pick('monsters', 'mine', HOST), fromZones: [GY] }], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true, fromMonsters: true, boardNeeds: [{ side: 'mine', min: 1, filter: HOST }] })]),
+      { do: 'equipSelf', pick: pick('monsters', 'mine', HOST), fromZones: [GY] }], { from: [GY], trigger: 'graveyard', fromField: true, destroyed: true, fromMonsters: true, boardNeeds: [{ side: 'mine', min: 1, filter: HOST }] }),
+    // Macro Cosmos and the like: it would be banished, not sent to the Graveyard.
+    effect('If this face-up card is destroyed while in the Monster Card Zone, and would be banished: You can equip it to 1 face-up Winged Beast-Type "Dragunity" monster you control.', [
+      { do: 'equipSelf', pick: pick('monsters', 'mine', HOST), fromZones: ['banished'] }], { from: ['banished'], trigger: 'banished', destroyed: true, fromMonsters: true, boardNeeds: [{ side: 'mine', min: 1, filter: HOST }] })]),
   'Enlightenment': some(['You cannot Summon the turn you activate this card', 'Activate at the end of the Damage Step', 'That monster can attack again'], [
     spell("If a Spellcaster-Type monster you control attacked and destroyed an opponent's monster by battle: That monster can attack again. You cannot Summon this turn.", [
       { do: 'attackTwice', pick: battled(UP), say: 'That monster can attack again' },

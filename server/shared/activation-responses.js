@@ -222,13 +222,14 @@ export const ACTIVATION_RESPONSES = {
   'Skull Meister': { kinds: ['spell', 'trap', 'monster'], from: 'hand', inGraveyard: true, opponentsOnly: true, anyTurn: true, negateOnly: true },
   // Maxx "C": chained to an effect that Special Summons, it's working before that monster arrives, so it draws for it
   // too. It negates nothing (handTrap: the lock of shared/hand-traps.js).
+  // showHas: 1 of the cards handHas names is shown to the other player as it's activated.
   // boardNeeds, handHas: what its player must have (card-actions.js boardNeedsProblem; a card in their hand).
   'Bending Destiny': { kinds: ['spell', 'trap'], banishIt: true, returnsEnd: true, boardNeeds: [{ faceUpMine: { named: 'Fortune Lady' } }] },
   Rebound: { kinds: ['spell', 'trap', 'monster'], opponentsOnly: true, negateOnly: true, judged: 'that returns a card from the field to the hand', then: "Send 1 card from your opponent's hand (at random) or from their side of the field to the Graveyard.",
     thenSteps: [{ do: 'iChoose', say: "Send 1 card from your opponent's hand (at random) or their field to the graveyard", options: ["A random card from your opponent's hand", 'A card your opponent controls'], steps: [
       [{ do: 'move', pick: { from: ['hand'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: false, upTo: false, random: true }, to: 'graveyard' }],
       [{ do: 'move', pick: { from: ['monsters', 'spelltraps'], side: 'theirs', filter: { kind: 'card' }, n: 1, all: false, upTo: false }, to: 'graveyard' }]] }] },
-  "Snake Deity's Command": { kinds: ['spell'], opponentsOnly: true, handHas: { kind: 'monster', named: 'Venom' } },
+  "Snake Deity's Command": { kinds: ['spell'], opponentsOnly: true, handHas: { kind: 'monster', named: 'Venom' }, showHas: true },
   'Goblin Out of the Frying Pan': { kinds: ['spell'], pay: 500, toHand: true },
   'Destruction Jammer': { kinds: ['spell', 'trap', 'monster'], discard: 'any', destroyMonster: true, judged: 'that would destroy a monster on the field' },
   'Madolche Nights': { kinds: ['monster'], boardNeeds: [{ pile: 'graveyard', none: true, filter: { kind: 'monster' } }],
@@ -260,7 +261,7 @@ export const ACTIVATION_RESPONSES = {
   'Shining Silver Force': { kinds: ['trap'], opponentsOnly: true, judged: 'that would inflict damage', then: 'Destroy all face-up Spell and Trap Cards your opponent controls.',
     thenSteps: [{ do: 'move', pick: { from: ['spelltraps'], side: 'theirs', filter: { kind: 'card', faceUp: true }, n: 60, all: true, upTo: false }, to: 'graveyard', destroy: true }] },
   'By Order of the Emperor': { kinds: ['monster'], from: 'stUp', negateOnly: true, opponentDraws: 1, judged: 'that activated when a monster was Normal Summoned' },
-  'Iron Core Luster': { kinds: ['spell', 'trap'], opponentsOnly: true, handHas: { names: ["Iron Core of Koa'ki Meiru"] } },
+  'Iron Core Luster': { kinds: ['spell', 'trap'], opponentsOnly: true, handHas: { names: ["Iron Core of Koa'ki Meiru"] }, showHas: true },
   'Madolche Tea Break': { kinds: ['spell', 'trap'], toHand: true, boardNeeds: [{ pile: 'graveyard', none: true, filter: { kind: 'monster' } }], then: 'You can destroy 1 card your opponent controls.',
     thenNeeds: [{ side: 'mine', min: 1, filter: { kind: 'monster', faceUp: true, names: ['Madolche Puddingcess'] } }] },
   'Morphtronic Forcefield': { kinds: ['spell', 'trap'], judged: 'that would destroy a face-up "Morphtronic" monster you control', then: 'Add 1 "Morphtronic" card from your Deck to your hand.' },
@@ -984,7 +985,7 @@ export function applyChainRule(previous, next) {
     const entry = SUMMON_RESPONSES[base.response] || base.readEntry;
     const summonBoard = base.summon.board;
     if (entry && summonBoard !== base.board) {
-      const r = resolveSummonResponse({ entry, responder: boards[base.board], summoner: boards[summonBoard], pending: base.summon, names: { responder: base.by, summoner: base.summon.by } });
+      const r = resolveSummonResponse({ entry, responder: boards[base.board], summoner: boards[summonBoard], pending: base.summon, names: { responder: base.by, summoner: base.summon.by }, picked: base.picked });
       boards[base.board] = r.responder;
       boards[summonBoard] = r.summoner;
       if (entry.returnsEnd && r.destroyed.length) comeBack.push({ user: base.by, turn: next.duel.turn, at: 'end', kind: 'toHand', ids: base.summon.summons.map(copyKey), source: base.response });

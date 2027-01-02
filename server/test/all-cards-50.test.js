@@ -73,9 +73,10 @@ test('ZW - Leo Arms: only after the equipped monster attacked this turn', () => 
   assert.deepEqual([!go(3), !go(1)], [true, false]);
 });
 
-test('ZS - Vanish Sage: only a monster banished this turn', () => {
-  const step = effectsOf('ZS - Vanish Sage').find((x) => /banished during/.test(x.text)).steps[1], f = withCount(step, board(), [], 0, null, { theirs: board(), turn: 3 }).pick.filter;
-  assert.deepEqual([3, 2].map((turn) => matchesFilter(card('A', { exists: false, left: { turn, to: 'banished' } }), f)), [true, false]);
+test('ZS - Vanish Sage: only the monster just banished', () => {
+  const a = card('A', { exists: false }), b = card('B', { exists: false });
+  const step = effectsOf('ZS - Vanish Sage').find((x) => /banished during/.test(x.text)).steps[1], f = withCount(step, board(), [], 0, null, { theirs: board(), self: { gained: [a.uid] }, turn: 3 }).pick.filter;
+  assert.deepEqual([a, b].map((c) => matchesFilter(c, f)), [true, false]);
 });
 
 test('Ritual of Destruction: the destroyed monster goes on top of the Deck', () => {

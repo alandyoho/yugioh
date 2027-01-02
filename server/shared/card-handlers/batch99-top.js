@@ -52,7 +52,7 @@ export default {
       lp('opponent', -1000, { perLast: { filter: M }, ifDone: true, say: 'Inflict 1000 damage for each monster destroyed' })], { from: ['spelltraps'], ownNeeds: { equipped: true }, ...once(2), ...MAIN })]),
   'DZW - Chimera Clad': some('At the end of the Damage Step', [
     effect("At the end of the Damage Step, when the equipped monster attacks an opponent's monster that was not destroyed: You can make that monster's ATK 0, and the equipped monster can make a second attack on it.", [
-      stats(FOE, 0, 0, null, { set: { atk: 0 } }), { do: 'attackTwice', pick: HOST, monstersOnly: true, ifDone: true }], { from: ['spelltraps'], trigger: 'damageStep', dsWorn: true, dsWhen: 'end', dsRole: 'attacker', dsFoe: {}, dsSelf: {} })]),
+      stats(FOE, 0, 0, null, { set: { atk: 0 } }), { do: 'attackTwice', pick: HOST, monstersOnly: true, sameTarget: true, ifDone: true }], { from: ['spelltraps'], trigger: 'damageStep', dsWorn: true, dsWhen: 'end', dsRole: 'attacker', dsFoe: {}, dsSelf: {} })]),
   'Gwenhwyfar, Queen of Noble Arms': some(['Apply the appropriate effect', 'DARK: If the equipped'], [
     effect("If the equipped DARK monster battles an opponent's monster, at the start of the Damage Step: You can destroy that monster, then destroy this card.", [
       destroy(FOE), destroy({ ...SELF, from: ['spelltraps'] })], { from: ['spelltraps'], trigger: 'damageStep', dsWorn: true, dsWhen: 'start', dsRole: 'any', dsFoe: {}, dsSelf: { attribute: 'DARK' } })]),

@@ -14,7 +14,7 @@ export default {
     effect('Once per turn: You can discard 1 card and pay 1000 Life Points; this card gains 1000 ATK until the End Phase.', [
       move(pick('hand', 'mine', { kind: 'card' }), GY, { cost: true, discard: true }), lp('me', -1000, { cost: true }), stats('self', 1000, 0, 'turn')], once(0)),
     effect("When this card in your possession is destroyed by your opponent's card effect and sent to your Graveyard: Both players take damage equal to this card's ATK in the Graveyard.", [
-      lp('me', 0, { equalTo: 'atk', ofSelf: true, sign: -1 }), lp('opponent', 0, { equalTo: 'atk', ofSelf: true, sign: -1 })], { trigger: GY, destroyed: true, cause: 'effect', byOpponent: true, from: [GY] })]),
+      lp('me', 0, { equalTo: 'atk', ofSelf: true, sign: -1, ownDamage: true }), lp('opponent', 0, { equalTo: 'atk', ofSelf: true, sign: -1 })], { trigger: GY, destroyed: true, cause: 'effect', byOpponent: true, from: [GY] })]),
   'Vehicroid Connection Zone': { effects: [spell('Fusion Summon 1 "Vehicroid" Fusion Monster from your Extra Deck, using monsters from your hand or field as Fusion Materials, and if you do, it cannot be destroyed by card effects, and its effects cannot be negated.', [
     { do: 'fusion', filter: { kind: 'monster', frame: 'fusion', named: 'Vehicroid' }, materials: { from: ['hand', 'monsters'], side: 'mine' }, effectProof: true }])] },
   'Destruction Punch': { effects: [effect('If the ATK of an attacking monster your opponent controls is lower than the DEF of the attacked Defense Position monster you control, destroy the attacking monster at the end of the Damage Step.', [

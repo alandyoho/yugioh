@@ -1,5 +1,5 @@
 // One-Tribute monsters' own effects, reveals and small reactions.
-import { SELF, pick, target, battled, move, summon, destroy, stats, lp, effect, spell, once, hard, some } from './kit.js';
+import { SELF, pick, target, all, battled, move, summon, destroy, stats, lp, effect, spell, once, hard, some } from './kit.js';
 
 const M = { kind: 'monster' };
 const UP = { kind: 'monster', faceUp: true };
@@ -30,7 +30,7 @@ export default {
     move(inGrave, 'banished', cost), { do: 'position', pick: target('either', { levelMin: 3, attackPosition: true }), to }], { from: [GY], ...hard(), ...MAIN })) },
   'The Inexperienced Spy': { effects: [spell("Select and see 1 card in your opponent's hand.", [{ do: 'peekHand', say: "Look at 1 card in your opponent's hand" }])] },
   'Automatic Laser': { effects: [spell('When your opponent Normal or Special Summons a monster with 1000 or more ATK: Reveal 1 "Iron Core of Koa\'ki Meiru" in your hand; destroy that Summoned monster.', [
-    choose(pick('hand', 'mine', IRON), { cost: true, reveal: true }), destroy(battled())], { whenText: 'when your opponent Normal or Special Summons a monster with 1000 or more ATK' })] },
+    choose(pick('hand', 'mine', IRON), { cost: true, reveal: true }), destroy(all('monsters', 'theirs', { ...UP, gained: true }), { say: 'Destroy every monster just Summoned with 1000 or more ATK' })], { whenText: 'when your opponent Normal or Special Summons a monster with 1000 or more ATK' })] },
   'Neo Flamvell Hedgehog': { effects: [
     effect("If this card is destroyed by battle: Banish 1 card in your opponent's Graveyard.", [move(pick(GY, 'theirs', CARD, { target: true }), 'banished')], { from: [GY], trigger: 'graveyard', fromField: true, cause: 'battle' }),
     effect('If this card on the field is destroyed by a card effect: Add 1 FIRE monster with 200 or less DEF from your Graveyard to your hand, except "Neo Flamvell Hedgehog".', [

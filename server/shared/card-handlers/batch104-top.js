@@ -58,7 +58,7 @@ export default {
   'The Mask of Remnants': { effects: [spell("Shuffle this card into its owner's Deck.", [move({ ...SELF, from: ['spelltraps'] }, 'deck')])] },
   'Iron Core Specimen Lab': some('Each time a "Koa', [
     effect('Each time a "Koa\'ki Meiru" monster on the field is destroyed during the End Phase: You can add 1 "Koa\'ki Meiru" monster from your Deck to your hand.', [
-      move(pick('deck', 'mine', { ...M, named: "Koa'ki Meiru" }), 'hand')], { from: ['spelltraps'], whenText: 'when a face-up "Koa\'ki Meiru" monster on the field is destroyed during the End Phase' })]),
+      move(pick('deck', 'mine', { ...M, named: "Koa'ki Meiru" }), 'hand')], { from: ['spelltraps'], trigger: 'endDestroyed', watchedName: "Koa'ki Meiru" })]),
   'Alchemy Cycle': { effects: [
     spell('The original ATK of all face-up monsters you control becomes 0, until the End Phase. Each time one of those monsters is destroyed by battle and sent to the Graveyard, draw 1 card.', [
       { do: 'mark', pick: all('monsters', 'mine', UP), set: { alchemyTurn: 'turn' }, say: 'Draw 1 card each time one of them is destroyed by battle this turn' }, stats(all('monsters', 'mine', UP), 0, 0, 'turn', { set: { atk: 0 } })])] },

@@ -34,5 +34,5 @@ export default {
       { from: [GY], whenText: 'when a "Scrap" monster you control, except "Scrap Searcher", is destroyed and sent to the Graveyard' }),
     effect('When this card is Special Summoned: Destroy all face-up monsters you control, except "Scrap" monsters.', [destroy(all('monsters', 'mine', { ...UP, exceptNamed: 'Scrap' }))], { trigger: 'summoned', how: 'special' })] },
   'Catoblepas and the Witch of Fate': { effects: [effect('When your opponent Special Summons a monster: You can banish 1 monster with ? ATK from your Graveyard; destroy that Special Summoned monster.', [
-    move(pick(GY, 'mine', { ...M, atkMax: -1 }), 'banished', cost), destroy(battled())], { trigger: 'otherSummoned', watched: { side: 'theirs', how: ['special'], filter: M } })] },
+    move(pick(GY, 'mine', { ...M, atkMax: -1 }), 'banished', cost), destroy(all('monsters', 'theirs', { ...UP, gained: true }), { say: 'Destroy every monster just Special Summoned' })], { trigger: 'otherSummoned', watched: { side: 'theirs', how: ['special'], filter: M, together: true } })] },
 };

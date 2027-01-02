@@ -30,7 +30,7 @@ const CAUSE = '(?: by battle)?(?: (?:or (?:by )?|by )(?:a )?card effects?)?';
 // "If the equipped monster would be destroyed (by battle)(or card effect), (you can) destroy this card instead"
 // "If it would be destroyed by battle, you can destroy this card instead" (Fighting Spirit)
 // "● LIGHT: If the equipped monster would be destroyed by a card effect, you can destroy this card instead" (Gwenhwyfar)
-const EQUIP = new RegExp(`(?:If|if) (?:the (?:equipped monster|monster that this card is equipped to)|a monster equipped with this card|it) (would be destroyed(?: as a result of battle|${CAUSE})|is destroyed as a result of battle), (?:you can )?destroy this (?:card|Equip Card),? instead`);
+const EQUIP = new RegExp(`(?:If|if) (?:the (?:equipped monster|monster that this card is equipped to)|a monster equipped with this card|it) (would be destroyed(?: as a result of battle|${CAUSE})|is destroyed as a result of battle), (?:(?:you can )?destroy this (?:card|Equip Card)|this card is destroyed),? instead`);
 const SELF = [
   { kind: 'equipMonster', test: new RegExp(`If this card would be destroyed${CAUSE}, destroy (?:that|the) (?:equipped monster|monster equipped to it(?: by its effect)?),? instead`, 'i') },
   // Mermaid Archer; Dark Blade the Captain of the Evil World.

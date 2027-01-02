@@ -88,7 +88,7 @@ export default {
   'Slip of Fortune': { effects: [spell("When an opponent's monster declares an attack targeting a monster: Negate the attack, and banish the attack target until the next Standby Phase.", [
     { do: 'negateAttack' }, move(battling, 'banished', { comesBack: { when: 'standby' } })], { trigger: 'attackDeclared', onYourMonster: true })] },
   'Meklord Factory': { effects: [spell('When a "Meklord" monster you control is targeted for an attack: Target 1 "Meklord Army" monster in your Graveyard; add it to your hand, then destroy the attack target.', [
-    move(pick(GY, 'mine', { ...M, named: 'Meklord Army' }, { target: true }), 'hand'), destroy({ ...battling, filter: { ...M, named: 'Meklord' } })], { trigger: 'attackDeclared', onYourMonster: true })] },
+    move(pick(GY, 'mine', { ...M, named: 'Meklord Army' }, { target: true }), 'hand'), destroy({ ...battling, filter: { ...M, named: 'Meklord' } }, { say: 'Destroy the attacked monster' })], { trigger: 'attackDeclared', onYourMonster: true, onTheirMonster: { ...M, named: 'Meklord' } })] },
   'Vylon Sigma': some(['When this card declares an attack, if it is the only monster'], [effect('When this card declares an attack, if it is the only monster you control: You can equip 1 Equip Spell Card from your Deck to this card.', [
     { do: 'equipHere', pick: pick('deck', 'mine', { kind: 'spell', sub: 'Equip' }), say: 'Equip 1 Equip Spell Card from your Deck to this card' }], { trigger: 'attacks', boardNeeds: [{ side: 'mine', exactly: true, min: 1, filter: M }] })]),
 

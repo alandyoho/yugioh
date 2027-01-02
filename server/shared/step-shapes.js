@@ -20,7 +20,7 @@ export const STEPS = {
   attach: { attachToLast: 'boolean', attachSelf: 'boolean' },
   attachThis: {},
   attackDirect: {},
-  attackTwice: { orNone: 'boolean', monstersOnly: 'boolean', attacksOfMoved: 'boolean', extraOfLast: 'boolean', extraMonsters: 'boolean' },
+  attackTwice: { orNone: 'boolean', monstersOnly: 'boolean', attacksOfMoved: 'boolean', extraOfLast: 'boolean', extraMonsters: 'boolean', sameTarget: 'boolean' },
   battleMod: { mod: 'string', revives: 'boolean', summons: 'boolean' },
   blockZones: { side: 'string', rows: 'array', until: 'string', of: 'string', named: 'string' },
   bottomCard: {},
@@ -82,7 +82,7 @@ export const STEPS = {
   look: { setCards: 'boolean', setMonsters: 'boolean' },
   lookTop: {},
   lp: {
-    who: 'string', amount: 'number|string', equalTo: 'string', original: 'boolean', sign: 'number',
+    who: 'string', amount: 'number|string', equalTo: 'string', original: 'boolean', sign: 'number', ownDamage: 'boolean',
     half: 'boolean', needsPick: 'boolean', lostAtk: 'number', ifLastIs: 'object', keep: 'number',
     gainSelf: 'boolean', ofSelf: 'boolean', levelTimes: 'number', atkDiffOfLast: 'number',
     highestOfLast: 'number', higherOfLast: 'number', momentGap: 'number', battleGap: 'number', overDef: 'number', perHit: 'number', halfPaidLastTurn: 'boolean', become: 'number', ofDamage: 'number', lpGap: 'boolean',
@@ -182,6 +182,8 @@ export const STEPS = {
     coinRight: 'boolean', level: 'number',
   },
   unaffected: { kinds: 'array', stays: 'boolean' },
+  // what: 'hand' (all of it), 'set' (your face-down cards on the field) or 'self' (this card in your hand, until the turn ends).
+  show: { what: 'string' },
   uncounter: { min: 'number', from: 'string', named: 'string', every: 'boolean' },
   unionEquip: {},
   tradeAttack: { how: 'string', control: 'boolean' },
@@ -270,7 +272,7 @@ function pickProblems(pick, path) {
 
 // What an effect may wait for: the moments triggers.js finds. A name that isn't one would never happen.
 export const TRIGGERS = ['beforeDraw', 'anyBattleDamage', 'attackDeclared', 'attackTargeted', 'attackedFaceDown', 'attacks', 'banished', 'battleDamage', 'battleKill', 'battled', 'counterTrap',
-  'damageCalc', 'damageStep', 'equippedBattled', 'equippedKill', 'flip', 'graveyard', 'otherDestroyed', 'limitDiscard', 'otherSummoned', 'phase', 'summoned', 'tookDamage', 'tributed'];
+  'damageCalc', 'damageStep', 'equippedBattled', 'equippedKill', 'flip', 'graveyard', 'otherDestroyed', 'endDestroyed', 'limitDiscard', 'otherSummoned', 'phase', 'summoned', 'tookDamage', 'tributed'];
 // Its trigger, and the material it needs (Number C9): an unknown filter there would match any card.
 export const triggerProblems = (effect) => [
   ...(effect && effect.trigger ? oneOf(effect.trigger, TRIGGERS, 'trigger') : []),
