@@ -14,6 +14,7 @@
 // The newest manifest for the platform and runtime version is served. To roll back, publish
 // the older code again (a phone never moves to an update older than the one it runs).
 import fs from 'node:fs';
+import { sendFile } from './sendFile.js';
 import path from 'node:path';
 
 const TYPES = { bundle: 'application/javascript', js: 'application/javascript', hbc: 'application/javascript', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ttf: 'font/ttf', otf: 'font/otf', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', json: 'application/json' };
@@ -82,7 +83,7 @@ export function handleUpdates(req, res, url, updatesDir) {
     // A file's name is its content's hash, so it never changes.
     res.writeHead(200, { 'content-type': contentTypeFor(file[2]), 'content-length': stat.size, 'cache-control': 'public, max-age=31536000, immutable' });
     if (req.method === 'HEAD') { res.end(); return true; }
-    fs.createReadStream(full).pipe(res);
+    sendFile(full, res);
     return true;
   }
   res.writeHead(404); res.end();

@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from './server.js';
+import { watchForCrashes } from './crashes.js';
 import { DEFAULT_LIMITS } from './limits.js';
 import { createGmailMailer } from './mailer.js';
 import { createApnsSender } from './push.js';
@@ -34,6 +35,8 @@ console.log(`Data directory: ${dataDir}`);
 console.log(inviteOnly ? 'New accounts need an invite code (npm run invite).' : 'Anyone can create an account (OPEN_SIGNUP=1).');
 console.log(mailer.configured() ? 'Password-reset codes are emailed (data/mail.json).' : 'Password-reset emails are off: add data/mail.json to turn them on (see src/mailer.js).');
 console.log(push.configured() ? 'Duel invites are pushed to iPhones (data/apns.json).' : 'Push notifications are off: add data/apns.json to turn them on (see src/push.js).');
+
+watchForCrashes();
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {
