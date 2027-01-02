@@ -972,6 +972,7 @@ async function carryOut(card, effect, self, me, want = null) {
     },
     put: async (pile, c, position = 'shuffle') => { await deckRequest('put', { pile, card: c, position }); },
     mill: async (count) => { if (upOnField(latest.guestBoard, latest.hostBoard, 'Dimension Fortress Weapon')) return latest.guestBoard.graveyard || []; const r = await deckRequest('mill', { count, by: { name: card.name, type: card.type, race: card.race } }); botDeck = r.mainDeck || botDeck; decks.mainDeck = [...botDeck]; return r.graveyard; },
+    show: async (cards, why) => { const at = Date.now(); await patch({ 'duel.shown': [...((latest.duel && latest.duel.shown) || []).slice(-8), ...cards.map((c) => ({ by: BOT, id: c.id, name: c.name, at, why }))] }); },
     theirDiscard: (n, name) => askHostDiscard(n, name),
     theirField: (options, n, name, text) => askHostField(options, n, name, text),
     theirOption: async (options, name, text) => { const a = await askHost('option', { options, text }, name); return a ? a.index : null; },

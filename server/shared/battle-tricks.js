@@ -166,10 +166,12 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
       if (e.trigger !== 'damageCalc') return;
       // dcZones, dcMatch: a handler's own zones, and which of your monsters it helps (Gem-Merchant).
       if (e.dcZones ? !e.dcZones.includes(place.zone) : damageCalcZone(card, e) !== place.zone) return;
-      if (e.dcMatch && !fitsFilter({ ...mineCard, set: false }, e.dcMatch)) return;
+      // Scrap Rage: "on the field", so also the opponent's monster you're attacking (self.battling is that one).
+      const foes = !!e.dcFoeToo && role === 'attacker';
+      if (e.dcMatch && !fitsFilter({ ...(foes ? foeCard : mineCard), set: false }, e.dcMatch)) return;
       if (e.dcWho === 'self' && !(place.zone === 'monsters' && place.index === battle.index)) return;
       if (e.dcRole === 'attacker' && role !== 'attacker') return;
-      if (e.dcRole === 'target' && role === 'attacker') return;
+      if (e.dcRole === 'target' && role === 'attacker' && !foes) return;
       if (e.foeHigherAtk && atk(o) <= atk(m)) return;
       // Catapult Zone: "if a monster you control would be destroyed by battle".
       if (e.dcWouldDie && !iWouldDie) return;
@@ -192,7 +194,7 @@ function damageCalcOptions(room, role, battle, mineCard, foeCard, used) {
         trick: { battleEffect: true, effect, mandatory: false, usedKey, text: effect.steps.map(describeStep).filter(Boolean).join(' ; ') },
         self: { side: 'mine', zone: place.zone, index: place.index, id: card.id, card,
           battled: { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id, ...uidOf(foeCard) },
-          battling: { side: 'mine', zone: 'monsters', index: battle.index, id: mineCard.id } },
+          battling: foes ? { side: 'theirs', zone: 'monsters', index: battle.otherIndex, id: foeCard.id, ...uidOf(foeCard) } : { side: 'mine', zone: 'monsters', index: battle.index, id: mineCard.id } },
       });
     });
   }

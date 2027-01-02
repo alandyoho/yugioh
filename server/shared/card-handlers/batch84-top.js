@@ -15,7 +15,7 @@ export default {
     stats(all('monsters', 'mine', { ...UP, race: 'Psychic' }), 300, 0, null, { per: { places: [{ zone: 'banished', side: 'mine' }], filter: { ...M, race: 'Psychic' }, text: 'of your banished Psychic monsters' } }),
     atEnd({ kind: 'banish', say: 'During the End Phase, banish those monsters' })])] },
   'Evilswarm Thunderbird': { effects: [effect("During either player's turn, when a card or effect is activated: You can banish this card. During the next Standby Phase, return it to the field with 300 more ATK.", [
-    move(SELF, 'banished'), { do: 'later', at: 'standby', whose: 'next', nth: 1, kind: 'toField', self: true, gain: 300, say: 'It returns during the next Standby Phase with 300 more ATK' }], { timing: { turn: null }, ...hard(0) })] },
+    move(SELF, 'banished'), { do: 'later', at: 'standby', whose: 'next', nth: 1, kind: 'toField', self: true, gain: 300, say: 'It returns during the next Standby Phase with 300 more ATK' }], { timing: { turn: null }, whenText: 'when a card or effect is activated', outsideDamage: true, ...hard(0) })] },
   'Star Light, Star Bright': { effects: [spell("Target 1 face-up monster you control; all face-up monsters you control with an ATK or DEF equal to that monster's become the same Level as that monster, until the End Phase.", [
     choose(target('mine', { levelMin: 1, notFrame: 'xyz' })),
     { do: 'level', pick: all('monsters', 'mine', { ...UP, levelMin: 1, notFrame: 'xyz' }, { likeLast: true }), levelOfLast: true, untilEndPhase: true, say: 'Your monsters with the same ATK or DEF become its Level until the End Phase' }])] },

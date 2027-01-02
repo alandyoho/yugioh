@@ -89,6 +89,21 @@ function madeBy(after, me) {
   return after.duel && after.duel.turnPlayer && after.duel.turnPlayer !== me ? 'opponent' : 'me';
 }
 
+// Meklord Factory: "When a "Meklord" monster on the field is targeted for an attack", so also an opponent's
+// monster that you attack. Your Spells and Traps (Set ones too) for that, asked as you declare the attack, while
+// it waits (the duel screen: pendingAttack.status 'own'). Returns what findTriggers does.
+export function ownAttackTraps(room, { me, board, targetIndex }) {
+  const other = board === 'hostBoard' ? 'guestBoard' : 'hostBoard';
+  const aimed = targetIndex == null ? null : on((((room || {})[other] || {}).m1 || [])[targetIndex]);
+  if (!aimed || aimed.set) return [];
+  return ((room[board] || {}).st || []).flatMap((slot, index) => {
+    const card = on(slot);
+    if (!card || card.negated || (card.user && card.user !== me) || (card.set && card.setTurn != null && card.setTurn === room.duel.turn)) return [];
+    return triggeredEffects(card, 'attackDeclared').filter((e) => e.onTheirMonster && matchesFilter(aimed, e.onTheirMonster) && !boardNeedsProblem(e, room[board], room[other], card))
+      .map((effect) => ({ card, effect, self: { side: 'mine', zone: 'spelltraps', index, id: card.id, card, battling: { side: 'theirs', zone: 'monsters', index: targetIndex, id: aimed.id, ...uidOf(aimed) } }, what: `saw ${aimed.name} targeted for an attack` }));
+  });
+}
+
 // Guardian Baou, Dark Lucius LV4, Ancient Gear Beast: "Negate the effects of (your opponent's)
 // monsters destroyed by battle with this card"; Dark Ruler Ha Des: "... with Fiend monsters you
 // control"; Wicked-Breaking Flamberge: "... with the equipped monster". The card that negates the
@@ -111,6 +126,8 @@ export function battleNegator(foe, foeBoard, destroyed = null, otherBoard = null
   if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_FLIPS_ALONE.test(String(foe.desc || '')) && ((foeBoard && foeBoard.m1) || []).filter(on).length === 1) return foe;
   // Harpie Lady 2: only a Flip monster's.
   if (!foe.negated && destroyed && /Flip/i.test(destroyed.type || '') && NEGATE_BATTLED_FLIPS.test(String(foe.desc || ''))) return foe;
+  // Evilswarm Obliviwisp: "(including in the Graveyard)".
+  if (!foe.negated && foe.name === 'Evilswarm Obliviwisp') return foe;
   // Dark Lucius LV6: only when LV4's effect Summoned it.
   // Dark Lucius LV8: the same, from LV6.
   if (!foe.negated && foe.name === 'Dark Lucius LV8' && foe.summonedBy && foe.summonedBy.name === 'Dark Lucius LV6') return foe;
@@ -343,7 +360,19 @@ export function findTriggers(before, after, { me, board }) {
     if (card && !card.set && mine(card)) add(card, 'limitDiscard', { zone: 'spelltraps', index: i }, `saw ${over.map((c) => c.name).join(', ')} discarded`);
   });
   for (const { card, index } of arrivals(was.banishedZone, now.banishedZone)) {
-    if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished', (e) => !e.fromGraveyard || (was.graveyard || []).some((c) => c && sameCopy(c, card)));
+    if (mine(card)) add(card, 'banished', { zone: 'banished', index }, 'was banished', (e) => (!e.fromGraveyard || (was.graveyard || []).some((c) => c && sameCopy(c, card)))
+      // Dragunity Javelin: destroyed face-up in a Monster Zone, and banished instead (Macro Cosmos).
+      && (!e.fromMonsters || (was.m1 || []).some((s) => on(s) && sameCopy(on(s), card) && !on(s).set))
+      && (!e.destroyed || inBattle(before, after, card) || (card.destroyedTurn != null && (card.destroyedTurn === true || card.destroyedTurn === (after.duel && after.duel.turn)))));
+  }
+
+  // Iron Core Specimen Lab, on either side: each such monster's owner is asked.
+  if (after.duel.phase === 'end') for (const lab of [board, other].flatMap((b) => ((after[b] || {}).st || []).map(on)).filter((c) => c && !c.set && !c.negated)) {
+    for (const effect of triggeredEffects(lab, 'endDestroyed')) for (const [b] of [['graveyard'], ['banishedZone']]) for (const { card } of arrivals(was[b], now[b])) {
+      if (!mine(card) || !matchesFilter(card, { named: effect.watchedName }) || !(card.destroyedTurn === true || card.destroyedTurn === after.duel.turn || inBattle(before, after, card))) continue;
+      if (![was, before[other]].some((x) => ((x && x.m1) || []).some((s) => { const c = on(s); return c && !c.set && sameCopy(c, card); }))) continue;
+      found.push({ card: lab, effect, self: null, what: `saw ${card.name} destroyed` });
+    }
   }
 
   // Summoned or flipped face-up in a Monster Zone.
@@ -437,10 +466,15 @@ export function findTriggers(before, after, { me, board }) {
           if (sameCopy(d.card, card)) continue;
           add(card, 'otherSummoned', { zone, index: i, battled: { side: d.side, zone: 'monsters', index: d.index, id: d.card.id, ...uidOf(d.card) } }, `saw ${d.card.name} Summoned`, (e) => {
             const w = e.watched || {};
-            if (w.ritualBySelf || (w.sameAttribute && d.card.attribute !== card.attribute)) return false;
+            if (w.together || w.ritualBySelf || (w.sameAttribute && d.card.attribute !== card.attribute)) return false;
             const { faceUp, ...filter } = w.filter || {};
             return (!w.side || w.side === d.side) && (!w.how || w.how.includes(d.how)) && matchesFilter(d.card, filter);
           });
+        }
+        // "monster(s)" (Shining Elf, Dice-nied): used once for every monster Summoned together (self.gained).
+        for (const effect of triggeredEffects(card, 'otherSummoned').filter((e) => e.watched && e.watched.together)) {
+          const w = effect.watched, fit = summonedNow.filter((d) => !sameCopy(d.card, card) && (!w.side || w.side === d.side) && (!w.how || w.how.includes(d.how)) && matchesFilter(d.card, w.filter || {}));
+          if (fit.length) add(card, 'otherSummoned', { zone, index: i, gained: fit.map((d) => copyKey(d.card)) }, `saw ${fit.map((d) => d.card.name).join(' and ')} Summoned`, (e) => e.text === effect.text);
         }
       });
     }
@@ -702,6 +736,13 @@ export function findTriggers(before, after, { me, board }) {
     (now.graveyard || []).forEach((card, i) => {
       if (card && mine(card)) add(card, 'phase', { zone: 'graveyard', index: i }, `is in your graveyard: it's the ${said}`, test(card, 'graveyard'));
     });
+    // Ghostrick Doll: flipped face-up this turn (duel.did.dolls); its effect is carried out wherever it is now.
+    if (phase === 'end') for (const d of ((after.duel.did && after.duel.did.turn === nsDuel.turn && after.duel.did.dolls) || []).filter((x) => x.by === me)) {
+      const places = [board, other].flatMap((b) => [...((after[b] || {}).m1 || []).map((s, index) => ({ c: on(s), zone: 'monsters', index, b })), ...['graveyard', 'banishedZone', 'hand'].flatMap((z) => ((after[b] || {})[z] || []).map((c, index) => ({ c, zone: z === 'banishedZone' ? 'banished' : z, index, b })))]);
+      const p = places.find((x) => x.c && copyKey(x.c) === d.key);
+      if (!p || (p.b === board && p.zone === 'monsters' && !p.c.set && !p.c.negated)) continue;
+      for (const effect of triggeredEffects({ ...p.c, set: false }, 'phase').filter((e) => e.flippedThisTurn)) found.push({ card: { ...p.c, set: false }, effect, self: null, what: 'was flipped face-up this turn: it\'s the End Phase' });
+    }
     // Golden Ladybug: from your hand.
     (now.hand || []).forEach((card, i) => {
       if (card && mine(card)) add(card, 'phase', { zone: 'hand', index: i }, `is in your hand: it's the ${said}`, test(card, 'hand'));

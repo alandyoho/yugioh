@@ -45,5 +45,5 @@ export default {
   'Puppet King': { effects: [effect("When your opponent adds a Monster Card to their hand, except by drawing, you can Special Summon this card from your hand. If you do, destroy it during your next turn's End Phase.", [
     summon(inHand, null, { endPhase: 'destroy', endPhaseTurn: 'yourNext' })], { from: ['hand'], whenText: 'when your opponent adds a Monster Card to their hand, except by drawing it' })] },
   'Dice-nied': { effects: [spell('Each time your opponent Special Summons a monster: Roll a six-sided die, and return it to the hand if its current Level is the same as the result.', [
-    { do: 'die', unless: [] }, move({ ...battled(), levelsOfRoll: true }, 'hand')], { trigger: 'otherSummoned', watched: { side: 'theirs', how: ['special'], filter: M }, noResponse: true })] },
+    { do: 'die', unless: [] }, move(all('monsters', 'theirs', { ...UP, gained: true }, { levelsOfRoll: true }), 'hand', { say: 'Return every monster just Special Summoned with that Level to the hand' })], { trigger: 'otherSummoned', watched: { side: 'theirs', how: ['special'], filter: M, together: true }, noResponse: true })] },
 };

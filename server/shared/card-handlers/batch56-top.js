@@ -21,7 +21,7 @@ export default {
     { do: 'choose', pick: pick('hand', 'mine', IRON), cost: true, reveal: true }, destroy(target('either')), lp('me', -1000, { ifDone: true }), lp('opponent', -1000, { ifDone: true })])] },
   "Koa'ki Meiru Shield": some('Activate only when your opponent', [spell("When your opponent's monster declares an attack, if you have 2 or more \"Iron Core of Koa'ki Meiru\" in your Graveyard: Destroy all face-up Attack Position monsters your opponent controls.", [
     destroy(all('monsters', 'theirs', { ...UP, attackPosition: true }))], { trigger: 'attackDeclared', boardNeeds: [{ pile: GY, min: 2, filter: IRON }] })]),
-  'The Humble Sentry': { effects: [spell('Reveal your hand, choose 1 card, and shuffle it into the Deck.', [move(pick('hand', 'mine', CARD), 'deck')])] },
+  'The Humble Sentry': { effects: [spell('Reveal your hand, choose 1 card, and shuffle it into the Deck.', [{ do: 'show', what: 'hand', say: 'Reveal your hand' }, move(pick('hand', 'mine', CARD), 'deck')])] },
   'Gladiator Taming': { effects: [
     spell('If a face-up "Gladiator Beast" monster is on the field: Select 1 face-up monster your opponent controls, and change its battle position.', [{ do: 'position', pick: target('theirs'), to: 'other' }], TAMING),
     spell('If a face-up "Gladiator Beast" monster is on the field: Select 1 face-up "Gladiator Beast" monster your opponent controls, and take control of it until the End Phase.', [

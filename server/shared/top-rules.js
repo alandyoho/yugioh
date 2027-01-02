@@ -996,6 +996,14 @@ export function applyTopRules(previous, next, writer) {
     out = { ...out, duel: { ...out.duel, potion: { turn, ids: [...had, copyKey(x.c)] } } };
     say('Brutal Potion: the equipped monster gains 1000 ATK until the End Phase.');
   }
+  // Geo Genex: switched back once you control no face-up Level 4 or lower "Genex" monster, and when the turn ends.
+  for (const x of BOARDS.flatMap((b) => fieldOf(out, b)).filter((y) => y.row === 'm1' && y.c.geoSwap)) {
+    const ended = duel.turn !== was.turn;
+    if (!ended && up(x.c) && fieldOf(out, x.board).some((y) => y.row === 'm1' && up(y.c) && String(y.c.name).includes('Genex') && Number(y.c.levelNow || y.c.level) >= 1 && Number(y.c.levelNow || y.c.level) <= 4)) continue;
+    const { geoSwap, setStats, ...rest } = x.c;
+    out = setSlot(out, x.board, 'm1', x.index, rest);
+    if (!ended && setStats) say("Geo Genex's original ATK and DEF switched back.");
+  }
   // Scrap Shark: destroyed when a monster effect, Spell or Trap is activated. Karood: a counter for another monster's.
   const use = duel.did && duel.did.turn === turn && duel.did.lastUse, usedBefore = was.did && was.did.lastUse;
   if (use && !(usedBefore && usedBefore.at === use.at)) {

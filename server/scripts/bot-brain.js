@@ -18,7 +18,7 @@ import { laterIds } from '../shared/later.js';
 import { momentHolds } from '../shared/moments.js';
 import { currentStats } from '../shared/stats.js';
 import { picksArcana } from '../shared/top-rules.js';
-import { prisonerOf, parseActions, candidates, applyStep, movedNone, countOf, levelOf, fusionTerms, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange, notePaid, controlsNow } from '../shared/card-actions.js';
+import { prisonerOf, parseActions, candidates, deckNeedsProblem, applyStep, movedNone, countOf, levelOf, fusionTerms, parseWhich, matchesFilter, declaredFilter, counterProblem, withCount, fusionMaterials, tossFor, lpChange, notePaid, controlsNow } from '../shared/card-actions.js';
 import { xyzLevelLock } from '../shared/turn-locks.js';
 import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequirement, xyzLevelFits } from '../shared/extra-summon.js';
 import { detach } from '../shared/xyz.js';
@@ -669,6 +669,14 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
       .filter((o) => !(step.cost && !step.tribute && o.zone === 'monsters' && o.side === 'mine' && card && sameCopy(o.card, card)));
     // Fengsheng Mirror: "Look at your opponent's hand": nothing to change.
     if (step.do === 'look') { done.push(step); continue; }
+    if (step.do === 'show') {
+      const sets = [...(mine.m1 || []), ...(mine.st || [])].map((z) => (z && z.card ? z.card : z)).filter((c) => c && c.exists && c.set);
+      const seen = step.what === 'self' ? [card] : step.what === 'set' ? sets : (mine.hand || []).filter(Boolean);
+      if (io.show && seen.length) await io.show(seen, `revealed for ${card.name}`);
+      if (step.what === 'self') mine = applyStep({ mine, theirs, step, picks: [], self, me, opponent, turn }).mine;
+      done.push(step);
+      continue;
+    }
     if (step.do === 'choose') {
       if (!options.length) return null;
       const many = step.pick.n || 1;
@@ -752,6 +760,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
 // A dry run of an effect: the board's value for the bot afterwards minus before, with the Deck
 // copied (a drawn card counts as an unknown card in the hand). null when it can't be used.
 export async function planEffect({ card, effect, mine, theirs, self, me, opponent, mainDeck = [], extraDeck = [], turn, want = null, seen = null }) {
+  if (deckNeedsProblem(effect, mainDeck)) return null; // Artifact Ignition
   const decks = { mainDeck: [...mainDeck], extraDeck: [...extraDeck] };
   const io = {
     take: async (pile, c) => { const i = decks[pile].findIndex((x) => sameCopy(x, c)); if (i < 0) return null; const [got] = decks[pile].splice(i, 1); return got; },

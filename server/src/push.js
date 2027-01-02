@@ -217,7 +217,8 @@ export function responseNotification(previous, next, { botName, roomId = next &&
 
   // One declaration tells the defender once, also when an effect changes the attack's target.
   const attack = duel.pendingAttack;
-  if (attack && attack.status === 'replay' && !(was.pendingAttack && was.pendingAttack.status === 'replay')) {
+  // (Not when their own card removed the target: they're looking at the duel.)
+  if (attack && attack.status === 'replay' && attack.targetIndex == null && !(was.pendingAttack && was.pendingAttack.status === 'replay')) {
     const defender = attack.by === next.host ? next.opponent : next.host;
     return say(defender, 'Choose what to attack', `${defender} has a monster now, so ${attack.attackerName || 'your monster'} needs a new target.`);
   }

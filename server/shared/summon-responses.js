@@ -39,7 +39,8 @@ export const SUMMON_RESPONSES = {
   // Its Summoned monster returns to the hand in the End Phase (returnsEnd: activation-responses.js).
   'Bending Destiny': { how: ['normal'], negate: true, destroy: 'summoned', banish: true, returnsEnd: true, boardNeeds: [{ faceUpMine: { named: 'Fortune Lady' } }] },
   'Black Horn of Heaven': { how: ['special'], negate: true, destroy: 'summoned', exactlyOne: true },
-  'Void Trap Hole': { how: ['special'], minAtk: 2000, negate: true, destroy: 'summoned' },
+  // pickOne: 1 of the monsters that fit, chosen as it's activated (link.picked). The Summon itself isn't negated.
+  'Void Trap Hole': { how: ['special'], minAtk: 2000, pickOne: true, destroy: 'summoned' },
   // maxAtk / maxDef: only monsters with that much or less; effectOnly: only Effect Monsters.
   'Deep Dark Trap Hole': { how: ['special'], minLevel: 5, effectOnly: true, destroy: 'summoned', banish: true, banishOnly: true },
   'Eatgaboon': { how: ['normal', 'flip'], maxAtk: 500, destroy: 'summoned' },
@@ -69,7 +70,8 @@ export function describeSummonResponse(entry) {
   else if (entry.monster && !entry.stays) parts.push('send this card to the graveyard');
   if (entry.judged) parts.push(`(only ${entry.judged})`);
   if (entry.negate) parts.push('negate the Summon');
-  if (entry.destroy === 'all') parts.push('destroy all monsters on the field');
+  if (entry.pickOne) parts.push(`negate the effects of 1 of those monsters with ${entry.minAtk} or more ATK, and destroy it`);
+  else if (entry.destroy === 'all') parts.push('destroy all monsters on the field');
   else if (entry.toHand) parts.push("return the monster to its owner's hand");
   else parts.push(`${entry.banishOnly ? 'banish' : entry.banish ? 'destroy and banish' : 'destroy'} the monster${entry.minAtk ? ` (${entry.minAtk}+ ATK)` : ''}${entry.maxAtk != null ? ` (${entry.maxAtk} or less ATK)` : ''}${entry.maxDef != null ? ` (${entry.maxDef} or less DEF)` : ''}${entry.effectOnly ? ' (Effect Monsters)' : ''}${entry.minLevel ? ` (Level ${entry.minLevel} or higher)` : ''}${entry.attributes ? ` (${entry.attributes.join(' or ')})` : ''}`);
   return parts.join(', ');
@@ -264,7 +266,7 @@ export function paySummonResponse({ option, responder, discard, tribute }) {
 
 // What it does when it resolves: the summoned monsters that fit (or all monsters) are destroyed
 // (or banished). Returns { responder, summoner, destroyed: [names] }.
-export function resolveSummonResponse({ entry, responder, summoner, pending, names }) {
+export function resolveSummonResponse({ entry, responder, summoner, pending, names, picked = null }) {
   const r = copy(responder);
   const s = copy(summoner);
   const destroyed = [];
@@ -281,7 +283,9 @@ export function resolveSummonResponse({ entry, responder, summoner, pending, nam
   if (entry.destroy === 'all') {
     for (const b of [s, r]) for (const i of SLOTS) remove(b, i);
   } else {
-    for (const sm of pending.summons) {
+    const fits = pending.summons.filter((sm) => summonFits(entry, sm));
+    const one = entry.pickOne && (fits.find((sm) => picked != null && isIt(sm, picked)) || [...fits].sort((a, b) => b.atk - a.atk)[0]);
+    for (const sm of entry.pickOne ? [one].filter(Boolean) : pending.summons) {
       if (!summonFits(entry, sm)) continue;
       const c = cardIn(s.m1[sm.index]);
       if (!(exists(c) && sameCopy(c, sm))) continue;
@@ -301,10 +305,10 @@ export const responseUse = (link, turn) => ({ by: link.by, key: `xyzResponse:${l
 
 // The Chain link a response starts (server/shared/activation-responses.js): the summoner may
 // answer it (Seven Tools of the Bandit, Solemn Judgment) before it resolves.
-export function summonLink({ option, by, board, pending, turn }) {
+export function summonLink({ option, by, board, pending, turn, picked = null }) {
   return {
     by, board, kind: option.zone === 'm1' ? 'monster' : 'trap', name: option.card.name, id: option.card.id, ...uidOf(option.card), zone: option.zone === 'm1' ? 'monsters' : 'spelltraps', index: option.index,
-    at: Math.max(Date.now(), (pending.at || 0) + 1), turn, response: option.card.name, summon: pending, chain: [],
+    at: Math.max(Date.now(), (pending.at || 0) + 1), turn, response: option.card.name, summon: pending, chain: [], ...(picked != null ? { picked } : {}),
     ...(option.entry && !SUMMON_RESPONSES[option.card.name] ? { readEntry: (({ others, ...e }) => e)(option.entry) } : {}),
   };
 }

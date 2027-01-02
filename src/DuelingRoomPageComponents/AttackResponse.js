@@ -111,8 +111,9 @@ export default class AttackResponse extends Component {
         }
         // They have a monster now that wasn't there when you attacked directly (shared/attack-replay.js).
         if (pending.status === "replay") {
-            return role === "defender" ? this.renderBanner(`You have a monster now, so ${pending.by} chooses again what ${pending.attackerName} attacks…`, [])
-                : this.renderBanner(`${defenderName} has a monster now, so ${pending.attackerName} can't attack directly. Choose a monster to attack, or call off the attack.`, [
+            const gone = pending.targetIndex != null // the attacking player's own card removed the target (Meklord Factory)
+            return role === "defender" ? this.renderBanner(gone ? `${pending.targetName} is gone, so ${pending.by} chooses again what ${pending.attackerName} attacks…` : `You have a monster now, so ${pending.by} chooses again what ${pending.attackerName} attacks…`, [])
+                : this.renderBanner(gone ? `${pending.targetName} is gone. ${pending.attackerName} can attack again, or call off the attack.` : `${defenderName} has a monster now, so ${pending.attackerName} can't attack directly. Choose a monster to attack, or call off the attack.`, [
                     { label: "Choose again", kind: "again", strong: true },
                     { label: "Call off the attack", kind: "cancel" },
                 ])

@@ -397,6 +397,11 @@ export function applyTurnRecord(previous, next) {
     // Scrap Shark, Spellstone Sorcerer Karood (top-rules.js): the last activation, only while one is face-up.
     if (BOARDS.some((b) => (next[b].m1 || []).map(on).some((c) => c && !c.set && ['Scrap Shark', 'Spellstone Sorcerer Karood'].includes(c.name)) || (next[b].st || []).map(on).some((c) => c && !c.set && ['Powersink Stone', 'Doppelganger'].includes(c.name)))) did.lastUse = { by: pa.by, at: pa.at, kind: pa.kind, id: pa.uid || pa.id };
   }
+  // Ghostrick Doll: flipped face-up this turn, and by whom; its End Phase effect waits wherever it goes next.
+  for (const b of BOARDS) for (const c of ((next[b] && next[b].m1) || []).map(on)) {
+    if (!c || c.set || c.name !== 'Ghostrick Doll' || ![c.flippedTurn, c.flipSummoned].includes(turn) || (did.dolls || []).some((d) => d.key === copyKey(c))) continue;
+    did.dolls = [...(did.dolls || []), { key: copyKey(c), by: who[b] }];
+  }
   // Summon Breaker: how many times the turn player Summoned (monsters Summoned together count once).
   const user = duel.turnPlayer;
   if (user && previous.duel.turn === turn && summonsIn(previous, next).some((s) => s.by === user)) mine(user).times = (Number(mine(user).times) || 0) + 1;

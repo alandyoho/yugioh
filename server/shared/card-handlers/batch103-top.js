@@ -30,7 +30,7 @@ export default {
       move(pick('hand', 'mine', { ...M, named: 'Ice Barrier' }), GY), { do: 'lockBoth', kind: 'noSpells', turns: [0, 1, 2], ifDone: true, say: 'Until the End Phase of your next turn, neither player can activate Spell Cards' }], { ...once(), ...MAIN })] },
   'ZS - Vanish Sage': some('If a monster you control is banished', [
     effect('If a monster(s) you control is banished during the Battle Phase: You can banish this card from the field, then target 1 of those banished monsters; Special Summon it, and if you do, banish 1 monster your opponent controls that has 3000 or less ATK.', [
-      move(SELF, 'banished', cost), summon(pick('banished', 'mine', { ...M, bannedNow: true }, { target: true, notSelf: true })), move(pick('monsters', 'theirs', { ...UP, atkMax: 3000 }), 'banished', { ifDone: true })], {
+      move(SELF, 'banished', cost), summon(pick('banished', 'mine', { ...M, gained: true }, { target: true, notSelf: true })), move(pick('monsters', 'theirs', { ...UP, atkMax: 3000 }), 'banished', { ifDone: true })], {
       whenText: 'when a monster you control is banished during the Battle Phase', limit: { hard: true, per: 'turn', shared: 'use', index: 0 } })]),
   'Spellbook of Fate': { effects: [
     fate(1, 'Return 1 Set Spell/Trap Card on the field to the hand.', move(pick('spelltraps', 'either', { kind: 'spelltrap', faceDown: true }, { notSelf: true }), 'hand')),

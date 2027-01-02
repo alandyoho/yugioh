@@ -28,8 +28,9 @@ export function markOpenField(previous, room) {
   return { ...room, duel: { ...room.duel, pendingAttack: open ? { ...rest, openField: true } : rest } };
 }
 
-// The attacked player's answer when a replay is needed.
-export const replayWrite = (me) => ({ 'duel.pendingAttack.status': 'replay', 'duel.event': { by: me, kind: 'attackReplay' } });
+// The attacked player's answer when a replay is needed. gone: the attacked monster's name, when the attacking
+// player's own card took it off the field (Meklord Factory); pendingAttack.targetIndex still says which it was.
+export const replayWrite = (me, gone = null) => ({ 'duel.pendingAttack.status': 'replay', 'duel.event': { by: me, kind: 'attackReplay', ...(gone ? { gone } : {}) } });
 
 // The attacking player's new choice: to is { index, card } on the other field, or null (directly).
 export function chosenAgain(pending, to) {

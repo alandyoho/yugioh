@@ -19,11 +19,15 @@ export default class SearchedCards extends Component {
         if (!searched || !searched.cards.length) return null
         const { by, cards } = searched
         const one = cards.length === 1
+        // Cards revealed for an effect say so (why); the others were added from the Deck.
+        const why = cards.map(c => c.why).filter(Boolean), what = one ? "a card" : `${cards.length} cards`
+        const title = why.length === cards.length ? `${by} ${why.every(w => w === why[0]) ? why[0].replace(/^revealed/, `revealed ${what}`) : `revealed ${what}`}`
+            : why.length ? `${by} showed you ${what}` : `${by} added ${what} from their Deck to their hand`
         return (
             <ScreenOverlay>
                 <View style={styles.dim}>
                     <DuelWindow style={styles.box}>
-                        <Text style={styles.title}>{`${by} added ${one ? "a card" : `${cards.length} cards`} from their Deck to their hand`}</Text>
+                        <Text style={styles.title}>{title}</Text>
                         <ScrollView style={styles.list}>
                             {cards.map((c, i) => {
                                 const card = cardById(c.id)
