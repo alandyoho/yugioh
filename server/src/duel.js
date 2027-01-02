@@ -427,12 +427,12 @@ export function endDuel(room, result, now) {
 // A surrender when the card rules can't be applied to this room (one of them throws on it): the
 // duel ends from the room as it last was, with nothing else of this write, so a room no rule can
 // get through can still be left. Null when this write isn't the writer's own surrender of a duel
-// that is going on.
+// that is going on (or nobody says who the writer is).
 export function surrenderAnyway(previous, written, writer, now = Date.now()) {
   const was = previous && previous.duel;
   const who = written && written.duel && written.duel.surrender;
   if (!was || was.result || !previous.opponent || typeof who !== 'string') return null;
-  if (![previous.host, previous.opponent].includes(who) || (writer && who !== writer)) return null;
+  if (![previous.host, previous.opponent].includes(who) || who !== writer) return null;
   const result = { winner: who === previous.host ? previous.opponent : previous.host, loser: who, reason: `${who} surrendered` };
   // Nothing is left waiting in a duel that is over.
   const { drawOffer, pendingAttack, ...rest } = was;

@@ -330,6 +330,15 @@ async function act(action) {
       if (err.code !== 'waiting') { log(`The engine didn't take "${action.type}": ${err.message}`); return null; }
       if (!told) { told = true; log(`Waiting before "${action.type}": ${err.message}`); }
       if (roomGone || over()) return {};
+      // What waits on the bot itself: your Chain link or Summon it hasn't answered, your question.
+      const top = latest.duel && latest.duel.pendingActivation, summon = latest.duel && latest.duel.pendingSummon;
+      if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
+        answeringActivation = top.at;
+        try { await answerActivation(top); } catch (e) { log('Answering the Chain failed:', e.message); answeringActivation = null; }
+      } else if (summon && summon.by === HOST && summon.at !== answeringSummon) {
+        answeringSummon = summon.at;
+        try { await answerSummon(summon); } catch (e) { log('Answering the Summon failed:', e.message); answeringSummon = null; }
+      }
       try { await answerChoice(); } catch (e) { log('Answering a choice failed:', e.message); }
       await sleep(1000);
       latest = (await getDoc(api, 'rooms', ROOM)) || latest;

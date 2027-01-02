@@ -260,6 +260,8 @@ const BOT_LEVELS = ['easy', 'normal', 'hard'];
 const BOT_DECKS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'bot-decks.json');
 const BOT_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'duel-bot.js');
 
+// One account's email, however its letters are cased (as access.js compares them).
+const sameEmail = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
 // Errors that are an answer to the request, not the server going wrong.
 const expected = (err) => err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError || err instanceof LimitError || err instanceof AccessError;
 
@@ -294,7 +296,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     if (!ended) return null;
     log.error?.(`Ending ${host}'s duel on ${username}'s surrender without the usual steps, after:`, cause);
     const room = writes.save(host, previous, ended, { by: username, ...write, fields: { 'duel.surrender': username }, told: ['duel.surrender'] });
-    if (write && write.id) writes.remember(who, write.id);
+    if (write && write.id) writes.remember(who, write.id, {});
     try { recordReplay(db, host, previous, room); } catch (err) { log.error?.('Could not record the surrender for the replay:', err.message); }
     keepDuel(host, previous, room, username);
     return { previous, room };
@@ -1340,7 +1342,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             let updated = stripSecrets(collection, req.method === 'PUT' ? applySet(previous, body.data, { merge: !!body.merge }) : applyUpdate(previous, body.fields));
             if (collection === 'rooms') updated = checkDeckOut(previous, updated, (u) => db.getDocument(DECKS, deckId(id, u)));
             // Which player of the room wrote this (the Standby revivals ask whose effect sent a card).
-            const writer = collection === 'rooms' && previous ? [previous.host, previous.opponent].find((name) => name && (db.getDocument('users', name) || {}).email === me.email) : undefined;
+            const writer = collection === 'rooms' && previous ? [previous.host, previous.opponent].find((name) => name && sameEmail((db.getDocument('users', name) || {}).email, me.email)) : undefined;
             let next = collection === 'rooms' ? applyRoomRules(previous, updated, { writer }) : updated;
             // Your own profile: your lists of friends only grow by what the other player did first.
             if (collection === 'users' && next && typeof next.email === 'string' && next.email.toLowerCase() === String(me.email).toLowerCase() && (!previous || String(previous.email).toLowerCase() === next.email.toLowerCase())) {
@@ -1368,7 +1370,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             const sent = req.method === 'PUT' ? body && body.data && body.data.duel && body.data.duel.surrender : body && body.fields && body.fields['duel.surrender'];
             if (collection !== 'rooms' || typeof sent !== 'string' || expected(err)) throw err;
             // Only the player themself: the account that sent this is that player's.
-            const ended = (db.getDocument('users', sent) || {}).email === me.email ? surrenderOnly(id, sent, write, me.email, err) : null;
+            const ended = sameEmail((db.getDocument('users', sent) || {}).email, me.email) ? surrenderOnly(id, sent, write, me.email, err) : null;
             if (!ended) throw err;
             outcome = { data: ended.room, previous: ended.previous };
           }

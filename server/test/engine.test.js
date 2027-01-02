@@ -260,4 +260,15 @@ test('phase changes and ending the turn are refused while something waits for an
   // The draw isn't held up (it opens nothing and ends nothing).
   const d = start({ pendingChoice: waits['a question'].pendingChoice });
   assert.equal(reduce(d, at(d, 'draw')).result.drawn, 1);
+  // "What goes instead?" is asked through the card itself (saving.js): it holds the turn while the
+  // player may still choose, and no longer once the server would choose for them.
+  const lancer = { ...card(1), exists: true, saving: { at: 4000, how: 'battle' } };
+  const worn = { ...card(2), exists: true, equipMonster: true, equippedTo: { id: lancer.id, uid: lancer.uid, index: 0 } };
+  const saving = (phase) => { const s = start({ phase }); s.room.guestBoard = board({ m1: [{ card: lancer }, ...row().slice(1)], st: [{ card: worn }, ...row().slice(1)] }); return s; };
+  const m = saving('main1'), e = saving('end');
+  assert.equal(refusal(m, at(m, 'phase', { to: 'battle' })), 'waiting');
+  assert.equal(refusal(e, at(e, 'endTurn')), 'waiting');
+  try { reduce(e, at(e, 'endTurn')); assert.fail('not refused'); } catch (err) { assert.equal(err.message, 'kaiba is still choosing what goes instead of Card 1.'); }
+  assert.equal(reduce(e, at(e, 'endTurn', { at: 4000 + 180_000 })).state.room.duel.turn, 3);
+  assert.equal(reduce(m, at(m, 'surrender')).state.room.duel.result.loser, 'yugi');
 });

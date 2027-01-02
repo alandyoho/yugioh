@@ -6,6 +6,7 @@ import { createServer } from '../src/server.js';
 import { applyRoomRules } from '../src/rules.js';
 import { surrenderAnyway } from '../src/duel.js';
 import { reduce, ACTION_TYPES } from '../src/engine/reduce.js';
+import { newMatch } from '../src/match.js';
 
 const empty = () => ({ card: { exists: false, defenseMode: false } });
 const row = (n = 6) => Array.from({ length: n }, empty);
@@ -51,11 +52,32 @@ test('only your own surrender, of a duel that is going on', () => quiet(() => {
   const waiting = { ...r, opponent: '' };
   assert.equal(surrenderAnyway(waiting, { duel: { surrender: 'yugi' } }, 'yugi'), null);
   assert.equal(surrenderAnyway({ host: 'yugi', opponent: 'kaiba' }, { duel: { surrender: 'yugi' } }, 'yugi'), null);
-  // A Match: the duel is scored for the other player.
-  const match = { ...r, match: { wins: { yugi: 0, kaiba: 0 }, duel: 1, over: false } };
+  // Nobody says who is writing: nothing is ended for anyone.
+  assert.throws(write('yugi', null));
+  assert.equal(surrenderAnyway(r, { duel: { surrender: 'yugi' } }, null), null);
+  // A Match: the duel is scored for the other player, as a surrender always is.
+  const match = { ...r, match: newMatch() };
   const out = applyRoomRules(match, { ...match, duel: { ...match.duel, surrender: 'yugi' } }, { writer: 'yugi' });
   assert.equal(out.duel.result.winner, 'kaiba');
+  assert.deepEqual(out.match.wins, { host: 0, guest: 1 });
+  assert.match(out.duel.log.at(-1).text, /Match/);
+  // Even a Match nothing can score: the duel still ends.
+  const odd = { ...r, match: { wins: 5, over: false } };
+  assert.equal(applyRoomRules(odd, { ...odd, duel: { ...odd.duel, surrender: 'yugi' } }, { writer: 'yugi' }).duel.result.winner, 'kaiba');
 }));
+
+test('a surrender is your own, in a room with nothing wrong too', () => {
+  const r = good();
+  const write = (surrender, writer) => applyRoomRules(r, { ...r, duel: { ...r.duel, surrender, phase: 'battle' } }, { writer });
+  // Written for the other player: dropped, and the rest of the change stands.
+  const forged = write('yugi', 'kaiba');
+  assert.deepEqual([forged.duel.result ?? null, forged.duel.surrender ?? null, forged.duel.phase], [null, null, 'battle']);
+  assert.equal(write('kaiba', 'kaiba').duel.result.winner, 'yugi');
+  // Once a duel is over, its surrender stays whoever writes the room next.
+  const over = write('yugi', 'yugi');
+  const later = applyRoomRules(over, { ...over, guestBoard: { ...over.guestBoard, lifePoints: 7000 } }, { writer: 'kaiba' });
+  assert.deepEqual([later.duel.surrender, later.duel.result.winner], ['yugi', 'kaiba']);
+});
 
 test('a room with nothing wrong: the surrender goes through the rules as before', () => {
   const r = good();
@@ -78,7 +100,8 @@ async function serve(room, engine = null) {
   for (const name of ['yugi', 'kaiba', 'joey']) {
     const { body } = await call(null, 'POST', '/auth/signup', { email: `${name}@example.com`, password: 'secret123' });
     tokens[name] = body.token;
-    app.db.putDocument('users', name, { username: name, email: `${name}@example.com` });
+    // (kaiba's profile has the email as it was typed once: the same account.)
+    app.db.putDocument('users', name, { username: name, email: name === 'kaiba' ? 'Kaiba@Example.com' : `${name}@example.com` });
   }
   app.db.putDocument('rooms', 'yugi', room);
   return { app, call, errors, room: () => app.db.getDocument('rooms', 'yugi') };
@@ -115,12 +138,43 @@ test('over the network: something other than a rule throws (what is kept for the
         : await call('yugi', 'PATCH', '/db/rooms/yugi', { fields: { 'duel.phase': 'battle' } });
       assert.equal(other.status, 500, 'any other write still fails');
       assert.equal(room().duel.phase, 'main1');
-      const res = engine
-        ? await call('yugi', 'POST', '/duel/action', { host: 'yugi', username: 'yugi', action: { type: 'surrender' } })
-        : await call('yugi', 'PATCH', '/db/rooms/yugi', { fields: { 'duel.surrender': 'yugi' } });
+      // Not for the other player, nor by someone outside the duel: refused, and nothing ends.
+      const forged = engine
+        ? [await call('kaiba', 'POST', '/duel/action', { host: 'yugi', username: 'yugi', action: { type: 'surrender' } }), await call('joey', 'POST', '/duel/action', { host: 'yugi', username: 'joey', action: { type: 'surrender' } })]
+        : [await call('kaiba', 'PATCH', '/db/rooms/yugi', { fields: { 'duel.surrender': 'yugi' } }), await call('joey', 'PATCH', '/db/rooms/yugi', { fields: { 'duel.surrender': 'yugi' } }), await call('kaiba', 'PUT', '/db/rooms/yugi', { data: { duel: { surrender: 'yugi' } }, merge: true })];
+      // (By the old way the other player's write may go through, with the surrender dropped from it.)
+      if (engine) assert.ok(forged.every((f) => f.status !== 200), JSON.stringify(forged.map((f) => f.status)));
+      else assert.equal(forged[1].status, 403);
+      assert.equal(room().duel.result ?? null, null);
+      const _write = { id: `give-up-${engine ? 'eng' : 'old'}-1`, seen: room().rev ?? 0 };
+      const send = () => (engine
+        ? call('yugi', 'POST', '/duel/action', { host: 'yugi', username: 'yugi', action: { type: 'surrender' }, _write })
+        : call('yugi', 'PATCH', '/db/rooms/yugi', { fields: { 'duel.surrender': 'yugi' }, _write }));
+      const res = await send();
       assert.equal(res.status, 200, JSON.stringify([engine, res.body]));
       assert.equal(room().duel.result.winner, 'kaiba');
       assert.ok(errors.some((e) => /without the usual steps/.test(String(e[0]))), 'and the server says why');
+      // Sent again because the answer was lost: the same answer, and still one result.
+      const rev = room().rev, again = await send();
+      assert.deepEqual([again.status, room().rev], [200, rev]);
+      if (engine) assert.deepEqual(again.body, res.body);
+      assert.equal(room().duel.log.filter((l) => /surrendered/.test(l.text)).length, 1);
     } finally { await app.close(); }
   }
+}));
+
+test('over the network: a whole room set at once (PUT) with a surrender in it, and a healthy room', () => quiet(async () => {
+  const { app, call, room } = await serve(broken('locks that are no list'));
+  try {
+    assert.equal((await call('yugi', 'PUT', '/db/rooms/yugi', { data: { duel: { surrender: 'yugi' } }, merge: true })).status, 200);
+    assert.equal(room().duel.result.winner, 'kaiba');
+  } finally { await app.close(); }
+  const fine = await serve(good());
+  try {
+    // Nothing is wrong with this room, and the other player still can't give up for you.
+    assert.equal((await fine.call('kaiba', 'PATCH', '/db/rooms/yugi', { fields: { 'duel.surrender': 'yugi' } })).status, 200);
+    assert.equal(fine.room().duel.result ?? null, null);
+    assert.equal((await fine.call('kaiba', 'PATCH', '/db/rooms/yugi', { fields: { 'duel.surrender': 'kaiba' } })).status, 200);
+    assert.equal(fine.room().duel.result.winner, 'yugi');
+  } finally { await fine.app.close(); }
 }));

@@ -1141,7 +1141,16 @@ export function applyRoomRules(before, written, options) {
     return ended;
   }
 }
-function applyCardRules(before, written, options) {
+// A surrender is the player's own: one written for the other player is dropped. (When nobody says
+// who wrote it, as in a rule's own test, it stands.)
+function ownSurrender(before, written, writer) {
+  const now = written && written.duel && written.duel.surrender;
+  if (!writer || now == null || now === writer || (before && before.duel && before.duel.surrender === now)) return written;
+  const { surrender, ...duel } = written.duel;
+  return { ...written, duel: { ...duel, ...(before && before.duel && 'surrender' in before.duel ? { surrender: before.duel.surrender } : {}) } };
+}
+function applyCardRules(before, given, options) {
+  const written = ownSurrender(before, given, (options && options.writer) || null);
   // Every card has its uid before any rule looks: a rule compares the two rooms copy by copy.
   const previous = stampRoom(before);
   const next = markOpenField(previous, stampAttack(previous, stampRoom(carryUids(previous, written))));
