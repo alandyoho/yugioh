@@ -52,8 +52,9 @@ test('Necklace of Command waits for its monster to lose a battle', { skip }, () 
 test("Van'Dalgyon's other effects come only after it Summoned itself", { skip }, () => {
   const rest = effects("Van'Dalgyon the Dark Dragon Lord").filter((e) => e.from[0] === 'monsters');
   assert.deepEqual(rest.map((e) => e.trigger), ['summoned', 'summoned', 'summoned']);
-  const problem = (more) => ownNeedsProblem(rest[0], board(), card("Van'Dalgyon the Dark Dragon Lord", { exists: true, ...more }), { turn: 3 }, board());
+  const problem = (more, kind = 'spell') => ownNeedsProblem(rest[0], board(), card("Van'Dalgyon the Dark Dragon Lord", { exists: true, ...more }), { turn: 3, lastNegated: { turn: 3, links: [{ kind, counterTrap: true }] } }, board());
   assert.ok(problem({})); assert.ok(!problem({ byOwnEffect: 3 }));
+  assert.ok(problem({ byOwnEffect: 3 }, 'trap')); // its first effect is for a negated Spell
 });
 
 test('Dark Lucius LV8 negates what it destroys, when LV6 Summoned it', { skip }, () => {

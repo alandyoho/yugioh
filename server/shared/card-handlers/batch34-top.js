@@ -76,7 +76,7 @@ export default {
   Watthydra: some(['When this card inflicts Battle Damage', 'Add that card to your hand'], [effect('When this card inflicts Battle Damage to your opponent by a direct attack: Banish 1 card from your Deck; add it to your hand during your 2nd Standby Phase.', [
     move(pick('deck', 'mine', CARD), 'banished'), { do: 'later', at: 'standby', whose: 'mine', nth: 2, kind: 'toHand' }], direct)]),
   'Ally of Justice Field Marshal': some('When this card attacks a face-down', [effect('When this card attacks a face-down Defense Position monster, destroys it by battle, and sends it to the Graveyard: Draw 1 card.', [
-    { do: 'draw', n: 1 }], { ...kills, selfAttacked: true, whenText: 'if the monster it attacked was face-down' })]),
+    { do: 'draw', n: 1 }], { ...kills, selfAttacked: true, targetFaceDown: true })]),
   'Ancient Flamvell Deity': some(['When this card is Synchro Summoned', 'This card gains 200 ATK for each'], [effect("When this card is Synchro Summoned: Banish cards from your opponent's Graveyard up to the number of cards in their hand; this card gains 200 ATK for each.", [
     move(pick(GY, 'theirs', CARD, { upTo: true, countOf: { zone: 'hand', side: 'theirs', filter: CARD, text: "cards in your opponent's hand" } }), 'banished'), stats('self', 200, 0, null, { perMoved: true })], synchro)]),
   'Lightning Tricorn': some('If this card is destroyed by your opponent', [effect('If this card is destroyed by your opponent\'s card: You can target 1 "Thunder Unicorn" or "Voltic Bicorn" in your Graveyard; Special Summon it.', [

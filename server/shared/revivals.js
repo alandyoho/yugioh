@@ -85,6 +85,9 @@ export function applyLeftStamps(previous, writer, next) {
     const w = exists(c) && was.get(copyKey(c));
     if (w && w.from === 'hand' && w.side === b && !c.set && !c.specialSummoned && Number(c.level) >= 5) tributeSummon[b] = c.name;
   }
+  // Evilswarm Obliviwisp: what it destroys by battle has no effects in the graveyard either (card.muted).
+  const fighters = cleared ? BOARDS.flatMap((b) => ((previous[b] && previous[b].m1) || []).map(cardIn)).filter((c) => exists(c) && hasIt([attack.attackerUid || attack.attackerId, attack.targetUid || attack.targetId], c)) : [];
+  const wisp = fighters.find((c) => c.name === 'Evilswarm Obliviwisp' && !c.negated);
   let out = next;
   for (const b of BOARDS) for (const pile of ['graveyard', 'banishedZone']) {
     const before = new Set(((previous[b] && previous[b][pile]) || []).map(copyKey));
@@ -96,7 +99,8 @@ export function applyLeftStamps(previous, writer, next) {
       const w = was.get(copyKey(c));
       const battle = !!(cleared && hasIt([attack.attackerUid || attack.attackerId, attack.targetUid || attack.targetId], c));
       const forName = w.monster && !battle && tributeSummon[w.side];
-      return { ...c, left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.from === 'field' && !w.monster ? { st: true } : {}), ...(w.defense ? { defense: true } : {}), ...(w.counters ? { counters: w.counters } : {}), ...(w.equips ? { equips: w.equips } : {}), ...(w.used ? { used: w.used } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
+      const { muted: _m, tributedTurn: _t, ...rest } = c;
+      return { ...rest, ...(battle && wisp && pile === 'graveyard' && !sameCopy(c, wisp) ? { muted: true } : {}), ...(forName && pile === 'graveyard' ? { tributedTurn: next.duel.turn } : {}), left: { turn: next.duel.turn, to: pile === 'graveyard' ? 'graveyard' : 'banished', from: w.from, side: w.side, faceUp: w.faceUp, battle, ...(w.from === 'field' && !w.monster ? { st: true } : {}), ...(w.defense ? { defense: true } : {}), ...(w.counters ? { counters: w.counters } : {}), ...(w.equips ? { equips: w.equips } : {}), ...(w.used ? { used: w.used } : {}), ...(writer ? { by: writer } : {}), ...(forName ? { tributeFor: { name: forName } } : {}), ...(w.materials && w.materials.length ? { materials: w.materials } : {}) } };
     }) } };
   }
   return out;

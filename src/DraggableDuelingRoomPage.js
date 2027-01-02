@@ -47,7 +47,7 @@ import { swapProblem, swappable, choiceFor } from "../server/shared/creature-swa
 import { savingIn, choosingInstead } from "../server/shared/saving"
 import { INFERNO, isInferno, infernoProblem, faceUpMonsters, momentMonster } from "../server/shared/inferno"
 import { activatesFromHand, placeFromHand } from "../server/shared/from-hand"
-import { canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
+import { takesNoDamage, canConscript, SPECIAL_CARDS, namedMaterials, VIRUS_TRIBUTE, virusTributes, skipsDraw, extraNormalSummon, extraTimes, FUTURE_FUSION, skipNextDraw } from "../server/shared/special-flips"
 import { fieldRuleProblems } from "../server/shared/field-rules"
 import { djinnsIn, ritualWith } from "../server/shared/ritual-grants"
 import { picksArcana } from "../server/shared/top-rules"
@@ -65,6 +65,7 @@ import { upOnField, needsProblem, totalLevelProblem, totalLevelPossible, withCou
 import { drawChoices } from "../server/shared/normal-draw"
 import { targetsNeeded, prisonerOf, evenSplitMost, tieCard, notePaid, controlsNow, ownsNow, copyableEffects, fusionProblem, mayBeMaterial, canFuse, chateauSaves, levelOf, extraKinds, ALL_TYPES, ALL_ATTRIBUTES, boardNeedsProblem, deckNeedsProblem, attackStepProblem, parseActions, isGemini, describeStep, sayStep, sayWords, candidates, unpaidTribute, tokenRoom, counterProblem, counterLoan, applyStep, leavesAfterUse, fusionMaterials, effectsUsableFrom, countOf, usedAlready, useEntry, usedWhileUp, timingProblem, handNeedsProblem, materialNeedsProblem, ownNeedsProblem, banishCostProblem, lpChange, activationTimingProblem, markWhileUp, triggeredEffects } from "../server/shared/card-actions"
 import { momentHolds } from "../server/shared/moments"
+import { aimedEffect } from "../server/shared/quick-answers"
 import { findTriggers, ownAttackTraps, damageTaken } from "../server/shared/triggers"
 import { withTokenPictures, boardTokenPicture } from "./utils/tokens"
 import ActionPickDialog from "./DuelingRoomPageComponents/ActionPickDialog"
@@ -871,7 +872,7 @@ class DraggableDuelingRoomPage extends Component {
         if (effect.whenText && !chained) {
             // Words about the board ("if "Harpie Lady" is on the field") are checked; a moment is normally
             // offered by itself (server/shared/moments.js), and used from the card the player says it happened.
-            const holds = momentHolds(effect.whenText, { mine: this.state[this.state.thisBoard], theirs: this.state[this.state.thatBoard], card, turn: this.state.duel && this.state.duel.turn })
+            const holds = momentHolds(effect.whenText, { mine: this.state[this.state.thisBoard], theirs: this.state[this.state.thatBoard], card, turn: this.state.duel && this.state.duel.turn, duel: this.state.duel, me })
             if (holds !== true) {
                 const said = await this.askChoice(card.name, holds === false ? `This effect is used only ${effect.whenText}, and that isn't so right now.` : `This effect is used only ${effect.whenText}. Did that just happen?`, [holds === false ? "Use It Anyway" : "Yes, use it"])
                 if (said !== 0) return
@@ -970,6 +971,9 @@ class DraggableDuelingRoomPage extends Component {
                 if (written.unlessGrave && ((written.who === "me" ? mine : theirs).graveyard || []).some(c => c && c.name === written.unlessGrave)) continue
                 if ((written.ifControl || written.ifMoved) && !controlsNow(written, mine, lastMoved)) { lastMoved = 0; continue }
                 if (written.saidRoll != null && written.saidRoll !== [].concat(declared).includes(lastRoll)) continue
+                // The Big Saturn: "you take no damage this turn" holds for damage from your own effect too.
+                const calm = written.do === "lp" && written.ownDamage && this.state.duel
+                if (calm && (takesNoDamage(calm, me) || (calm.locks || []).some(l => l && ["noDamage", "noEffectDamage"].includes(l.kind) && l.turn === calm.turn && l.by === me))) { done.push("You take no damage this turn"); continue }
                 // "up to the number of HERO monsters you control": counted now.
                 let step = withCount(written, mine, (written.paid || (written.pick && written.pick.paid)) && paidPicks.length ? paidPicks : lastPicks, lastMoved, declared, { theirs, self: summonedSelf || self, turn: this.state.duel && this.state.duel.turn, myTurn: !this.state.duel || !this.state.duel.turnPlayer || this.state.duel.turnPlayer === me })
                 stepsDone = stepIndex
@@ -2231,10 +2235,26 @@ class DraggableDuelingRoomPage extends Component {
                 if (step.do === "copyChosen") {
                     const from = lastPicks[0] && lastPicks[0].card
                     const copied = copyableEffects(from, step.ofMonster ? "monsters" : "spelltraps").filter(e => !step.ofMonster || !(needsProblem(e, this.state[this.state.thisBoard]) || boardNeedsProblem(e, mine, theirs, card)))
-                    // Majestic Star Dragon: you can use 1 of the negated monster's effects, or none.
+                    // Majestic Star Dragon: you can use 1 of the negated monster's effects, now or later this turn, or none.
+                    const keepForLater = async (monster) => {
+                        const at = (self && self.index), here = at != null && mine.m1[at] && (mine.m1[at].card || mine.m1[at])
+                        if (!here || !here.exists || !sameCopy(here, card)) return
+                        const m1 = [...mine.m1], { name, type, race, attribute, level, desc, frameType, id } = monster
+                        m1[at] = { ...here, borrowed: { name, type, race, attribute, level, desc, frameType, id }, borrowedTurn: this.state.duel && this.state.duel.turn }
+                        const after = { ...mine, m1 }
+                        await this.writeBoards(after, theirs, { mine, theirs })
+                        mine = after
+                        done.push(`${name}'s effects can be used from ${card.name} this turn`)
+                    }
                     if (step.ofMonster) {
-                        if (!copied.length) { done.push(`${from ? from.name : "That monster"} has no effect this card can use now`); continue }
-                        const i = await this.askChoice(card.name, `Use 1 of ${from.name}'s effects as this card's?`, [...copied.map(e => e.steps.map(st => describeStep(st)).join(", then ")), "Don't Use One"])
+                        if (!copied.length) {
+                            if (from && copyableEffects(from, "monsters").length) await keepForLater(from)
+                            else done.push(`${from ? from.name : "That monster"} has no effect this card can use now`)
+                            continue
+                        }
+                        const i = await this.askChoice(card.name, `Use 1 of ${from.name}'s effects as this card's?`, [...copied.map(e => e.steps.map(st => describeStep(st)).join(", then ")), "Choose Later This Turn", "Don't Use One"])
+                        // Kept on this card (card.borrowed): offered with its own effects until the turn ends.
+                        if (i != null && i === copied.length) { await keepForLater(from); continue }
                         if (i == null || !copied[i]) continue
                         steps.splice(stepIndex + 1, 0, ...copied[i].steps)
                         done.push(`Use ${from.name}'s effect`)
@@ -2707,6 +2727,26 @@ class DraggableDuelingRoomPage extends Component {
                     }
                     retarget = null
                 }
+                // Maiden with Eyes of Blue, Vivid Knight: your opponent may answer what was targeted. What has
+                // left where it was isn't a target any more.
+                if (step.pick.target && picks.length && !(again && again.length) && !chained && !effect.noResponse) {
+                    const answer = await this.askAimed(card, self, picks, step)
+                    if (answer && answer.negated) throw Object.assign(new Error(""), { quiet: true, negated: answer })
+                    if (answer && answer.by) {
+                        mine = this.state[thisBoard]
+                        theirs = this.state[thatBoard]
+                        start.mine = mine
+                        start.theirs = theirs
+                        const still = candidates({ mine, theirs, mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: { ...step, pick: { ...step.pick, filter: { ids: picks.map(p => copyKey(p.card)) } } }, self, source: card })
+                        picks = picks.map(p => still.find(o => o.side === p.side && o.zone === p.zone && sameCopy(o.card, p.card))).filter(Boolean).map(o => ({ ...o }))
+                        if (!picks.length) {
+                            done.push(`${describeStep(step)} (its target is gone)`)
+                            lastMoved = 0
+                            lastPicks = []
+                            continue
+                        }
+                    }
+                }
                 // Bait Doll: your own Set card once this effect is over; theirs on their screen, now.
                 if (step.do === "bait") {
                     lastPicks = picks
@@ -2807,7 +2847,7 @@ class DraggableDuelingRoomPage extends Component {
                 // Trap Dustshoot: cards from their hand go back into their Deck (the server does it,
                 // server/src/rules.js applyToTheirDeck), in the same write that takes them out.
                 const fromTheirs = r.toDeck.some(x => x.side === "theirs") ? backToTheirDeck(picks, step, me) : []
-                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, uids: picks.map(p => copyKey(p.card)).filter(id => id != null), at: Date.now(), source: { name: card.name, type: card.type, attribute: card.attribute, race: card.race } } } : {}), ...(fromTheirs.length ? { "duel.toTheirDeck": theirDeckField(this.state.thatBoard, fromTheirs, Date.now()) } : {}) }
+                const extra = { ...(costIds.length ? { "duel.missedTiming": { ids: costIds, uids: picks.map(p => copyKey(p.card)).filter(id => id != null), at: Date.now(), ...(step.tribute ? { tributed: picks.map(p => copyKey(p.card)) } : {}), source: { name: card.name, id: card.id, ...uidOf(card), type: card.type, attribute: card.attribute, race: card.race } } } : {}), ...(fromTheirs.length ? { "duel.toTheirDeck": theirDeckField(this.state.thatBoard, fromTheirs, Date.now()) } : {}) }
                 await this.writeBoards(r.mine, r.theirs, { mine, theirs }, extra)
                 mine = r.mine
                 theirs = r.theirs
@@ -3870,6 +3910,12 @@ class DraggableDuelingRoomPage extends Component {
             // Not one from before this screen opened.
             if (!first || Date.now() - reveal.at < 60000) this.setState({ reveal })
         } else if (this.revealSeen === undefined) this.revealSeen = (reveal && reveal.at) || null
+        // Now you're asked about its targets (askAimed): that question takes the notice's place.
+        const asked = duel.pendingActivation
+        if (asked && asked.aimed && asked.by !== me && asked.at !== this.aimedSeen) {
+            this.aimedSeen = asked.at
+            this.setState(st => (st.reveal && sameCopy(st.reveal, asked) ? { reveal: null } : null))
+        }
         // Cards your opponent added from their Deck with an effect that said which ones it could be.
         // Several in a row share one window.
         const added = (Array.isArray(duel.shown) ? duel.shown : []).filter(c => c && c.by !== me)
@@ -3897,10 +3943,21 @@ class DraggableDuelingRoomPage extends Component {
         try {
             await this.waitForRoom(s => !this.runningEffect, 20000)
             const b = this.state[this.state.thisBoard]
-            const slot = b && b.st[link.index]
+            // From the field, or from the hand (Vivid Knight), where its place may have changed.
+            const row = link.zone === "monsters" ? "m1" : link.zone === "hand" ? "hand" : "st"
+            const at = row === "hand" ? ((b && b.hand) || []).findIndex(c => c && sameCopy(c, link)) : link.index
+            const slot = b && b[row][at]
             const card = slot && slot.card ? slot.card : slot
-            if (!card || !card.exists || !sameCopy(card, link)) {
-                Alert.alert(link.name, "It isn't on the field any more, so it does nothing.")
+            if (!card || (row !== "hand" && !card.exists) || !sameCopy(card, link)) {
+                Alert.alert(link.name, row === "hand" ? "It isn't in your hand any more, so it does nothing." : "It isn't on the field any more, so it does nothing.")
+                return
+            }
+            if (link.quick != null) {
+                if (row === "m1" && (card.set || card.negated)) return Alert.alert(link.name, "Its effects are negated, or it's face-down, so it does nothing.")
+                const p = (this.state.duel && this.state.duel.pendingActivation) || {}, links = [...(p.chain || []), p]
+                const under = links[links.findIndex(l => l.at === link.at) - 1] || {}
+                const answer = aimedEffect(parseActions(card).effects[link.quick], under.aimed)
+                if (answer) await this.runEffect(card, answer, { side: "mine", zone: link.zone, index: at, id: card.id, ...uidOf(card), card }, { chained: true, link: 2 })
                 return
             }
             const effects = chainEffects(card)
@@ -3991,11 +4048,22 @@ class DraggableDuelingRoomPage extends Component {
             if (option.name === "Serial Spell") this.serialSpell = { card: { ...option.card, set: false }, effect: withoutCosts(effect) }
         }
     }
-    askActivation = async (card, self, target, monstersOnly = false, summons = null, shut = null, mayAttack = false) => {
+    // Cards that wait for what an effect targets (server/shared/quick-answers.js: Maiden with Eyes of Blue),
+    // asked once its targets are picked, when the other player has one that could be used.
+    askAimed = async (card, self, picks, step) => {
+        const { duel, thisBoard, thatBoard } = this.state
+        const aimed = picks.map(p => ({ key: copyKey(p.card), zone: p.zone, board: p.side === "mine" ? thisBoard : thatBoard }))
+        const more = { aimed, ...(step.do === "move" && step.to === "hand" ? { aimedHand: true } : {}) }
+        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), name: card.name, id: card.id, ...uidOf(card), ...more }
+        if (!duel || duel.result || !findActivationResponses({ board: this.state[thatBoard], duel, pending, room: this.roomNow() }).length) return null
+        const names = picks.map(p => p.card.set ? "a face-down card" : p.card.name).join(", ")
+        return this.askActivation(card, self, `it targets ${names}`, false, null, null, false, more)
+    }
+    askActivation = async (card, self, target, monstersOnly = false, summons = null, shut = null, mayAttack = false, more = {}) => {
         const { duel, thisBoard, opponent } = this.state
         if (!duel || duel.result || !opponent || unanswerable(card) || sealedBy(card, [this.state[thisBoard], this.state[this.state.thatBoard]])) return { negated: false }
         const at = Date.now()
-        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}), ...(summons == null ? {} : { summons }), ...(shut && shut.length ? { shut } : {}), ...(mayAttack ? { mayAttack: true } : {}) }
+        const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...more, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}), ...(summons == null ? {} : { summons }), ...(shut && shut.length ? { shut } : {}), ...(mayAttack ? { mayAttack: true } : {}) }
         try { await this.updateDuel({ "duel.pendingActivation": pending, "duel.activationAnswer": null }) } catch (e) { return { negated: false } }
         const answered = s => !!(s.duel && s.duel.activationAnswer && s.duel.activationAnswer.at === at)
         for (;;) {
@@ -4095,6 +4163,24 @@ class DraggableDuelingRoomPage extends Component {
         // A Quick-Play Spell or a Trap chained: face-up in its zone (one from the hand goes to a free
         // Spell & Trap Zone), carried out when the Chain resolves down to it. Not while an effect of
         // yours is being carried out on this screen (it would have to wait for itself).
+        // An effect that waits for an activation (quick-answers.js): its card stays where it is (a Set Trap
+        // is turned face-up), and it's carried out when the Chain resolves down to it.
+        if (option.generic && option.quick != null) {
+            if (this.runningEffect) return Alert.alert(option.card.name, "Finish the effect you're carrying out first.")
+            this.setState({ answeringActivation: true })
+            try {
+                const fields = { "duel.pendingActivation": linkFor({ option, by: me, board: thisBoard, turn: duel.turn, under: p }) }
+                if (!option.from) {
+                    const st = [...this.state[thisBoard].st]
+                    st[option.index] = { ...option.card, exists: true, set: false, user: me }
+                    fields[`${thisBoard}.st`] = st
+                }
+                await this.updateDuel(fields)
+            } catch (e) {
+                Alert.alert(`Couldn't use ${option.card.name}`, e.message)
+            } finally { this.setState({ answeringActivation: false }) }
+            return
+        }
         if (option.generic) {
             if (this.runningEffect) return Alert.alert(option.card.name, "Finish the effect you're carrying out first.")
             const chosen = await this.payChainCosts(option, p)

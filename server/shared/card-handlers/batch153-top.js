@@ -3,8 +3,8 @@ import { SELF, effect, lp, move, pick, target, destroy, summon, some, once, else
 
 const M = { kind: 'monster' }, GY = 'graveyard';
 const worn = (text, steps) => effect(`When a monster you control that's equipped with this card is destroyed by battle, and this card is sent to the Graveyard, you can either: ${text}`, steps, { from: [GY], whenText: 'when the equipped monster is destroyed by battle and sent to the Graveyard', choice: 'necklace' });
-// Once it Summoned itself: one for each kind of card the Counter Trap negated (the player says which).
-const after = (kind, text, steps) => effect(`If this card Summoned itself and the Counter Trap negated a ${kind}: ${text}`, steps, { trigger: 'summoned', how: 'special', ownNeeds: { byOwnEffect: true } });
+// Once it Summoned itself: one for each kind of card the Counter Trap negated (duel.lastNegated).
+const after = (kind, text, steps) => effect(`If this card Summoned itself and the Counter Trap negated a ${kind}: ${text}`, steps, { trigger: 'summoned', how: 'special', ownNeeds: { byOwnEffect: true, negatedKind: kind.split(' ')[0].toLowerCase() } });
 
 export default {
   'Necklace of Command': { effects: [

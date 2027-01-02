@@ -28,8 +28,8 @@ export default {
       move(target('theirs', { named: 'Gladiator Beast' }), 'field', { control: true, position: 'keep', untilEndPhase: true })], TAMING)] },
   'Spell Recycler': { effects: [effect("When an opponent's monster declares an attack: You can banish this card from your Graveyard, then target 1 Spell Card in your Graveyard; send the top card of your Deck to the Graveyard, and if you do, return the target to the bottom of your Deck.", [
     move(inGrave, 'banished', cost), { do: 'mill', n: 1 }, move(pick(GY, 'mine', { kind: 'spell' }, { target: true }), 'deck', { bottom: true })], { from: [GY], trigger: 'attackDeclared', boardNeeds: [{ pile: GY, min: 1, filter: { kind: 'spell' } }] })] },
-  'Black Feather Beacon': some('Activate only when you take damage', [effect('When you take damage from a card effect: Special Summon 1 Level 4 or lower "Blackwing" monster from your hand.', [
-    summon(pick('hand', 'mine', { ...M, named: 'Blackwing', levelMax: 4 }))], { from: ['spelltraps'], trigger: 'tookDamage', damage: 'effect', needsDamage: 'effect' })]),
+  'Black Feather Beacon': { effects: [effect('When you take damage from a card effect: Special Summon 1 Level 4 or lower "Blackwing" monster from your hand.', [
+    summon(pick('hand', 'mine', { ...M, named: 'Blackwing', levelMax: 4 }))], { from: ['spelltraps'], trigger: 'tookDamage', damage: 'effect', needsDamage: 'effect' })] },
   'Parallel Selection': { effects: [spell('When a Synchro Monster you control is destroyed by your opponent\'s card and sent to the Graveyard: Add 1 of your banished Spell Cards to your hand.', [
     move(pick('banished', 'mine', { kind: 'spell' }), 'hand')], { whenText: "when a Synchro Monster you control is destroyed by your opponent's card and sent to the Graveyard" })] },
   'Duck Fighter': { effects: [effect('If this card is in your hand or Graveyard: You can Tribute Tokens whose total Levels equal 3 or more; Special Summon this card.', [

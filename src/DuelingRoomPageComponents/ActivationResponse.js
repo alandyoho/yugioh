@@ -5,7 +5,7 @@ import ScreenOverlay from "./ScreenOverlay"
 import CardPreview from "./CardPreview"
 import ChainLine from "./ChainLine"
 import { describeActivationResponse, chainEffects } from "../../server/shared/activation-responses"
-import { describeStep } from "../../server/shared/card-actions"
+import { describeStep, parseActions } from "../../server/shared/card-actions"
 import { colors } from '../ui/duelTheme';
 import { DuelButton, DuelWindow, terminalText } from '../ui/terminal';
 
@@ -64,7 +64,7 @@ export default class ActivationResponse extends Component {
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.optionName}>{option.card.name}</Text>
                                         <Text style={styles.optionWhere}>{option.from === "hand" ? "In your hand" : option.from === "graveyard" ? "In your graveyard" : option.from === "m1" || option.from === "stUp" ? "On your field" : "Set card"}</Text>
-                                        <Text style={styles.optionText} numberOfLines={option.generic ? 4 : 2}>{option.entry ? `Carried out for you: ${describeActivationResponse(option.entry)}.` : option.generic ? `Chain it: ${chainEffects(option.card).map(e => e.steps.map(st => describeStep(st)).join(", then ")).join("; or ")}. It resolves first.` : "Flips it face-up; you carry out its effect."}</Text>
+                                        <Text style={styles.optionText} numberOfLines={option.generic ? 4 : 2}>{option.quick != null ? `Chain it: ${((parseActions(option.card).effects[option.quick] || {}).steps || []).map(st => describeStep(st)).join(", then ")}. It resolves first.` : option.entry ? `Carried out for you: ${describeActivationResponse(option.entry)}.` : option.generic ? `Chain it: ${chainEffects(option.card).map(e => e.steps.map(st => describeStep(st)).join(", then ")).join("; or ")}. It resolves first.` : "Flips it face-up; you carry out its effect."}</Text>
                                     </View>
                                 </TouchableOpacity>
                             ))}
