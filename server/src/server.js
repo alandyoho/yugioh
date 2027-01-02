@@ -44,6 +44,7 @@
 // taken (GET /db/users/:id answers { exists } and nothing else).
 import http from 'node:http';
 import fs from 'node:fs';
+import { sendFile } from './sendFile.js';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
@@ -103,6 +104,13 @@ const TUTORIAL = 'tutorial'; // by username: the lessons they've finished (share
 const COLLECTIONS = new Set(['users', 'decks', 'rooms', 'cards']);
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
+// What the app sends on its live connection is one short line ({ type, path }).
+const MAX_LIVE_MESSAGE = 16 * 1024;
+// A connection that stopped reading: past this much waiting to be sent, it is closed (the app
+// reconnects by itself). A room is about 100 KB, so this is dozens of updates nobody took.
+const MAX_LIVE_QUEUED = 8 * 1024 * 1024;
+// The app follows a handful of documents at a time.
+const MAX_LIVE_WATCHED = 200;
 const FILE_NAME_RE = /^[A-Za-z0-9._-]{1,200}$/;
 // Hosts the server may copy card images from. Kept to a fixed list so the mirror
 // endpoint can't be used to make the server fetch arbitrary URLs.
@@ -259,6 +267,11 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
 
   // path ("rooms/alice") -> Set of sockets watching it
   const watchers = new Map();
+  // Sends to a live connection, unless it has stopped reading: then it's closed, not queued for.
+  const sendLive = (socket, message) => {
+    if (socket.bufferedAmount > MAX_LIVE_QUEUED) return socket.terminate();
+    socket.send(message);
+  };
   const notify = (collection, id) => {
     const key = `${collection}/${id}`;
     const sockets = watchers.get(key);
@@ -272,7 +285,8 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const shown = shownTo(socket.user, collection, data, socket.names);
       const variant = `${socket.origin}\n${shown === data}`;
       if (!messages.has(variant)) messages.set(variant, withOwnLinks({ type: 'snapshot', path: key, exists: data !== null, data: shown }, socket.origin));
-      socket.send(messages.get(variant));
+      // One connection that can't be written to must not fail the change for everyone else.
+      try { sendLive(socket, messages.get(variant)); } catch (err) { log.error?.("Couldn't send an update to a connection:", err.message); }
     }
   };
 
@@ -428,7 +442,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const playerName = (id) => shownName(id, playerNames());
   const connected = new Set();
   const namesMessage = () => JSON.stringify({ type: 'names', names: playerNames() });
-  const tellNames = () => { const message = namesMessage(); for (const ws of connected) if (ws.readyState === ws.OPEN) ws.send(message); };
+  const tellNames = () => { const message = namesMessage(); for (const ws of connected) if (ws.readyState === ws.OPEN) { try { ws.send(message); } catch { /* that connection is going away */ } } };
 
   // The signed-in account's own profile by username, or a 403.
   const ownProfile = (me, username) => {
@@ -489,7 +503,12 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
 
   // Attempt limits (limits.js). index.js turns on DEFAULT_LIMITS; a rule left out has no limit.
   const limiter = Object.fromEntries(Object.keys(DEFAULT_LIMITS).map((name) => [name, limits[name] ? createLimiter(limits[name]) : NO_LIMIT]));
-  const sweeper = setInterval(() => Object.values(limiter).forEach((l) => l.sweep()), 10 * 60_000);
+  // For what runs outside a request (a timer, a live connection's listener): an error there that
+  // nobody catches ends the process, so it's written down here and the server goes on.
+  const guarded = (what, fn) => (...args) => {
+    try { return fn(...args); } catch (err) { log.error?.(`Something went wrong outside a request (${what}):`, err); }
+  };
+  const sweeper = setInterval(guarded('sweeping the limits', () => Object.values(limiter).forEach((l) => l.sweep())), 10 * 60_000);
   sweeper.unref();
   // Runs a password check, counting a wrong password against each [limiter, key].
   const countFailures = (check, counters) => {
@@ -510,8 +529,13 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   });
 
   async function handle(req, res) {
-    const url = new URL(req.url, 'http://local');
-    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    let url, parts;
+    try {
+      url = new URL(req.url, 'http://local');
+      parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    } catch {
+      throw new BadRequestError("That address can't be read");
+    }
     const token = bearer(req.headers.authorization);
     const user = auth.userForToken(token);
     const requireUser = () => {
@@ -1339,7 +1363,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         'Cache-Control': 'no-store',
       });
       if (req.method === 'HEAD') return res.end();
-      return fs.createReadStream(file).pipe(res);
+      return sendFile(file, res);
     }
     if (parts[0] === 'files' && parts.length === 2) {
       const name = parts[1];
@@ -1366,7 +1390,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         // may keep them for a year.
         res.writeHead(200, { 'Content-Type': contentType, 'Content-Length': size, 'Cache-Control': 'public, max-age=31536000, immutable' });
         if (req.method === 'HEAD') return res.end();
-        return fs.createReadStream(file).pipe(res);
+        return sendFile(file, res);
       }
       throw new HttpError(405, 'Method not allowed');
     }
@@ -1392,6 +1416,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
     } catch (err) {
       const known = err instanceof HttpError || err instanceof AuthError || err instanceof BadRequestError || err instanceof NotFoundError || err instanceof LimitError || err instanceof AccessError;
       if (err instanceof LimitError && !res.headersSent) res.setHeader('Retry-After', String(err.retryAfter));
+      // A phone that hung up in the middle of sending isn't the server going wrong.
+      const hungUp = !known && err?.code === 'ECONNRESET' && req.aborted && !res.headersSent;
+      if (hungUp) return res.destroy();
       if (!known) log.error(err);
       if (!res.headersSent) {
         send(res, known ? err.status : 500, { error: { code: err.code || (err.status === 404 ? 'not-found' : 'error'), message: known ? err.message : 'Internal server error' } });
@@ -1408,25 +1435,57 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
 
-  const wss = new WebSocketServer({ noServer: true, perMessageDeflate: LIVE_COMPRESSION });
+  // Nothing a connection sends may end the process (an error nobody catches does, and with it every
+  // duel's live connection): each listener below catches its own (guarded), and a connection always
+  // has an 'error' listener, since an emitter without one throws.
+  const wss = new WebSocketServer({ noServer: true, perMessageDeflate: LIVE_COMPRESSION, maxPayload: MAX_LIVE_MESSAGE });
+  wss.on('error', (err) => log.error?.('The live connections went wrong:', err));
   server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url, 'http://local');
-    const wsUser = url.pathname === '/realtime' ? auth.userForToken(url.searchParams.get('token')) : null;
-    if (!wsUser) {
-      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-      return socket.destroy();
+    socket.on('error', () => {}); // a phone that went away in the middle
+    const refuse = (line) => { socket.write(`HTTP/1.1 ${line}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
+    let wsUser = null;
+    try {
+      // An address that can't be read (new URL throws on one) is a bad request, before anyone is signed in.
+      const url = new URL(req.url, 'http://local');
+      wsUser = url.pathname === '/realtime' ? auth.userForToken(url.searchParams.get('token')) : null;
+    } catch {
+      return refuse('400 Bad Request');
     }
-    if (!acceptsLiveCompression(req)) delete req.headers['sec-websocket-extensions'];
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      ws.origin = requestOrigin(req);
-      ws.user = wsUser;
-      wss.emit('connection', ws);
-    });
+    if (!wsUser) return refuse('401 Unauthorized');
+    try {
+      if (!acceptsLiveCompression(req)) delete req.headers['sec-websocket-extensions'];
+      const origin = requestOrigin(req);
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        ws.origin = origin;
+        ws.user = wsUser;
+        wss.emit('connection', ws);
+      });
+    } catch (err) {
+      log.error?.("Couldn't open a live connection:", err);
+      socket.destroy();
+    }
   });
-  wss.on('connection', (ws) => {
-    connected.add(ws);
-    if (Object.keys(playerNames()).length) ws.send(namesMessage());
+  wss.on('connection', guarded('a connection opening', (ws) => {
+    // A frame that breaks the rules, or a message over the limit: ws closes that connection itself.
+    ws.on('error', () => {});
     const watching = new Set();
+    const forget = (key) => {
+      const sockets = watchers.get(key);
+      if (sockets && sockets.delete(ws) && !sockets.size) watchers.delete(key);
+      watching.delete(key);
+    };
+    ws.on('close', guarded('a connection closing', () => {
+      connected.delete(ws);
+      for (const key of [...watching]) forget(key);
+    }));
+    connected.add(ws);
+    // If the rest can't be set up, a connection left open would never answer: close it, and the app tries again.
+    try {
+      if (Object.keys(playerNames()).length) ws.send(namesMessage());
+    } catch (err) {
+      log.error?.("Couldn't set up a live connection:", err);
+      return ws.terminate();
+    }
     // The phone answered: whoever holds it still has these duels open.
     const heard = () => {
       ws.heardAt = Date.now();
@@ -1438,42 +1497,43 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }
     };
     ws.heardAt = Date.now();
-    ws.on('pong', heard);
-    ws.on('message', (raw) => {
+    ws.on('pong', guarded('a connection answering', heard));
+    ws.on('message', guarded('a message', (raw, isBinary) => {
       ws.heardAt = Date.now();
+      if (isBinary) return;
       let msg;
       try {
         msg = JSON.parse(raw.toString());
       } catch {
         return;
       }
-      const [collection, id] = String(msg.path || '').split('/');
+      // The app sends { type, path } and nothing else: null, a number or a list is not a message.
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.path !== 'string') return;
+      const [collection, id, more] = msg.path.split('/');
       try {
+        // A live connection follows one document: "rooms/ann", never a whole collection.
+        if (id === undefined || more !== undefined) throw new HttpError(400, 'Invalid document id');
         checkDocumentPath(collection, id);
       } catch (err) {
         return ws.send(JSON.stringify({ type: 'error', path: msg.path, message: err.message }));
       }
       const key = `${collection}/${id}`;
       if (msg.type === 'subscribe') {
+        if (!watching.has(key) && watching.size >= MAX_LIVE_WATCHED) return ws.send(JSON.stringify({ type: 'error', path: msg.path, message: 'Following too many things at once' }));
         if (!watchers.has(key)) watchers.set(key, new Set());
         watchers.get(key).add(ws);
         watching.add(key);
         if (collection === 'rooms') ws.names = namesOf(ws.user);
         const doc = db.getDocument(collection, id);
         const data = shownTo(ws.user, collection, doc, ws.names);
-        ws.send(withOwnLinks({ type: 'snapshot', path: key, exists: data !== null, data }, ws.origin));
+        sendLive(ws, withOwnLinks({ type: 'snapshot', path: key, exists: data !== null, data }, ws.origin));
         if (collection === 'rooms' && doc) openedDuel(ws, id, doc);
       } else if (msg.type === 'unsubscribe') {
         heard();
-        watchers.get(key)?.delete(ws);
-        watching.delete(key);
+        forget(key);
       }
-    });
-    ws.on('close', () => {
-      connected.delete(ws);
-      for (const key of watching) watchers.get(key)?.delete(ws);
-    });
-  });
+    }));
+  }));
 
   // Reminds players of a waiting Tutorial question, each in their own evening.
   const remindReviews = (now = Date.now()) => {
@@ -1488,10 +1548,10 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       }).catch((err) => log.error("Couldn't send the Tutorial reminder:", err.message));
     }
   };
-  const reminder = setInterval(() => remindReviews(), 15 * 60_000);
+  const reminder = setInterval(guarded('Tutorial reminders', () => remindReviews()), 15 * 60_000);
   reminder.unref();
 
-  const pinger = setInterval(() => { for (const ws of wss.clients) if (ws.readyState === 1) ws.ping(); }, PING_MS);
+  const pinger = setInterval(guarded('checking connections', () => { for (const ws of wss.clients) if (ws.readyState === 1) ws.ping(); }), PING_MS);
   pinger.unref();
 
   return {
