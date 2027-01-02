@@ -289,6 +289,24 @@ test('a deleted account leaves nothing: its lines, its rooms (closed ones too), 
   } finally { db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('over the network: closing a room keeps its lines for a while; deleting the account takes them', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'evidence-'));
+  const { app, call, patch } = await serve(dir);
+  try {
+    assert.equal((await patch('kaiba', { 'duel.phase': 'battle' }, w('b55 built-in'))).status, 200);
+    // A request that says no code is written down with the code of that player's last change.
+    assert.equal((await call('kaiba', 'POST', '/duel/draw', { host: 'yugi', username: 'kaiba', action: 'offer' })).status, 200);
+    assert.deepEqual(app.evidence.writesOf('yugi', 1).map((r) => [r.who, r.route, r.code]), [['kaiba', 'draw offer', 'b55 built-in']]);
+    app.evidence.error(new Error('broke'), { where: 'test', room: 'yugi', who: 'kaiba' });
+    assert.equal((await call('yugi', 'DELETE', '/db/rooms/yugi')).status, 200);
+    assert.equal(app.evidence.writesOf('yugi').length, 2, 'a problem is often looked into after the room has closed');
+    assert.equal((await call('yugi', 'DELETE', '/db/users/yugi')).status, 200);
+    assert.deepEqual(app.evidence.writesOf('yugi'), []);
+    assert.ok(!fs.readFileSync(path.join(dir, 'server-errors.jsonl'), 'utf8').includes('"room":"yugi"'));
+    assert.deepEqual(app.evidence.recent.errors, []);
+  } finally { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("an error's stack and message are kept without this computer's folders", () => {
   const at = { root: '/home/alan/yugioh-server', home: '/home/alan' };
   assert.equal(withoutFolders('at save (file:///home/alan/yugioh-server/src/writes.js:10:5)', at), 'at save (src/writes.js:10:5)');

@@ -79,11 +79,14 @@ async function request(method, path, { body, raw, contentType } = {}) {
 const APP_WRITES = 2;
 // Which code this phone runs, sent with every change so the server can say which version wrote it
 // (server/src/evidence.js): "b56 built-in" for the code an install came with, "b56 2027-01-02T07:56Z"
-// for an over-the-air update (when it was published), "dev" otherwise. b: the build number the
-// code was published for.
+// for an over-the-air update (when it was published), "b56 web" in a browser, "b56 dev" otherwise.
+// b: the build number in app.json when this code was built or published, which after an update is
+// not always the build installed on the phone; b0 when it isn't known. Only letters, digits,
+// spaces and . : + - or the server drops it.
 export function codeStamp() {
   try {
-    const build = `b${String(Constants.expoConfig?.ios?.buildNumber || '?').slice(0, 6)}`;
+    const build = `b${String(Constants.expoConfig?.ios?.buildNumber || '0').replace(/[^\w.]/g, '').slice(0, 6) || '0'}`;
+    if (Platform.OS === 'web') return `${build} web`;
     if (!Updates.isEnabled) return `${build} dev`;
     if (Updates.isEmbeddedLaunch || !Updates.createdAt) return `${build} built-in`;
     return `${build} ${new Date(Updates.createdAt).toISOString().slice(0, 16)}Z`;

@@ -5,8 +5,10 @@
 //                      room, rev, at, who, role, code, route, parts
 //                    who: the player, from the account that was signed in (never what the phone
 //                    says), or null for the server itself; role: host, guest, other or server;
-//                    code: the app version the phone says it runs (its _write.code: "56 built-in",
-//                    "56 2027-01-02T07:56", "bot"); parts: the parts of the room that changed.
+//                    code: the app version the phone says it runs (its _write.code: "b56 built-in",
+//                    "b56 2027-01-02T07:56Z", "b56 web", "bot"; backend/client.js codeStamp), or, for
+//                    a request that doesn't say (a draw offer, a nudge, a rematch), the code of
+//                    that player's last change to the room; parts: the parts of the room that changed.
 //                    Kept KEEP_WRITES_MS.
 //   Cards            data/card-problems.jsonl: a copy of a card that is in two places (doubled), or
 //                    that was in the duel and is nowhere (lost), once that has lasted: one line
@@ -147,8 +149,9 @@ export function createEvidence({ db, dataDir, now = () => Date.now(), log = cons
         if (at - prunedAt > PRUNE_EVERY_MS || at < prunedAt) { prunedAt = at; prune.run(at - KEEP_WRITES_MS); }
         const named = [...new Set(parts.map(partName))];
         const listed = named.length > MAX_PARTS ? [...named.slice(0, MAX_PARTS), `+${named.length - MAX_PARTS}`] : named;
-        insert.run(host, Number(saved && saved.rev) || 0, at, by || null, roleOf(saved && saved.host ? saved : previous, by), codeOf(code), route, listed.join(' '));
-        if (by && codeOf(code)) lastCode.set(host, { ...(lastCode.get(host) || {}), [by]: codeOf(code) });
+        const said = codeOf(code);
+        insert.run(host, Number(saved && saved.rev) || 0, at, by || null, roleOf(saved && saved.host ? saved : previous, by), said || (by && (lastCode.get(host) || {})[by]) || null, route, listed.join(' '));
+        if (by && said) lastCode.set(host, { ...(lastCode.get(host) || {}), [by]: said });
         lastWrite.set(host, { rev: Number(saved && saved.rev) || 0, by: by || null, route, parts: listed });
         if (lastWrite.size > 400) lastWrite.delete(lastWrite.keys().next().value);
         if (lastCode.size > 400) lastCode.delete(lastCode.keys().next().value);
