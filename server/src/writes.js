@@ -15,10 +15,13 @@
 //             alone misses this: a screen can see the new room while an effect started on the old one.
 // The notes hold no names or cards: who as host, guest or server, which parts, and the fields sent.
 //
-// Sent in the body of a change as _write: { id, seen, app }. Apps from before this send none.
+// Sent in the body of a change as _write: { id, seen, app, code }. Apps from before this send none.
+// code: which code the phone runs (evidence.js keeps it with who changed what); app: the number of
+// this way of writing. Every save also stamps the room's shape, room.v (evidence.js ROOM_FORMAT).
 import fs from 'node:fs';
 import path from 'node:path';
 import { copiesIn } from '../shared/copies.js';
+import { ROOM_FORMAT, codeOf } from './evidence.js';
 
 export const KEEP_ACTIONS_MS = 10 * 60_000;
 const RECENT_MS = 3 * 60_000;
@@ -102,7 +105,8 @@ export function undoes(part, was, now, written, next) {
 }
 
 //   engine  () => the actions phones send to the engine (engine/store.js): the room says which (room.engine)
-export function createWrites({ db, dataDir, now = Date.now, log = console, engine = () => [] }) {
+//   evidence  where each change is written down (evidence.js), or none
+export function createWrites({ db, dataDir, now = Date.now, log = console, engine = () => [], evidence = null }) {
   const history = new Map(); // host -> { part: [{ rev, at, by, knows, was }] }
   const conflicts = [];
   const olderApps = new Set();
@@ -132,6 +136,7 @@ export function createWrites({ db, dataDir, now = Date.now, log = console, engin
         id: typeof w.id === 'string' && /^[\w-]{8,64}$/.test(w.id) ? w.id : null,
         seen: Number.isInteger(w.seen) ? w.seen : null,
         app: Number.isInteger(w.app) ? w.app : 1,
+        code: codeOf(w.code),
       };
     },
     // The answer already given to this change: { result }, or null when it's new. `who` keeps one
@@ -148,10 +153,13 @@ export function createWrites({ db, dataDir, now = Date.now, log = console, engin
     // Saves the room under its next number, and notes what changed and any conflict.
     //   by      the player whose change it is; fields: what they sent
     //   told    parts the answer tells them about (a draw answers the new hand)
-    save(host, previous, next, { by = null, fields = {}, seen = null, app = 1, told = [] } = {}) {
+    //   code    the app's code (read above); route: which kind of request it came by
+    //   who     the account that asked, when it isn't `by` (someone joining; a rematch): only for
+    //           what is written down about the change (evidence.js)
+    save(host, previous, next, { by = null, fields = {}, seen = null, app = 1, told = [], code = null, route = null, who = null } = {}) {
       const rev = (Number(previous && previous.rev) || 0) + 1;
       const { engine: _, ...rest } = next, on = engine();
-      const saved = { ...rest, rev, ...(on.length ? { engine: on } : {}) };
+      const saved = { ...rest, rev, v: ROOM_FORMAT, ...(on.length ? { engine: on } : {}) };
       db.putDocument('rooms', host, saved);
       const at = now();
       const fresh = !previous || (previous.duel?.startedAt ?? null) !== (next.duel?.startedAt ?? null);
@@ -176,12 +184,16 @@ export function createWrites({ db, dataDir, now = Date.now, log = console, engin
         }
       }
 
+      const changed = [];
       for (const part of new Set([...Object.keys(before), ...Object.keys(after)])) {
-        if (QUIET.has(part) || text(before[part]) === text(after[part])) continue;
+        if (QUIET.has(part) || part === 'v' || text(before[part]) === text(after[part])) continue;
+        changed.push(part);
         // The player who wrote it knows it, unless a rule changed it further.
         const mine = by && (told.includes(part) || (part in sent && text(bare(sent[part])) === text(bare(after[part]))));
         parts[part] = [...(parts[part] || []), { rev, at, by: mine ? by : null, knows: mine ? by : null, was: before[part] }].slice(-6);
       }
+      // (Not a change to the quiet parts alone: a screen saying it is still there, every few seconds.)
+      if (evidence && (changed.length || !previous)) evidence.wrote(host, previous, saved, { by: by || who, code: by || who ? code : null, route, parts: changed.sort() });
       return saved;
     },
     forget(host) { history.delete(host); },

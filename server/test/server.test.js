@@ -167,7 +167,7 @@ test('live updates over WebSocket', async () => {
   await new Promise((resolve) => ws.on('open', resolve));
   ws.send(JSON.stringify({ type: 'subscribe', path: 'rooms/wsjoey' }));
   await waitFor(1);
-  assert.deepEqual(snapshots[0], { type: 'snapshot', path: 'rooms/wsjoey', exists: true, data: { opponent: '', rev: 1 } });
+  assert.deepEqual(snapshots[0], { type: 'snapshot', path: 'rooms/wsjoey', exists: true, data: { opponent: '', rev: 1, v: 1 } });
 
   await call('PATCH', '/db/rooms/wsjoey', { token, body: { fields: { invited: 'yugi' } } });
   await waitFor(2);

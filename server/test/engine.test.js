@@ -192,7 +192,7 @@ test('on: a whole turn; repeats count once; the seed and log stay on the server;
     assert.ok(!JSON.stringify([drew.body, (await call('yugi', 'GET', '/db/rooms/yugi')).body]).includes(kept.seed));
     let state = { ...first, seed: kept.seed, n: 0 };
     for (const { action } of kept.log) ({ state } = reduce(state, action));
-    const clean = ({ rev, engine, ...r }) => r;
+    const clean = ({ rev, engine, v, ...r }) => r;
     assert.deepEqual(JSON.parse(JSON.stringify(clean(state.room))), clean(room()));
     assert.deepEqual(JSON.parse(JSON.stringify(state.decks.yugi)), app.db.getDocument('duelDecks', 'yugi~yugi'));
     assert.equal(kept.n, 9);
@@ -217,7 +217,7 @@ for (const file of library ? names() : []) {
     const scene = load(file, packer(library));
     const now = await replay(scene, { engine: ACTION_TYPES, instead: asAction });
     assert.deepEqual(now.doubled, []);
-    const clean = (end) => JSON.parse(canonical(Object.fromEntries(Object.entries(plain(end)).map(([k, d]) => { const { rev, engine, ...rest } = d; return [k, rest]; }))));
+    const clean = (end) => JSON.parse(canonical(Object.fromEntries(Object.entries(plain(end)).map(([k, d]) => { const { rev, engine, v, ...rest } = d; return [k, rest]; }))));
     const refused = scene.writes.filter((w) => w.status !== 200).length;
     assert.equal(now.statuses.filter((s) => s !== 200).length, refused, `refused: ${now.statuses}`);
     assert.deepEqual(differences(clean(scene.end), clean(now.end)), []);

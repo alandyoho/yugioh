@@ -115,7 +115,10 @@ export async function replay(scene, { engine = null, instead = (w) => w } = {}) 
         if (twice) doubled.push(`write ${hashes.length}: ${twice.name}`);
       }
     }
-    return { hashes, statuses, doubled, end: duelOf(documents(app.db)) };
+    // What the server itself wrote down about cards (evidence.js): copies doubled or lost. What it
+    // was still waiting on is written down first, as when a room closes.
+    for (const { id } of app.db.listDocuments('rooms')) app.evidence.forgetCards(id);
+    return { hashes, statuses, doubled, cards: app.evidence.recent.cards.slice(), end: duelOf(documents(app.db)) };
   } finally { await app.close(); }
 }
 
