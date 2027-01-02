@@ -42,8 +42,17 @@ export const choiceFor = (duel) => (duel && duel.pendingChoice && !(duel.choiceA
 export function applyCreatureSwap(previous, next) {
   const duel = next && next.duel;
   const p = duel && duel.pendingChoice;
-  if (!p || p.kind !== 'creatureSwap') return next;
-  if (duel.result || p.turn !== duel.turn) return { ...next, duel: { ...duel, pendingChoice: null } };
+  if (!p) return next;
+  // A question of any kind is over with the duel or the turn it was asked in: the phone or bot
+  // that asked may be gone, and nobody else closes it. (No timer: within its turn it waits.)
+  if (duel.result) return { ...next, duel: { ...duel, pendingChoice: null } };
+  if (p.kind === 'creatureSwap' ? p.turn !== duel.turn : Number.isInteger(p.turn) && p.turn !== duel.turn) {
+    // Asked just as the turn changed (its phone still showed the old turn): it's for this turn.
+    const wasOpen = !!(previous && previous.duel && previous.duel.pendingChoice && previous.duel.pendingChoice.at === p.at);
+    if (p.kind !== 'creatureSwap' && !wasOpen) return { ...next, duel: { ...duel, pendingChoice: { ...p, turn: duel.turn } } };
+    return { ...next, duel: { ...duel, pendingChoice: null } };
+  }
+  if (p.kind !== 'creatureSwap') return next;
   const a = duel.choiceAnswer;
   if (!a || a.at !== p.at || a.by !== p.chooser) return next;
   const mineBoard = p.board, theirBoard = otherBoard(p.board);

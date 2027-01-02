@@ -63,10 +63,13 @@ export default class DuelStatus extends Component {
         const offer = this.props.duel && this.props.duel.drawOffer
         const draw = offer ? (offer.by === this.props.me ? "Take Back Draw Offer" : "Answer Draw Offer") : "Offer a Draw"
         const nudge = `Nudge ${this.props.rival || "Opponent"}`
-        const options = [...(this.props.onNudge ? [nudge] : []), "Replay Last Turn", "Duel Log", ...(this.props.onAlwaysAsk ? [windows] : []), ...(finished ? [] : [...(this.props.onDraw ? [draw] : []), "Surrender"]), "Cancel"]
+        // Only while the duel is waiting on something (server/shared/unstick.js).
+        const stuck = "Duel Stuck?"
+        const options = [...(this.props.onNudge ? [nudge] : []), ...(!finished && this.props.onUnstick && this.props.stuck && this.props.stuck() ? [stuck] : []), "Replay Last Turn", "Duel Log", ...(this.props.onAlwaysAsk ? [windows] : []), ...(finished ? [] : [...(this.props.onDraw ? [draw] : []), "Surrender"]), "Cancel"]
         showMenu({ title: "Duel Menu", options, cancelButtonIndex: options.length - 1, destructiveButtonIndex: finished ? undefined : options.indexOf("Surrender") }, (index) => {
             if (options[index] === "Replay Last Turn") this.props.onReplay && this.props.onReplay()
             if (options[index] === nudge) this.props.onNudge()
+            if (options[index] === stuck) this.props.onUnstick()
             if (options[index] === "Duel Log") this.setState({ logVisible: true })
             if (options[index] === windows) {
                 // "Always ask": every card your opponent activates, and every monster they Summon,

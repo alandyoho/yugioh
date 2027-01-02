@@ -5,6 +5,9 @@
 // player's Field Zone is destroyed and goes to that player's graveyard. (Replacing your own is
 // handled by the duel screens, which already send the old card to the graveyard.)
 
+import { applyUnstick, stampWaiting } from '../shared/unstick.js';
+// A duel that has just ended has no question open (applyCreatureSwap runs before the result is known).
+const endChoice = (room) => (room && room.duel && room.duel.result && room.duel.pendingChoice ? { ...room, duel: { ...room.duel, pendingChoice: null } } : room);
 import { markOpenField } from '../shared/attack-replay.js';
 import { sameCopy, newArrival, copyKey, isIt, hasIt, stampRoom, carryUids, stampAttack, sameAttack, stampStays, sameStay, switchedSides } from '../shared/copies.js';
 import { applyBlockedZones } from '../shared/blocked-zones.js';
@@ -1130,6 +1133,6 @@ export function applyRoomRules(before, written, options) {
   const trusted = !!(options && options.trusted);
   const writer = (options && options.writer) || null;
   const linked = applyTopEvents(previous, applyTrapMonsterRule(applyToTheirDeck(previous, applyChainRelease(applyClearWater(applyDefenseSelfDestroy(applyDefenseDestroysBoth(applyBondRule(previous, trusted ? next : dropServerFields(previous, dropClientReturning(previous, next), (options && options.writer) || null)))))))), writer);
-  const settled = applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applySaving(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, linked)))))), { writer }))))))))))))), options)))))))), (options && options.writer) || null))));
-  return stampStays(previous, stampRoom(applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyExtraDeckReturns(applyTopRules(previous, settled, writer)))))));
+  const settled = applySoftLimitReset(previous, applyMissedTimingNotes(previous, applySummonMoment(previous, applyNoDamage(previous, applyTurnRecord(previous, applyGraveStamps(previous, (options && options.writer) || null, applyFieldRules(previous, applyActivationWindow(previous, applySummonWindow(previous, applyNegationRule(applyEndPhaseRule(previous, applyDuelRules(previous, applyUpkeepRule(previous, applyCreatureSwap(previous, applyChainRule(previous, applyCounterRule(previous, applyLeftFieldRule(applySummonTurnRule(previous, applyBanishOnLeaveRule(previous, applyCountdowns(previous, applyControlEquips(previous, applyEquipRule(applyXyzMaterialRule(applyFieldSpellRule(previous, applySaving(previous, applyBattleSubstitutes(previous, applyComeBackRule(previous, applyStandbyRule(previous, applyDependsRule(previous, applyOwnerPiles(previous, applyLaterRule(previous, applyUnstick(previous, linked, writer))))))), { writer }))))))))))))), options)))))))), (options && options.writer) || null))));
+  return stampWaiting(previous, endChoice(stampStays(previous, stampRoom(applyBlockedZones(previous, applyDeclaredRule(applyLeftStamps(previous, writer, applyExtraDeckReturns(applyTopRules(previous, settled, writer)))))))));
 }

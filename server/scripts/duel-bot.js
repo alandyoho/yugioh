@@ -77,46 +77,54 @@ if (!stored) throw new Error(`The bot has no "${DECK}". Run scripts/import-struc
 
 // The server keeps the bot's Deck, like the players' (server/src/duelDecks.js).
 const deckRequest = (op, extra = {}) => api.request('POST', '/duel/deck', { host: ROOM, username: BOT, op, ...extra });
+// Your answer to a question the bot asked (duel.pendingChoice with this time), however long you take.
+// Null when the question was closed with no answer: by you (unstick), or with the turn or the duel.
+async function choiceAnswered(at) {
+  let answer = null, seen = false, present = 0;
+  const sent = Date.now();
+  while (!answer && !roomGone) {
+    await sleep(500);
+    const room = await getDoc(api, 'rooms', ROOM);
+    if (!room || room.opponent !== BOT) break; // the room is gone
+    const duel = room.duel;
+    if (!duel || duel.result) break;
+    // You've had the duel open for 5 minutes in a row without answering (an older app whose answer
+    // was lost can't ask again or close the question): the bot carries on without one.
+    present = typeof room.lastSeen === 'number' && Date.now() - room.lastSeen < ROOM_FRESH_MS ? present + 500 : 0;
+    if (present > 5 * 60 * 1000) { log('No answer in 5 minutes with the duel open: carrying on without one.'); break; }
+    if (duel.choiceAnswer && duel.choiceAnswer.at === at) answer = duel.choiceAnswer;
+    else if (duel.pendingChoice && duel.pendingChoice.at === at) seen = true;
+    else if (seen || Date.now() - sent > 15000) break; // closed, or never opened
+  }
+  // Closed by the bot only while it's still the bot's: another question may be there by now.
+  try {
+    const room = await getDoc(api, 'rooms', ROOM);
+    if (room && room.duel && room.duel.pendingChoice && room.duel.pendingChoice.at === at) await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
+  } catch (err) { log('Closing a question failed:', err.message); }
+  return answer;
+}
 // "Your opponent discards 1 card" from one of the bot's effects: you choose on your screen
-// (duel.pendingChoice kind 'discard'); the ids you chose, or null after a minute.
+// (duel.pendingChoice kind 'discard'); the ids you chose, or null if the question was closed.
 async function askHostDiscard(n, name) {
   const at = Date.now();
   await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind: 'discard', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
-  let answer = null;
-  for (let i = 0; i < 120 && !answer; i++) {
-    await sleep(500);
-    const room = (await getDoc(api, 'rooms', ROOM)) || latest;
-    if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
-  }
-  await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
+  const answer = await choiceAnswered(at);
   return answer ? answer.ids : null;
 }
 // "Your opponent Tributes 1 monster", or a target you moved (Shift): you choose on your screen among
-// cards on the field (kind 'field'); the indexes you chose, or null after a minute.
+// cards on the field (kind 'field'); the indexes you chose, or null if the question was closed.
 async function askHostField(options, n, name, text) {
   const at = Date.now();
   await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind: 'field', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name, text, options: fieldChoices(options, 'guestBoard', 'hostBoard') } });
-  let answer = null;
-  for (let i = 0; i < 120 && !answer; i++) {
-    await sleep(500);
-    const room = (await getDoc(api, 'rooms', ROOM)) || latest;
-    if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
-  }
-  await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
+  const answer = await choiceAnswered(at);
   return answer ? answer.picks : null;
 }
 // Your half of the bot's effect (The Shallow Grave, Exchange), or one of a few answers in words
-// (Painful Choice): asked on your screen; null after a minute.
+// (Painful Choice): asked on your screen; null if the question was closed.
 async function askHost(kind, fields, name) {
   const at = Date.now();
   await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind, n: 1, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name, ...fields } });
-  let answer = null;
-  for (let i = 0; i < 180 && !answer && !roomGone; i++) {
-    await sleep(500);
-    const room = (await getDoc(api, 'rooms', ROOM)) || latest;
-    if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
-  }
-  await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
+  const answer = await choiceAnswered(at);
   latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   return answer;
 }
@@ -156,6 +164,14 @@ if (dealt.resumed) log(`Rejoined ${HOST}'s duel after a restart (${botDeck.lengt
 else log(`Joined ${HOST}'s room. Drew opening hand: ${dealt.hand.map((c) => c.name).join(', ')}`);
 
 let latest = await getDoc(api, 'rooms', ROOM);
+// After a restart: a question the bot had asked you is nobody's now (the effect that asked is gone).
+if (resuming && latest && latest.duel && latest.duel.pendingChoice && latest.duel.pendingChoice.by === BOT) {
+  const name = latest.duel.pendingChoice.name;
+  try {
+    await api.update('rooms', ROOM, { 'duel.pendingChoice': null, ...(typeof name === 'string' ? { 'duel.event': { by: BOT, kind: 'interrupted', name } } : {}) });
+    latest = (await getDoc(api, 'rooms', ROOM)) || latest;
+  } catch (err) { log('Closing an old question failed:', err.message); }
+}
 
 // ---- follow the room live ----
 let roomGone = false;
@@ -182,13 +198,14 @@ async function waitOnSummon() {
     const top = latest && latest.duel && latest.duel.pendingActivation;
     if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
       answeringActivation = top.at;
-      try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
+      try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); answeringActivation = null; await sleep(1000); }
       latest = (await getDoc(api, 'rooms', ROOM)) || latest;
       continue;
     }
     const p = (latest && latest.duel && latest.duel.pendingSummon) || (top && top.summon);
     if (!p || p.by !== BOT) return;
     if (!told) { told = true; log(`Waiting for you to respond to the Summon of ${p.summons.map((x) => x.name).join(', ')}.`); }
+    try { await answerChoice(); } catch (err) { log('Answering a choice failed:', err.message); }
     await sleep(1000);
     if (i % 5 === 4) latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   }
@@ -209,7 +226,7 @@ async function negatedByYou(card, self, target) {
     const top = latest.duel && latest.duel.pendingActivation;
     if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
       answeringActivation = top.at;
-      try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
+      try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); answeringActivation = null; await sleep(1000); }
       latest = (await getDoc(api, 'rooms', ROOM)) || latest;
       continue;
     }
@@ -222,6 +239,7 @@ async function negatedByYou(card, self, target) {
     // The question is gone and there's no answer to it (the turn ended just then): nobody negated it.
     if (!top) { if (++gone > 8) { log(`No answer about ${card.name}: carrying on.`); return false; } } else gone = 0;
     if (!told && i > 2) { told = true; log(`Waiting for you to respond to ${card.name}.`); }
+    try { await answerChoice(); } catch (err) { log('Answering a choice failed:', err.message); }
     await sleep(700);
     if (i % 5 === 4) latest = (await getDoc(api, 'rooms', ROOM)) || latest;
   }
@@ -285,7 +303,7 @@ async function waitForTheirEffect() {
     const activation = duel.pendingActivation;
     if (activation && activation.by === HOST && !activation.passed && activation.at !== answeringActivation) {
       answeringActivation = activation.at;
-      try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); }
+      try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); answeringActivation = null; await sleep(1000); }
     }
     try { await answerChoice(); } catch (err) { log('Answering a choice failed:', err.message); }
     await sleep(1000);
@@ -442,13 +460,7 @@ async function useSpecial(card, name, self) {
       // You choose yours on your screen (duel.pendingChoice); without an answer the server picks.
       const at = Date.now();
       await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind: 'discard', n, by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
-      let answer = null;
-      for (let i = 0; i < 120 && !answer; i++) {
-        await sleep(500);
-        const room = (await getDoc(api, 'rooms', ROOM)) || latest;
-        if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
-      }
-      await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
+      const answer = await choiceAnswered(at);
       request.mine = weakest(withoutOne(hand, card).filter(Boolean), n);
       request.theirs = answer ? answer.ids : null;
     }
@@ -473,13 +485,7 @@ async function useSpecial(card, name, self) {
       // You declare a Level: the bot asks through duel.pendingChoice and waits for your answer.
       const at = Date.now();
       await api.update('rooms', ROOM, { 'duel.pendingChoice': { kind: 'declareLevel', by: BOT, board: 'guestBoard', chooser: latest.host, at, turn: latest.duel && latest.duel.turn, name } });
-      let answer = null;
-      for (let n = 0; n < 180 && !answer; n++) {
-        await sleep(500);
-        const room = (await getDoc(api, 'rooms', ROOM)) || latest;
-        if (room.duel && room.duel.choiceAnswer && room.duel.choiceAnswer.at === at) answer = room.duel.choiceAnswer;
-      }
-      await api.update('rooms', ROOM, { 'duel.pendingChoice': null });
+      const answer = await choiceAnswered(at);
       if (!answer) { log(`${name}: no Level was declared.`); return; }
       request.level = answer.level;
     }
@@ -496,7 +502,16 @@ async function useSpecial(card, name, self) {
 // counts as weak, since you don't know what it is).
 let answeredChoice = null;
 let answeredKeep = null;
+// A failed answer is tried again, except a step the bot may have half carried out (ownStep, bait:
+// you can close that question from the Duel Menu).
 async function answerChoice() {
+  try { await answerChoiceNow(); } catch (err) {
+    const p = latest.duel && latest.duel.pendingChoice;
+    if (p && answeredChoice === p.at && !['ownStep', 'bait'].includes(p.kind)) answeredChoice = null;
+    throw err;
+  }
+}
+async function answerChoiceNow() {
   // Rivalry of Warlords or Gozen Match: the bot keeps the Type (Attribute) with the most ATK.
   const keep = latest.duel && latest.duel.keepGroup && latest.duel.keepGroup.guestBoard;
   if (keep && answeredKeep !== keep.at) {
@@ -1366,11 +1381,12 @@ async function playTurn(duel) {
       while (!roomGone && !over() && latest.duel && latest.duel.pendingAttack) {
         await sleep(1000);
         if (++ticks % 3 === 0) await checkRoom();
+        try { await answerChoice(); } catch (err) { log('Answering a choice failed:', err.message); }
         // Your response to the attack started a Chain the bot could answer (Trap Jammer).
         const top = latest.duel && latest.duel.pendingActivation;
         if (top && top.by === HOST && !top.passed && top.at !== answeringActivation) {
           answeringActivation = top.at;
-          try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); }
+          try { await answerActivation(top); } catch (err) { log('Answering the Chain failed:', err.message); answeringActivation = null; await sleep(1000); }
           latest = (await getDoc(api, 'rooms', ROOM)) || latest;
           continue;
         }
@@ -1378,7 +1394,7 @@ async function playTurn(duel) {
         const summon = latest.duel && latest.duel.pendingSummon;
         if (summon && summon.by === HOST && summon.at !== answeringSummon) {
           answeringSummon = summon.at;
-          try { await answerSummon(summon); } catch (err) { log('Answering the Summon failed:', err.message); }
+          try { await answerSummon(summon); } catch (err) { log('Answering the Summon failed:', err.message); answeringSummon = null; await sleep(1000); }
           latest = (await getDoc(api, 'rooms', ROOM)) || latest;
           continue;
         }
@@ -1699,14 +1715,14 @@ while (!roomGone && !over() && turns < TURNS) {
   const activation = duel.pendingActivation;
   if (activation && activation.by === HOST && !activation.passed && activation.at !== answeringActivation) {
     answeringActivation = activation.at;
-    try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); }
+    try { await answerActivation(activation); } catch (err) { log('Answering the activation failed:', err.message); answeringActivation = null; await sleep(1000); }
     latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     continue;
   }
   const summon = duel.pendingSummon;
   if (summon && summon.by === HOST && summon.at !== answeringSummon) {
     answeringSummon = summon.at;
-    try { await answerSummon(summon); } catch (err) { log('Answering the Summon failed:', err.message); }
+    try { await answerSummon(summon); } catch (err) { log('Answering the Summon failed:', err.message); answeringSummon = null; await sleep(1000); }
     latest = (await getDoc(api, 'rooms', ROOM)) || latest;
     continue;
   }

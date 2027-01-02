@@ -5,11 +5,12 @@ import { clearWorldOn } from "../server/shared/clear-world.js"
 import React, { Component } from "react"
 import { StyleSheet, View, Dimensions, AppState, Image, Animated, ImageBackground, ActivityIndicator, FlatList as RNFlatList, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import { DuelText as Text } from './components/NameText';
-import { setDuelPlayers } from './utils/playerNames';
+import { setDuelPlayers, duelText } from './utils/playerNames';
 import Alert, { showMenu } from './components/duelAlert';
 import { legalZones } from './utils/legalZones';
 import { openPrompt } from './utils/openPrompt';
 import { waitingFor } from '../server/shared/waiting';
+import { unstickable } from '../server/shared/unstick';
 import { playOptions, isTokenCard } from './utils/playOptions';
 import { setDoubleSwipe } from './utils/doubleSwipe';
 import { FadeScaleImage, DraggableCardInHand, DraggableCardInPopup, DraggableCardOnField, RequestAccessToOpponentGraveyardPopup } from "./ComplexComponents"
@@ -355,6 +356,9 @@ class DraggableDuelingRoomPage extends Component {
                     if (room.duel && Array.isArray(room.duel.upkeep) && room.duel.upkeep.length && room.duel.turnPlayer === this.props.user.username) setTimeout(() => this.answerUpkeep(), 300)
                     if (thisBoard) this.refreshDeckIfChanged(room)
                     if (seenBefore && sameDuel && !undone) this.watchForHandTraps(seenBefore, room)
+                    if (thisBoard && !seenBefore) this.pickUpWhereLeft(room)
+                    if (thisBoard && sameDuel) this.noteUnstuck(seenBefore.duel, room.duel)
+                    if (thisBoard) this.closeChoicePrompt(room)
                     if (thisBoard && room.duel && room.duel.pendingChoice) this.answerChoice(room)
                     if (thisBoard) this.answerSaving(room)
                     if (thisBoard && sameDuel) this.watchChain(room)
@@ -415,6 +419,69 @@ class DraggableDuelingRoomPage extends Component {
     }
     // ---- a nudge (the server's nudge.js): in the duel menu while the duel waits for the other player ----
     rivalName = () => (this.state.host === this.props.user.username ? this.state.opponent : this.state.host)
+    // ---- a duel that is waiting for something that isn't coming (server/shared/unstick.js) ----
+    // What the Duel Menu's "Duel Stuck?" would clear now, if anything.
+    stuckNow = () => (this.state.duel ? unstickable(this.roomNow(), this.props.user.username, Date.now()) : null)
+    unstick = () => {
+        const stuck = this.stuckNow()
+        if (!stuck) return Alert.alert("Nothing is stuck", "The duel isn't waiting on anything now.")
+        const me = this.props.user.username, them = stuck.on && stuck.on !== me ? stuck.on : null
+        const name = stuck.name || { link: "a Chain link", window: "the card", choice: "an effect", summon: "the Summon", attack: "the attack", effect: "an effect" }[stuck.what]
+        if (stuck.wait > 0) return Alert.alert(`${them || "Your opponent"} may still be deciding`, `The duel is waiting for ${them || "your opponent"}. If nothing has happened in ${Math.ceil(stuck.wait / 1000)} seconds, you can get it going again here.`)
+        const says = {
+            link: them ? `${them}'s ${name} isn't carried out, and the rest of the Chain resolves.` : `${name} isn't carried out, and the rest of the Chain resolves.`,
+            window: them ? `It counts as ${them} not responding to ${name}.` : `It counts as you not responding to ${name}.`,
+            choice: them ? `${them}'s choice for ${name} is closed with no answer.` : `The choice for ${name} is closed with no answer.`,
+            summon: them ? `It counts as ${them} not responding to the Summon.` : "It counts as you not responding to the Summon.",
+            attack: `The attack${stuck.name ? ` of ${stuck.name}` : ""} ends without a battle.`,
+            effect: `The note that ${them || "you"} ${them ? "is" : "are"} carrying out ${name} is cleared.`,
+        }[stuck.what]
+        Alert.alert("Get the duel going again?", `${says} Use this only when the duel is stuck${them ? `: ${them} may still be deciding` : ""}. It's written in the Duel Log for both of you.`, [
+            { text: "Cancel", style: "cancel" },
+            { text: "Get It Going", style: "destructive", onPress: () => this.updateDuel({ "duel.unstick": { at: Date.now(), what: stuck.what, of: stuck.at == null ? null : stuck.at } }).catch(error => Alert.alert("Couldn't do that", error.message)) },
+        ])
+    }
+    // The server did it (duel.unstuck): both players are told, and this screen may be asked again.
+    noteUnstuck = (was, duel) => {
+        const u = duel && duel.unstuck
+        if (!u || !was || (was.unstuck && was.unstuck.at === u.at)) return
+        this.answeringChoice = null
+        this.resolvingLink = null
+        const line = [...(duel.log || [])].reverse().find(l => l && l.at === u.at)
+        if (u.by === this.props.user.username) this.showNotice("The duel goes on")
+        else Alert.alert(`${u.by} got the duel going again`, (line && duelText(line.text)) || "The duel was stuck.")
+    }
+    // Opening the duel again: what this phone was in the middle of when it was closed is gone (an
+    // effect half carried out, a question it asked), and nobody else would clear it.
+    pickUpWhereLeft = (room) => {
+        const duel = room.duel, me = this.props.user.username
+        if (!duel || duel.result || this.runningEffect) return
+        const r = duel.resolving, c = duel.pendingChoice, p = duel.pendingActivation
+        const fields = {}
+        let name = null
+        if (r && r.by === me && !r.deciding) { fields["duel.resolving"] = null; name = r.name }
+        if (c && c.by === me && c.kind !== "creatureSwap") { fields["duel.pendingChoice"] = null; name = name || c.name }
+        const link = p && p.resolving ? [...(p.chain || []), p].find(l => l && l.at === p.resolving) : null
+        const started = !!(r && r.by === me && !r.deciding)
+        if (link && link.by === me) {
+            this.resolvingLink = link.at
+            const still = () => { const q = this.state.duel && this.state.duel.pendingActivation; return !!q && q.resolving === link.at }
+            // Not started yet (the Chain got to it while you were away): it's carried out now.
+            if (!started) setTimeout(() => { if (!this.closed && still()) this.resolveChainLink(link) }, 800)
+            // Started: carrying it out again is yours to decide, since part of it may have been done.
+            else {
+                const name = link.response || link.name
+                Alert.alert(`${name} was interrupted`, "You left the duel while carrying it out. Carry it out from the start, or skip it? Skip it if part of it was done already.", [
+                    { text: "Skip It", style: "destructive", onPress: () => this.updateDuel({ "duel.unstick": { at: Date.now(), what: "link", of: link.at } }).catch(error => Alert.alert("Couldn't do that", error.message)) },
+                    { text: "Carry It Out", onPress: () => (still() ? this.resolveChainLink(link) : Alert.alert(name, "It was skipped meanwhile.")) },
+                ])
+            }
+        }
+        if (!name) return
+        // After this screen's first state is in (the write needs the room it's in).
+        setTimeout(() => { if (!this.closed) this.updateDuel({ ...fields, "duel.event": { by: me, kind: "interrupted", name } }).catch(() => { }) }, 600)
+        if (!link || link.by !== me || !started) Alert.alert(`${name} was interrupted`, "You left the duel while carrying it out. It may be only partly done; what it cost stays paid.")
+    }
     canNudge = () => {
         const { duel, match, rematch } = this.state
         return !!duel && !duel.result && waitingFor({ duel, match, rematch }, this.rivalName())
@@ -3208,13 +3275,7 @@ class DraggableDuelingRoomPage extends Component {
                 const me = this.props.user.username, them = me === host ? opponent : host
                 const at = Date.now()
                 await this.updateDuel({ "duel.pendingChoice": { kind: "declareLevel", by: me, board: thisBoard, chooser: them, at, turn: this.state.duel && this.state.duel.turn, name } })
-                let answer = null
-                for (let n = 0; n < 180 && !answer; n++) {
-                    await new Promise(r => setTimeout(r, 500))
-                    const d = (this.roomNow() || {}).duel || {}
-                    if (d.choiceAnswer && d.choiceAnswer.at === at) answer = d.choiceAnswer
-                }
-                await this.updateDuel({ "duel.pendingChoice": null }).catch(() => { })
+                const answer = await this.choiceAnswered(at)
                 if (!answer) return Alert.alert(card.name, `${them} didn't declare a Level.`)
                 request.level = answer.level
             }
@@ -3403,14 +3464,41 @@ class DraggableDuelingRoomPage extends Component {
         const me = this.props.user.username, them = me === host ? opponent : host
         const at = Date.now()
         await this.updateDuel({ "duel.pendingChoice": { kind, n, by: me, board: thisBoard, chooser: them, at, turn: this.state.duel && this.state.duel.turn, name, ...(options ? { options, text } : {}), ...(optional ? { optional: true } : {}) } })
-        let answer = null
-        for (let i = 0; i < (patient ? 600 : 120) && !answer; i++) {
-            await new Promise(r => setTimeout(r, 500))
-            const d = (this.roomNow() || {}).duel || {}
+        return this.choiceAnswered(at) // null: closed with no answer, and the effect does what its card says then
+    }
+    // Your opponent's answer to the question you asked at that time, however long they take. Null when
+    // it was closed with no answer (the Duel Menu's "Duel Stuck?", the turn or the duel ending).
+    choiceAnswered = async (at) => {
+        const started = this.state.duel && this.state.duel.startedAt
+        let answer = null, seen = false
+        const sent = Date.now()
+        for (;;) {
+            await new Promise(r => setTimeout(r, 300))
+            // This screen was left with the question still open: the effect stops here.
+            if (this.closed) return new Promise(() => { })
+            const d = this.state.duel
+            if (!d || d.result || d.startedAt !== started) break
             if (d.choiceAnswer && d.choiceAnswer.at === at) answer = d.choiceAnswer
+            else if (d.pendingChoice && d.pendingChoice.at === at) seen = true
+            else if (seen || Date.now() - sent > 30000) break
+            if (answer) break
         }
-        await this.updateDuel({ "duel.pendingChoice": null }).catch(() => { })
-        return answer // none in time: the server chooses at random
+        // Closed here only while it's still this one: another question may be open by now.
+        const now = this.state.duel && this.state.duel.pendingChoice
+        if (now && now.at === at && !this.closed) await this.updateDuel({ "duel.pendingChoice": null }).catch(() => { })
+        return answer
+    }
+    // Your answer to their question, sent until it lands; not sent to a question that has closed.
+    sendChoice = async (p, answer) => {
+        const open = () => { const now = this.lastRoom && this.lastRoom.duel && this.lastRoom.duel.pendingChoice; return !!now && now.at === p.at }
+        for (let n = 0; n < 5 && !this.closed; n++) {
+            if (!open()) return
+            try { return await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: this.props.user.username, ...answer } }) } catch (e) { }
+            await new Promise(r => setTimeout(r, 1000 * (n + 1)))
+        }
+        if (this.closed || !open()) return
+        this.answeringChoice = null // asked again with the room's next update
+        Alert.alert(p.name || "Your answer", "Your answer couldn't be sent. Check your connection: you'll be asked again.")
     }
     // Sea Lancer, Power Tool Dragon: "you can destroy 1 of those cards, instead" (server/shared/saving.js).
     answerSaving = async (room) => {
@@ -3429,44 +3517,67 @@ class DraggableDuelingRoomPage extends Component {
     }
     answerChoice = async (room) => {
         const p = room.duel && room.duel.pendingChoice
-        const me = this.props.user.username
-        if (!p || choiceFor(room.duel) !== me || this.answeringChoice === p.at) return
+        if (!p || choiceFor(room.duel) !== this.props.user.username || this.answeringChoice === p.at) return
         this.answeringChoice = p.at
+        this.choiceAsking = { at: p.at, name: p.name }
+        try { await this.answerChoiceNow(room, p) } finally { if (this.choiceAsking && this.choiceAsking.at === p.at) this.choiceAsking = null }
+    }
+    // A question of theirs that closed while you were being asked (the turn ended, "Duel Stuck?"):
+    // its window closes too, so you aren't left answering something nobody is waiting for.
+    closeChoicePrompt = (room) => {
+        const asking = this.choiceAsking, now = room.duel && room.duel.pendingChoice
+        if (!asking || (now && now.at === asking.at)) return
+        this.choiceAsking = null
+        const { choicePick, actionPick, namePick } = this.state
+        if (choicePick && choicePick.title === asking.name) this.endChoice(null)
+        if (actionPick && actionPick.title === asking.name) this.finishPick(null)
+        if (namePick && namePick.title === asking.name) this.endNamePick(null)
+    }
+    answerChoiceNow = async (room, p) => {
+        const me = this.props.user.username
         const { thisBoard } = this.state
+        // Still the question on the table: not after it was closed (the turn ended, "Duel Stuck?").
+        const open = () => { const now = this.lastRoom && this.lastRoom.duel && this.lastRoom.duel.pendingChoice; return !this.closed && !!now && now.at === p.at }
+        // Nothing to choose from: closed, so the effect that asked doesn't wait for an answer that can't come.
+        const none = () => this.updateDuel({ "duel.pendingChoice": null }).catch(() => { this.answeringChoice = null })
         if (p.kind === "discard") {
             const hand = (room[thisBoard] && room[thisBoard].hand) || []
             const options = hand.map((c, i) => ({ key: `hand:${i}:${c.id}`, card: c, side: "mine", zone: "hand", index: i }))
             let keys = options.length ? null : []
-            while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose ${Math.min(p.n || 1, options.length)} card${(p.n || 1) === 1 ? "" : "s"} to send from your hand to the graveyard.`, options, n: Math.min(p.n || 1, options.length), upTo: false })
+            while (!keys && open()) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose ${Math.min(p.n || 1, options.length)} card${(p.n || 1) === 1 ? "" : "s"} to send from your hand to the graveyard.`, options, n: Math.min(p.n || 1, options.length), upTo: false })
+            if (!keys) return
             const ids = options.filter(o => keys.includes(o.key)).map(o => o.card.id)
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, ids, uids: options.filter(o => keys.includes(o.key)).map(o => copyKey(o.card)) } }).catch(() => { })
+            await this.sendChoice(p, { ids, uids: options.filter(o => keys.includes(o.key)).map(o => copyKey(o.card)) })
             return
         }
         // Share the Pain, Shift: choose among cards on the field (p.options: their places).
         if (p.kind === "field") {
             const options = (p.options || []).map((o, i) => { const z = ((room[o.board] || {})[o.zone === "monsters" ? "m1" : "st"] || [])[o.index]; return { key: `field:${i}`, i, card: z && z.card ? z.card : z, side: o.board === thisBoard ? "mine" : "theirs", zone: o.zone, index: o.index } }).filter(o => o.card && o.card.exists)
             let keys = options.length ? null : []
-            while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose ${p.n || 1} card${(p.n || 1) === 1 ? "" : "s"} ${p.text || ""}.`, options, n: Math.min(p.n || 1, options.length), upTo: false })
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, picks: options.filter(o => keys.includes(o.key)).map(o => o.i) } }).catch(() => { })
+            while (!keys && open()) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose ${p.n || 1} card${(p.n || 1) === 1 ? "" : "s"} ${p.text || ""}.`, options, n: Math.min(p.n || 1, options.length), upTo: false })
+            if (!keys) return
+            await this.sendChoice(p, { picks: options.filter(o => keys.includes(o.key)).map(o => o.i) })
             return
         }
         // Your opponent's Inferno Reckless Summon: choose 1 of your face-up monsters; every copy of
         // it in your hand, Deck and graveyard is Special Summoned.
         if (p.kind === "infernoPick") {
             const options = faceUpMonsters(room, thisBoard).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
-            if (!options.length) return
+            if (!options.length) return none()
             let keys = null
-            while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose 1 of your face-up monsters: you Special Summon every other copy of it from your hand, Deck and graveyard.`, options, n: 1, upTo: false })
+            while (!keys && open()) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose 1 of your face-up monsters: you Special Summon every other copy of it from your hand, Deck and graveyard.`, options, n: 1, upTo: false })
+            if (!keys) return
             const pick = options.find(o => o.key === keys[0])
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, index: pick.index, id: pick.card.id } }).catch(() => { })
+            await this.sendChoice(p, { index: pick.index, id: pick.card.id })
             return
         }
         // Magician's Circle: a step you carry out with your own cards (p.options[0]).
         // One of a few answers in words (Painful Choice, Ordeal of a Traveler).
         if (p.kind === "option") {
             let i = null
-            while (i == null) i = await this.askChoice(p.name, `${p.by} activated ${p.name}. ${p.text || "Choose one"}:`, p.options || [])
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, index: i } }).catch(() => { })
+            while (i == null && open()) i = await this.askChoice(p.name, `${p.by} activated ${p.name}. ${p.text || "Choose one"}:`, p.options || [])
+            if (i == null) return
+            await this.sendChoice(p, { index: i })
             return
         }
         // Xyz Xtreme !!: one of your Xyz Monsters, or none; options holds the highest Rank.
@@ -3476,14 +3587,15 @@ class DraggableDuelingRoomPage extends Component {
             const keys = options.length && (await this.askChoice(p.name, `${p.by} activated ${p.name} and reveals an Xyz Monster. The lower ATK takes the difference as damage; if you reveal nothing, you take their monster's ATK.`, ["Reveal One", "Reveal Nothing"])) === 0
                 ? await this.pickCards({ title: p.name, question: `Reveal which Xyz Monster (Rank ${most} or lower)?`, options, n: 1, upTo: false }) : null
             const shown = keys && options.find(o => keys.includes(o.key))
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, card: shown ? { name: shown.card.name, atk: Number(shown.card.atk) || 0 } : null } }).catch(() => { })
+            await this.sendChoice(p, { card: shown ? { name: shown.card.name, atk: Number(shown.card.atk) || 0 } : null })
             return
         }
         // Question: a monster's name.
         if (p.kind === "name") {
             let name = null
-            while (!name) name = await this.askName({ title: p.name, question: `${p.by} activated ${p.name}. ${p.text}`, search: this.searchNames })
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, name } }).catch(() => { })
+            while (!name && open()) name = await this.askName({ title: p.name, question: `${p.by} activated ${p.name}. ${p.text}`, search: this.searchNames })
+            if (!name) return
+            await this.sendChoice(p, { name })
             return
         }
         if (p.kind === "ownStep") {
@@ -3491,36 +3603,38 @@ class DraggableDuelingRoomPage extends Component {
             // Gilasaurus: "your opponent can Special Summon 1 monster from their GY".
             if (p.optional && candidates({ mine: room[thisBoard], theirs: room[this.state.thatBoard], mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: withCount(step, room[thisBoard], [], 0, null, { theirs: room[this.state.thatBoard] }) }).length
                 && (await this.askChoice(p.name, `${p.by} used ${p.name}. You can: ${describeStep(step)}.`, ["Do It", "Skip"])) !== 0) {
-                await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, done: true } }).catch(() => { })
+                await this.sendChoice(p, { done: true })
                 return
             }
             for (let i = 0; i < 60 && this.runningEffect; i++) await new Promise(r => setTimeout(r, 500))
             const look = { mine: room[thisBoard], theirs: room[this.state.thatBoard], mainDeck: this.state.mainDeck, extraDeck: this.state.extraDeck, step: step && withCount(step, room[thisBoard], [], 0, null, { theirs: room[this.state.thatBoard] }) }
             if (step && candidates(look).length) await this.runEffectSteps({ id: `choice-${p.at}`, name: p.name, type: "Spell Card" }, { text: p.text, steps: p.options, note: null, from: [], noResponse: true }, null)
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, done: true } }).catch(() => { })
+            await this.sendChoice(p, { done: true })
             return
         }
         if (p.kind === "bait") {
             for (let i = 0; i < 60 && this.runningEffect; i++) await new Promise(r => setTimeout(r, 500))
             const at = (p.options || [])[0]
             if (at) await this.carryBait(at.index, at.uid).catch(() => { })
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, done: true } }).catch(() => { })
+            await this.sendChoice(p, { done: true })
             return
         }
         // Reasoning: declare a monster Level.
         if (p.kind === "declareLevel") {
             const levels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
             let i = null
-            while (i == null) i = await this.askChoice(p.name, `${p.by} activated ${p.name}. Declare a monster Level:`, levels.map(n => `Level ${n}`))
-            await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, level: levels[i] } }).catch(() => { })
+            while (i == null && open()) i = await this.askChoice(p.name, `${p.by} activated ${p.name}. Declare a monster Level:`, levels.map(n => `Level ${n}`))
+            if (i == null) return
+            await this.sendChoice(p, { level: levels[i] })
             return
         }
         const options = swappable(room[thisBoard], room[thisBoard === "hostBoard" ? "guestBoard" : "hostBoard"]).map(({ index, card: c }) => ({ key: `mine:monsters:${index}`, card: c, side: "mine", zone: "monsters", index }))
         if (!options.length) return
         let keys = null
-        while (!keys) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose 1 monster you control to switch with theirs.`, options, n: 1, upTo: false })
+        while (!keys && open()) keys = await this.pickCards({ title: p.name, question: `${p.by} activated ${p.name}. Choose 1 monster you control to switch with theirs.`, options, n: 1, upTo: false })
+        if (!keys) return
         const pick = options.find(o => o.key === keys[0])
-        await this.updateDuel({ "duel.choiceAnswer": { at: p.at, by: me, index: pick.index, id: pick.card.id } }).catch(() => { })
+        await this.sendChoice(p, { index: pick.index, id: pick.card.id })
     }
     // What your opponent just did, for your hand traps: Droll & Lock Bird is offered once they add a
     // card from their Deck to their hand outside the Draw Phase, Maxx "C" once they Special Summon. Then Maxx "C"'s draws.
@@ -3935,10 +4049,14 @@ class DraggableDuelingRoomPage extends Component {
         return cards.length ? { "duel.shown": [...before.slice(-8), ...cards.map(c => ({ by: this.props.user.username, id: c.id, name: c.name, at, why }))] } : {}
     }
     resolveChainLink = async (link) => {
-        const finish = () => {
-            const p = this.state.duel && this.state.duel.pendingActivation
-            if (!p || p.resolving !== link.at) return
-            return this.updateDuel({ "duel.pendingActivation.resolving": null, "duel.pendingActivation.resolved": [...(p.resolved || []), link.at] }).catch(() => { })
+        // The Chain waits on this write: it's sent again until it lands (1, 2, 4, then every 10 seconds).
+        const finish = async () => {
+            for (let n = 0; !this.closed; n++) {
+                const p = this.state.duel && this.state.duel.pendingActivation
+                if (!p || p.resolving !== link.at) return
+                try { return await this.updateDuel({ "duel.pendingActivation.resolving": null, "duel.pendingActivation.resolved": [...(p.resolved || []), link.at] }) } catch (e) { }
+                await new Promise(r => setTimeout(r, n < 3 ? 1000 * 2 ** n : 10000))
+            }
         }
         try {
             await this.waitForRoom(s => !this.runningEffect, 20000)
@@ -4066,8 +4184,19 @@ class DraggableDuelingRoomPage extends Component {
         const pending = { by: this.props.user.username, board: thisBoard, kind: activationKind(card), ...(/Spell/.test(card.type || "") && card.race === "Normal" ? { normal: true } : {}), name: card.name, id: card.id, zone: self ? self.zone : null, index: self ? self.index : null, at, turn: duel.turn, ...more, ...(target ? { target } : {}), ...(monstersOnly ? { monstersOnly: true } : {}), ...(summons == null ? {} : { summons }), ...(shut && shut.length ? { shut } : {}), ...(mayAttack ? { mayAttack: true } : {}) }
         try { await this.updateDuel({ "duel.pendingActivation": pending, "duel.activationAnswer": null }) } catch (e) { return { negated: false } }
         const answered = s => !!(s.duel && s.duel.activationAnswer && s.duel.activationAnswer.at === at)
+        // However long they take (no timer on an open window). It ends without an answer only when the
+        // window was seen and is gone (the server answers every close; this is for one that didn't).
+        let seen = false, gone = 0
         for (;;) {
-            if (await this.waitForRoom(s => answered(s) || !s.duel || !!s.duel.result, 60000)) break
+            const d = this.state.duel
+            // This screen was left (Pause Duel) with the window still open: the effect stops here, it
+            // doesn't go on as if nobody had responded.
+            if (this.closed) return new Promise(() => { })
+            if (answered(this.state) || !d || d.result || d.startedAt !== duel.startedAt) break
+            const p = d.pendingActivation
+            if (p && (p.at === at || (p.chain || []).some(l => l && l.at === at))) { seen = true; gone = 0 }
+            else if (seen && (gone = gone || Date.now()) && Date.now() - gone > 2500) return { negated: false, closed: true }
+            await new Promise(r => setTimeout(r, 150))
         }
         return answered(this.state) ? this.state.duel.activationAnswer : { negated: false }
     }
@@ -7220,7 +7349,7 @@ class DraggableDuelingRoomPage extends Component {
                         onApply={this.applyLifePoints}
                         onClose={() => this.setState({ lifePointsCalculator: null })} />}
                     {this.state.sideDeckVisible && this.state.duel && this.state.duel.result ? <SideDeckDialog host={this.state.hostedBy || this.hostedBy} username={this.props.user.username} onClose={() => this.setState({ sideDeckVisible: false })} /> : null}
-                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onNudge={this.canNudge() ? this.nudge : null} onDraw={this.requestDraw} onShowDraw={drawOffer && !drawAsked ? () => this.requestDraw("answer") : null} onShowQuestion={minimized && this.state.choicePick ? this.restorePrompt : this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onShowResponse={minimized && !this.state.choicePick ? this.restorePrompt : this.responseForMe() && !this.state.promptsQueued ? this.reopenResponse : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onLeave={this.leaveDuel} match={this.state.match} hosting={this.state.host === this.props.user.username} rematch={this.state.rematch || []} onRematch={this.requestRematch} onSideDeck={this.state.sideCount ? () => this.setState({ sideDeckVisible: true }) : null} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
+                    {this.state.opponent ? <DuelStatus duel={this.state.duel} me={this.props.user.username} busy={this.state.advancingPhase || !!(this.state.duel && this.state.duel.pendingAttack)} onNextPhase={this.nextPhase} onNudge={this.canNudge() ? this.nudge : null} onDraw={this.requestDraw} onShowDraw={drawOffer && !drawAsked ? () => this.requestDraw("answer") : null} onShowQuestion={minimized && this.state.choicePick ? this.restorePrompt : this.promptStuck() ? () => this.reshowPrompt && this.reshowPrompt() : null} onShowResponse={minimized && !this.state.choicePick ? this.restorePrompt : this.responseForMe() && !this.state.promptsQueued ? this.reopenResponse : null} onReplay={() => this.setState({ replayVisible: true })} onSurrender={this.surrender} onUnstick={this.unstick} stuck={() => !!this.stuckNow()} onLeave={this.leaveDuel} match={this.state.match} hosting={this.state.host === this.props.user.username} rematch={this.state.rematch || []} onRematch={this.requestRematch} onSideDeck={this.state.sideCount ? () => this.setState({ sideDeckVisible: true }) : null} alwaysAsk={!!this.state.alwaysAsk} onAlwaysAsk={this.setAlwaysAsk} rival={this.state.host === this.props.user.username ? this.state.opponent : this.state.host} /> : null}
                     <Animated.View ref={v => this.waitingForOpponentView = v} style={{ backgroundColor: palette.baseDeep, opacity: this.waitingForOpponentViewOpacity, position: 'absolute', left: 0, top: 0, right: 0, height: Dimensions.get("window").height * 12 / 32, zIndex: 20, justifyContent: "center", alignItems: "center" }}>
                         {!this.state.inviteDeclined && <ActivityIndicator color={colors.accent} size={"large"} />}
                         {this.state.host === this.props.user.username && this.state.invited && !this.state.opponent ? (

@@ -672,7 +672,12 @@ export function applyActivationWindow(previous, next) {
   const p = duel.pendingActivation;
   if (!p) return next;
   const was = previous && previous.duel && previous.duel.pendingActivation;
-  if (duel.result || p.turn !== duel.turn) return { ...next, duel: { ...duel, pendingActivation: null } };
+  // A window never closes without an answer for the link that opened it: a phone is waiting on it.
+  if (duel.result || p.turn !== duel.turn) {
+    const at = ((Array.isArray(p.chain) && p.chain[0]) || p).at;
+    const answered = at == null || (duel.activationAnswer && duel.activationAnswer.at === at);
+    return { ...next, duel: { ...duel, pendingActivation: null, ...(answered ? {} : { activationAnswer: { at, by: null, negated: false, closed: duel.result ? 'result' : 'turn' } }) } };
+  }
   if (was && was.at === p.at) return next;
   if ((Array.isArray(p.chain) && p.chain.length) || p.summon) return next; // applyChainRule
   if ((!p.aimed && asksAlways(next, other(p.board))) || findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
@@ -908,9 +913,15 @@ const BOARD_OF = { hostBoard: 'host', guestBoard: 'opponent' };
 export function applyChainRule(previous, next) {
   if (!next || !next.duel) return next;
   const p = next.duel.pendingActivation;
-  if (!p || next.duel.result) return next;
-  const chain = Array.isArray(p.chain) ? p.chain : [];
+  if (!p) return next;
   const was = previous && previous.duel && previous.duel.pendingActivation;
+  // Not a window: a late "passed" or "finished" written to one that has closed meanwhile.
+  if (typeof p !== 'object' || p.at == null) return { ...next, duel: { ...next.duel, pendingActivation: null } };
+  if (next.duel.result) return next;
+  const chain = Array.isArray(p.chain) ? p.chain : [];
+  // A response to a window that has closed meanwhile (its answer is there): too late.
+  const given = previous && previous.duel && previous.duel.activationAnswer;
+  if (!was && chain.length && given && chain[0] && given.at === chain[0].at) return { ...next, duel: { ...next.duel, pendingActivation: null, activationAnswer: given } };
   const fresh = !(was && was.at === p.at);
   // A Summon response (Bottomless Trap Hole) is the first link of a Chain of its own.
   const stuck = (chain.length || p.summon) && fresh && (p.sealed || !asksAlways(next, other(p.board))) && !findActivationResponses({ board: next[other(p.board)], duel: next.duel, pending: p, room: next }).length;
