@@ -49,7 +49,11 @@ export function applyCreatureSwap(previous, next) {
   if (p.kind === 'creatureSwap' ? p.turn !== duel.turn : Number.isInteger(p.turn) && p.turn !== duel.turn) {
     // Asked just as the turn changed (its phone still showed the old turn): it's for this turn.
     const wasOpen = !!(previous && previous.duel && previous.duel.pendingChoice && previous.duel.pendingChoice.at === p.at);
-    if (p.kind !== 'creatureSwap' && !wasOpen) return { ...next, duel: { ...duel, pendingChoice: { ...p, turn: duel.turn } } };
+    // Or asked in the seconds before the turn was ended, before it could be seen (by the server's
+    // clock: duel.waiting).
+    const w = previous && previous.duel && previous.duel.waiting;
+    const justAsked = !!(wasOpen && w && w.what === 'choice' && w.at === p.at && Date.now() - w.since < 5000);
+    if (p.kind !== 'creatureSwap' && (!wasOpen || justAsked)) return { ...next, duel: { ...duel, pendingChoice: { ...p, turn: duel.turn } } };
     return { ...next, duel: { ...duel, pendingChoice: null } };
   }
   if (p.kind !== 'creatureSwap') return next;

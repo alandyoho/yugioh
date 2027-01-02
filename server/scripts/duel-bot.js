@@ -57,6 +57,7 @@ const LEVEL = ((args.find((a) => a.startsWith('--level=')) || '').split('=')[1])
 const PLANS = LEVEL !== 'easy';
 // Hard looks at more lines of play, and further ahead.
 const THINKING = LEVEL === 'hard' ? { width: 10, depth: 8, budget: 2500 } : { width: 5, depth: 5, budget: 1200 };
+const PRESENT_MS = 75 * 1000; // the duel is open on your phone: its 30-second heartbeat, with two missed
 const ROOM_FRESH_MS = 2 * 60 * 1000; // same rule as the app's room list
 const GIVE_UP_MS = 10 * 60 * 1000; // how long to wait for a room to open
 // The Decks it may play (--deck=<name>, more than once): one at random each duel.
@@ -90,7 +91,7 @@ async function choiceAnswered(at) {
     if (!duel || duel.result) break;
     // You've had the duel open for 5 minutes in a row without answering (an older app whose answer
     // was lost can't ask again or close the question): the bot carries on without one.
-    present = typeof room.lastSeen === 'number' && Date.now() - room.lastSeen < ROOM_FRESH_MS ? present + 500 : 0;
+    present = typeof room.lastSeen === 'number' && Date.now() - room.lastSeen < PRESENT_MS ? present + 500 : 0;
     if (present > 5 * 60 * 1000) { log('No answer in 5 minutes with the duel open: carrying on without one.'); break; }
     if (duel.choiceAnswer && duel.choiceAnswer.at === at) answer = duel.choiceAnswer;
     else if (duel.pendingChoice && duel.pendingChoice.at === at) seen = true;

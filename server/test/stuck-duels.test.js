@@ -232,12 +232,15 @@ test('a question is over with its turn or the duel, whoever asked and whatever k
   const ask = { kind: 'field', n: 1, by: 'bob', board: 'guestBoard', chooser: 'ann', at: NOW, turn: 3, name: 'Smashing Ground', options: [] };
   const asked = write(base, { duel: { pendingChoice: ask } }, 'bob');
   assert.ok(asked.duel.pendingChoice, 'within its turn it waits, with no timer');
-  assert.equal(write(asked, { duel: { turn: 4, turnPlayer: 'bob', phase: 'draw' } }, 'ann').duel.pendingChoice, null);
+  assert.equal(write(aged(asked), { duel: { turn: 4, turnPlayer: 'bob', phase: 'draw' } }, 'ann').duel.pendingChoice, null);
   assert.equal(write(asked, { hostBoard: { ...asked.hostBoard, lifePoints: 0 } }, 'ann').duel.pendingChoice, null);
   // Asked just as the turn changed, by a phone that still showed the old turn: it's for this turn, not dropped on arrival.
   const late = write({ ...base, duel: { ...base.duel, turn: 4, turnPlayer: 'bob', phase: 'draw' } }, { duel: { pendingChoice: ask } }, 'bob');
   assert.equal(late.duel.pendingChoice.turn, 4);
-  assert.equal(write(late, { duel: { turn: 5, turnPlayer: 'ann', phase: 'draw' } }, 'bob').duel.pendingChoice, null);
+  assert.equal(write(aged(late), { duel: { turn: 5, turnPlayer: 'ann', phase: 'draw' } }, 'bob').duel.pendingChoice, null);
+  // Asked in the seconds before the other player ended the turn, before they could see it: kept for the new turn.
+  const fresh = write(base, { duel: { pendingChoice: ask } }, 'bob');
+  assert.equal(write(fresh, { duel: { turn: 4, turnPlayer: 'bob', phase: 'draw' } }, 'ann').duel.pendingChoice.turn, 4);
   // One without a turn (an older app) is left alone.
   const { turn: _t, ...old } = ask;
   assert.ok(write(write(base, { duel: { pendingChoice: old } }, 'bob'), { duel: { turn: 4, turnPlayer: 'bob', phase: 'draw' } }, 'ann').duel.pendingChoice);
