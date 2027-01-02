@@ -438,15 +438,26 @@ class DraggableDuelingRoomPage extends Component {
         }[stuck.what]
         Alert.alert("Get the duel going again?", `${says} Use this only when the duel is stuck${them ? `: ${them} may still be deciding` : ""}. It's written in the Duel Log for both of you.`, [
             { text: "Cancel", style: "cancel" },
-            { text: "Get It Going", style: "destructive", onPress: () => this.updateDuel({ "duel.unstick": { at: Date.now(), what: stuck.what, of: stuck.at == null ? null : stuck.at } }).catch(error => Alert.alert("Couldn't do that", error.message)) },
+            { text: "Get It Going", style: "destructive", onPress: () => this.askUnstick(stuck.what, stuck.at) },
         ])
+    }
+    // The request says what was shown, so the server clears that or nothing. The server's clock decides
+    // whether the minute is up: if it says not yet (this phone's clock runs ahead), you're told so.
+    askUnstick = async (what, of) => {
+        const at = Date.now()
+        try { await this.updateDuel({ "duel.unstick": { at, what, of: of == null ? null : of } }) } catch (error) { return Alert.alert("Couldn't do that", error.message) }
+        await new Promise(r => setTimeout(r, 3000))
+        const duel = this.state.duel, still = this.stuckNow()
+        if (this.closed || !duel || (duel.unstuck && duel.unstuck.asked === at) || !still || still.what !== what || (still.at == null ? null : still.at) !== (of == null ? null : of)) return
+        Alert.alert("Not yet", "The duel hasn't waited a full minute by the server's clock. Try again in a little while.")
     }
     // The server did it (duel.unstuck): both players are told, and this screen may be asked again.
     noteUnstuck = (was, duel) => {
         const u = duel && duel.unstuck
         if (!u || !was || (was.unstuck && was.unstuck.at === u.at)) return
-        this.answeringChoice = null
-        this.resolvingLink = null
+        // A question closed under you may be asked again. (Not the Chain link mark: a link this phone
+        // is still carrying out must not start a second time.)
+        if (u.what === "choice") this.answeringChoice = null
         const line = [...(duel.log || [])].reverse().find(l => l && l.at === u.at)
         if (u.by === this.props.user.username) this.showNotice("The duel goes on")
         else Alert.alert(`${u.by} got the duel going again`, (line && duelText(line.text)) || "The duel was stuck.")
@@ -462,7 +473,9 @@ class DraggableDuelingRoomPage extends Component {
         if (r && r.by === me && !r.deciding) { fields["duel.resolving"] = null; name = r.name }
         if (c && c.by === me && c.kind !== "creatureSwap") { fields["duel.pendingChoice"] = null; name = name || c.name }
         const link = p && p.resolving ? [...(p.chain || []), p].find(l => l && l.at === p.resolving) : null
-        const started = !!(r && r.by === me && !r.deciding)
+        // Started: the note that you were carrying out this very link is still there (another
+        // effect's note, left when you paused under its response window, says nothing about it).
+        const started = !!(link && r && r.by === me && !r.deciding && r.link === link.at)
         if (link && link.by === me) {
             this.resolvingLink = link.at
             const still = () => { const q = this.state.duel && this.state.duel.pendingActivation; return !!q && q.resolving === link.at }
@@ -472,7 +485,7 @@ class DraggableDuelingRoomPage extends Component {
             else {
                 const name = link.response || link.name
                 Alert.alert(`${name} was interrupted`, "You left the duel while carrying it out. Carry it out from the start, or skip it? Skip it if part of it was done already.", [
-                    { text: "Skip It", style: "destructive", onPress: () => this.updateDuel({ "duel.unstick": { at: Date.now(), what: "link", of: link.at } }).catch(error => Alert.alert("Couldn't do that", error.message)) },
+                    { text: "Skip It", style: "destructive", onPress: () => this.askUnstick("link", link.at) },
                     { text: "Carry It Out", onPress: () => (still() ? this.resolveChainLink(link) : Alert.alert(name, "It was skipped meanwhile.")) },
                 ])
             }
@@ -899,7 +912,7 @@ class DraggableDuelingRoomPage extends Component {
         const at = Date.now()
         this.resolvingAt = at
         this.decidingAt = null
-        this.updateDuel({ "duel.resolving": { by: this.props.user.username, name: card.name, at } }).catch(() => { })
+        this.updateDuel({ "duel.resolving": { by: this.props.user.username, name: card.name, at, ...(options.linkAt ? { link: options.linkAt } : {}) } }).catch(() => { })
         try {
             const result = await this.runEffectSteps(card, effect, self, options)
             // Serial Spell: the same effect again, without its costs.
@@ -4051,7 +4064,8 @@ class DraggableDuelingRoomPage extends Component {
     resolveChainLink = async (link) => {
         // The Chain waits on this write: it's sent again until it lands (1, 2, 4, then every 10 seconds).
         const finish = async () => {
-            for (let n = 0; !this.closed; n++) {
+            // (Once even if the screen was left meanwhile: the effect did end.)
+            for (let n = 0; n === 0 || !this.closed; n++) {
                 const p = this.state.duel && this.state.duel.pendingActivation
                 if (!p || p.resolving !== link.at) return
                 try { return await this.updateDuel({ "duel.pendingActivation.resolving": null, "duel.pendingActivation.resolved": [...(p.resolved || []), link.at] }) } catch (e) { }
@@ -4075,7 +4089,7 @@ class DraggableDuelingRoomPage extends Component {
                 const p = (this.state.duel && this.state.duel.pendingActivation) || {}, links = [...(p.chain || []), p]
                 const under = links[links.findIndex(l => l.at === link.at) - 1] || {}
                 const answer = aimedEffect(parseActions(card).effects[link.quick], under.aimed)
-                if (answer) await this.runEffect(card, answer, { side: "mine", zone: link.zone, index: at, id: card.id, ...uidOf(card), card }, { chained: true, link: 2 })
+                if (answer) await this.runEffect(card, answer, { side: "mine", zone: link.zone, index: at, id: card.id, ...uidOf(card), card }, { chained: true, link: 2, linkAt: link.at })
                 return
             }
             const effects = chainEffects(card)
@@ -4087,7 +4101,7 @@ class DraggableDuelingRoomPage extends Component {
             }
             if (!effect) return
             const costs = link.choice != null && chainCosts(effect).length > 0
-            await this.runEffect(card, costs ? withoutCosts(effect) : effect, { side: "mine", zone: "spelltraps", index: link.index, id: card.id, card }, { chained: true, link: (link.chain || []).length + 1, ...(costs ? { paid: link.paid || [] } : {}) })
+            await this.runEffect(card, costs ? withoutCosts(effect) : effect, { side: "mine", zone: "spelltraps", index: link.index, id: card.id, card }, { chained: true, link: (link.chain || []).length + 1, linkAt: link.at, ...(costs ? { paid: link.paid || [] } : {}) })
             const tributed = this.chainTributes && this.chainTributes.at === link.at ? this.chainTributes.cards : []
             this.chainTributes = null
             if (tributed.length) await this.offerTributeTriggers(tributed)
