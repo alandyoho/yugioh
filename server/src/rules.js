@@ -27,7 +27,7 @@ import { applyCreatureSwap } from '../shared/creature-swap.js';
 import { applyCountdowns } from '../shared/countdowns.js';
 import { applyLaterRule } from '../shared/later.js';
 import { applyClearWater } from '../shared/shields.js';
-import { applyDuelRules } from './duel.js';
+import { applyDuelRules, surrenderAnyway } from './duel.js';
 import { FIELD_ONLY, endPhaseReturn, levelOf, geminiAsleep } from '../shared/card-actions.js';
 import { applyCounterRule } from '../shared/counters.js';
 import { attackLockOf } from '../shared/simple-rules.js';
@@ -1126,7 +1126,31 @@ export function applyExtraDeckReturns(next) {
   return { ...out, duel: { ...out.duel, log: [...(out.duel.log || []), ...lines.map((text) => ({ at, text }))].slice(-200) } };
 }
 
+// Surrender always works: when a rule throws on this room, the writer's own surrender still ends
+// the duel (duel.js surrenderAnyway). Any other write fails as before, and nothing is saved.
+// options.onError(err, { surrendered }): told of a rule that threw (the server records it).
 export function applyRoomRules(before, written, options) {
+  try {
+    return applyCardRules(before, written, options);
+  } catch (err) {
+    let ended = null;
+    try { ended = surrenderAnyway(before, written, (options && options.writer) || null); } catch { ended = null; }
+    try { if (options && typeof options.onError === 'function') options.onError(err, { surrendered: !!ended }); } catch { /* the record is not what matters here */ }
+    if (!ended) throw err;
+    console.error('A card rule failed on a surrender, so the duel was ended without the card rules:', err);
+    return ended;
+  }
+}
+// A surrender is the player's own: one written for the other player is dropped. (When nobody says
+// who wrote it, as in a rule's own test, it stands.)
+function ownSurrender(before, written, writer) {
+  const now = written && written.duel && written.duel.surrender;
+  if (!writer || now == null || now === writer || (before && before.duel && before.duel.surrender === now)) return written;
+  const { surrender, ...duel } = written.duel;
+  return { ...written, duel: { ...duel, ...(before && before.duel && 'surrender' in before.duel ? { surrender: before.duel.surrender } : {}) } };
+}
+function applyCardRules(before, given, options) {
+  const written = ownSurrender(before, given, (options && options.writer) || null);
   // Every card has its uid before any rule looks: a rule compares the two rooms copy by copy.
   const previous = stampRoom(before);
   const next = markOpenField(previous, stampAttack(previous, stampRoom(carryUids(previous, written))));

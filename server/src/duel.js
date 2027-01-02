@@ -424,6 +424,25 @@ export function endDuel(room, result, now) {
   return { ...room, ...(match ? { match } : {}), duel: { ...duel, log: [...(Array.isArray(duel.log) ? duel.log : []), ...lines.map((text) => ({ at: now, text }))].slice(-LOG_LIMIT) } };
 }
 
+// A surrender when the card rules can't be applied to this room (one of them throws on it): the
+// duel ends from the room as it last was, with nothing else of this write, so a room no rule can
+// get through can still be left. Null when this write isn't the writer's own surrender of a duel
+// that is going on (or nobody says who the writer is).
+export function surrenderAnyway(previous, written, writer, now = Date.now()) {
+  const was = previous && previous.duel;
+  const who = written && written.duel && written.duel.surrender;
+  if (!was || was.result || !previous.opponent || typeof who !== 'string') return null;
+  if (![previous.host, previous.opponent].includes(who) || who !== writer) return null;
+  const result = { winner: who === previous.host ? previous.opponent : previous.host, loser: who, reason: `${who} surrendered` };
+  // Nothing is left waiting in a duel that is over.
+  const { drawOffer, pendingAttack, ...rest } = was;
+  const room = { ...previous, duel: { ...rest, surrender: who, pendingActivation: null, pendingSummon: null, pendingChoice: null, resolving: null } };
+  try { return endDuel(room, result, now); } catch {
+    // Even the Match score couldn't be worked out: the duel still ends.
+    return { ...room, duel: { ...room.duel, result, log: [...(Array.isArray(was.log) ? was.log : []), { at: now, text: `${result.winner} wins! ${result.reason}.` }].slice(-LOG_LIMIT) } };
+  }
+}
+
 // A guest who leaves empties their place, and the host can wait for another opponent. What was going
 // on is set aside as room.left = { by, duel, match }: the same player coming back goes on with it, and
 // for anyone else the boards start over. Only the server changes it. (duel: only one not decided.)

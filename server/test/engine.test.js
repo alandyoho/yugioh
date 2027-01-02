@@ -226,3 +226,49 @@ for (const file of library ? names() : []) {
 test('the recorded duels really exercised the engine', { skip: !library && NO_LIBRARY }, () => {
   assert.ok(swaps.draw >= 3 && swaps.phase >= 10 && swaps.endTurn >= 3, JSON.stringify(swaps));
 });
+
+// ---- the turn doesn't move on under something that waits (M0) ----
+test('phase changes and ending the turn are refused while something waits for an answer', () => {
+  const open = { by: 'yugi', board: 'hostBoard', kind: 'spell', name: 'Pot of Greed', id: 1, zone: 'spelltraps', index: 0, at: 10, turn: 2 };
+  const waits = {
+    'a response window': { pendingActivation: open },
+    'a Chain link being carried out': { pendingActivation: { ...open, passed: true, resolving: 10 } },
+    'a question': { pendingChoice: { kind: 'discard', n: 1, by: 'yugi', board: 'hostBoard', chooser: 'kaiba', at: 11, turn: 2, name: 'Confiscation' } },
+    "a Summon's window": { pendingSummon: { by: 'yugi', board: 'hostBoard', summons: [{ index: 0, id: 1, name: 'Card 1', how: 'normal', atk: 1000 }], at: 12, turn: 2 } },
+    'an attack': { pendingAttack: { by: 'yugi', status: 'declared', attackerIndex: 0, attackerId: 1, attackerName: 'Card 1' } },
+  };
+  for (const [what, fields] of Object.entries(waits)) {
+    const s = start({ phase: 'main1', ...fields });
+    assert.equal(refusal(s, at(s, 'phase', { to: 'battle' })), 'waiting', what);
+    const e = start({ phase: 'end', ...fields });
+    assert.equal(refusal(e, at(e, 'endTurn')), 'waiting', what);
+    // Surrender is never held up, and the refusal changes nothing.
+    assert.equal(reduce(s, at(s, 'surrender')).state.room.duel.result.loser, 'yugi', what);
+    assert.equal(s.room.duel.phase, 'main1');
+  }
+  // The message says what, and how to get out if it's really stuck.
+  const s = start({ phase: 'main1', pendingActivation: open });
+  try { reduce(s, at(s, 'phase', { to: 'battle' })); assert.fail('not refused'); } catch (err) {
+    assert.match(err.message, /^kaiba can still respond to Pot of Greed\. If the duel is stuck, use "Duel Stuck\?" in the Duel Menu\.$/);
+    assert.equal(err.status, 409);
+  }
+  // An answered question that its asker hasn't read yet still waits; a stale "carrying out" note doesn't.
+  const answered = start({ phase: 'main1', pendingChoice: waits['a question'].pendingChoice, choiceAnswer: { at: 11, by: 'kaiba', ids: [] } });
+  assert.equal(refusal(answered, at(answered, 'phase', { to: 'battle' })), 'waiting');
+  const note = start({ phase: 'main1', resolving: { by: 'yugi', name: 'Pot of Greed', at: 1 } });
+  assert.equal(reduce(note, at(note, 'phase', { to: 'battle' })).state.room.duel.phase, 'battle');
+  // The draw isn't held up (it opens nothing and ends nothing).
+  const d = start({ pendingChoice: waits['a question'].pendingChoice });
+  assert.equal(reduce(d, at(d, 'draw')).result.drawn, 1);
+  // "What goes instead?" is asked through the card itself (saving.js): it holds the turn while the
+  // player may still choose, and no longer once the server would choose for them.
+  const lancer = { ...card(1), exists: true, saving: { at: 4000, how: 'battle' } };
+  const worn = { ...card(2), exists: true, equipMonster: true, equippedTo: { id: lancer.id, uid: lancer.uid, index: 0 } };
+  const saving = (phase) => { const s = start({ phase }); s.room.guestBoard = board({ m1: [{ card: lancer }, ...row().slice(1)], st: [{ card: worn }, ...row().slice(1)] }); return s; };
+  const m = saving('main1'), e = saving('end');
+  assert.equal(refusal(m, at(m, 'phase', { to: 'battle' })), 'waiting');
+  assert.equal(refusal(e, at(e, 'endTurn')), 'waiting');
+  try { reduce(e, at(e, 'endTurn')); assert.fail('not refused'); } catch (err) { assert.equal(err.message, 'kaiba is still choosing what goes instead of Card 1.'); }
+  assert.equal(reduce(e, at(e, 'endTurn', { at: 4000 + 180_000 })).state.room.duel.turn, 3);
+  assert.equal(reduce(m, at(m, 'surrender')).state.room.duel.result.loser, 'yugi');
+});
