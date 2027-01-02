@@ -63,6 +63,50 @@ Tailscale, so phones on the tailnet reach it at `http://100.94.219.48:4000`.
 - Saved picture links include the server's address. When the server moved, links pointing at the
   Mac were rewritten to the Pi's address; a future move needs the same rewrite.
 
+## Backups
+
+A Mac fetches a copy of the live server's data every night into `~/Backups/yugioh`, over the same
+SSH key used to deploy. Nothing is installed on the Pi. The job looks every hour, and when the Mac
+wakes, and makes one copy a day (the day turns at 4 AM). A copy is a folder named after its time,
+with the database, the uploaded pictures and a `manifest.json` that has a checksum for each. It
+keeps the last 14 days, the first of each week for 8 weeks and the first of each month for 12 months.
+
+```bash
+YUGIOH_SERVER=yoho@<the Pi's address> node scripts/backup.js install   # every night from now on
+YUGIOH_SERVER=yoho@<the Pi's address> node scripts/backup.js run       # a copy now
+node scripts/backup.js list                                            # the copies, and any problem
+node scripts/backup.js uninstall                                       # stop; the copies stay
+```
+
+Run `install` again after changing `scripts/backup.js`: the job runs its own copy of it. The log is
+`~/Library/Application Support/yugioh-backup/backup.log`.
+
+The Mac shows a notification, at most once a day for each of these, when:
+
+- there has been no copy for two days, and why;
+- some pictures couldn't be fetched (the rest was saved);
+- a copy has less than half the accounts, players, decks or pictures of the last one that was right.
+  Nothing is removed while that lasts. If the small one is right, say so with
+  `node scripts/backup.js accept`;
+- an old copy couldn't be removed.
+
+It can't tell you if the job itself no longer starts, so look at `list` now and then.
+
+To put a copy back:
+
+1. `node scripts/backup.js restore latest ~/yugioh-restored` (or a copy's name from `list`). It
+   checks the copy first, and only writes into a new or empty folder.
+2. Look at it: `DATA_DIR=~/yugioh-restored PORT=4100 HOST=127.0.0.1 node src/index.js`, then stop
+   it. Anything done there is in that folder, so restore again into a new one for the next step.
+3. Stop the server on the Pi. Move `data/yugioh.sqlite`, `data/yugioh.sqlite-wal`,
+   `data/yugioh.sqlite-shm` and `data/uploads` aside together: the old `-wal` and `-shm` beside the
+   new database would damage it. Copy the restored ones in, and start the server.
+
+A copy has everyone's emails, password hashes and sign-ins in it, so keep the folder private. It
+leaves out what can be made again (the card library, app updates, logs) and the keys beside the
+database (`apns.json`, `AuthKey_*.p8`, `mail.json`, `bot-account.json`). On a new machine those have
+to be put back by hand before notifications, emails and the practice bot work.
+
 ## Forgotten passwords
 
 There's no email service, so the person running the server resets the password:
