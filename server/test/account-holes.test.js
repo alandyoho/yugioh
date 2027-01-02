@@ -9,7 +9,6 @@ import path from 'node:path';
 import os from 'node:os';
 import { canReadDeck, checkWrite, ownFriendLists, nameShadows } from '../src/access.js';
 import { nameProblem } from '../src/playerNames.js';
-import { usernameProblem } from '../../src/utils/usernameRules.js';
 
 let app;
 let base;
@@ -57,8 +56,8 @@ test('a new username has to fit the rules, whatever app asks', async () => {
     const made = await put(token, `users/${encodeURIComponent(name)}`, { username: name, email: 'shapes@example.test' });
     assert.ok(made.status === 403 || made.status === 400, `${name}: ${made.status}`);
     assert.equal(app.db.getDocument('users', name), null, name);
-    // The same answer the sign-up screen gives.
-    assert.ok(nameProblem(name) && usernameProblem(name), name);
+    // (username-rules.test.js checks that the sign-up screen has the same rules.)
+    assert.ok(nameProblem(name), name);
   }
   assert.equal((await put(token, 'users/Shape_1', { username: 'Shape_1', email: 'shapes@example.test' })).status, 200);
 });
