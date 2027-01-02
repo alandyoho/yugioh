@@ -77,9 +77,12 @@ class MainDeckDeckConstructor extends Component {
     }
     // The big checkmark shown when a card is added: bounces in, then out.
     checkmark = new Animated.Value(0)
-    animateIcon = () => {
+    hideCheckmark = () => {
         this.checkmark.stopAnimation()
         this.checkmark.setValue(0)
+    }
+    animateIcon = () => {
+        this.hideCheckmark()
         Animated.sequence([
             Animated.delay(200),
             Animated.spring(this.checkmark, { toValue: 1, friction: 4, tension: 80, useNativeDriver: true }),
@@ -399,6 +402,8 @@ class MainDeckDeckConstructor extends Component {
             // A different section (monsters, spells, traps) starts a fresh search: its filters differ.
             const fresh = params.type !== this.searchedType
             this.searchedType = params.type
+            // Closing the search mid-bounce freezes the checkmark where it was: start clean.
+            this.hideCheckmark()
             this.setState({ searchPopupVisible: true, intoSide: !!params.intoSide, cardType: params.type, shaking: false, previewCard: null, ...(fresh ? { filters: EMPTY_FILTERS, filtersOpen: false, filterOptions: null, cards: {}, searched: false, search: "", sort: "relevance" } : {}) })
             if (fresh) this.loadFilterOptions(params.type)
         }
