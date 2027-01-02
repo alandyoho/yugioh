@@ -35,9 +35,10 @@ import { activatesFromHand } from './from-hand.js';
 import { currentStats } from './stats.js';
 import { countersOf, withCounters } from './counters.js';
 import { SUMMON_RESPONSES, resolveSummonResponse, responseUsed, responseUse } from './summon-responses.js';
-import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions, candidates, unpaidTribute, boardNeedsProblem } from './card-actions.js';
+import { effectsUsableFrom, matchesFilter, withoutOne, geminiAsleep, parseActions, candidates, unpaidTribute, boardNeedsProblem, ownNeedsProblem, needsProblem, counterProblem, timingProblem, usedAlready, usedWhileUp } from './card-actions.js';
 import { activationEntryOf } from './negation-reader.js';
 import { handTrapProblem, handTrapLock } from './hand-traps.js';
+import { answerOf } from './quick-answers.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const exists = (c) => !!(c && c.exists);
@@ -495,7 +496,45 @@ export function cannotBeNegated(pending, room) {
 }
 // A monster whose effects your opponent can't answer: Inzektor Crossbow - Zektarrow is equipped to it.
 export const sealedBy = (card, boards) => (card ? boards.flatMap((b) => ((b && b.st) || []).map(cardIn)).find((c) => exists(c) && !c.set && !c.negated && c.name === 'Inzektor Crossbow - Zektarrow' && c.equippedTo && sameCopy(c.equippedTo, card)) || null : null);
+// The effects that answer an activation with something of their own (quick-answers.js): one option each,
+// { key, card, index, from: 'm1' | 'hand' | undefined, entry: null, generic, quick: the effect's place in the card's list }.
+export function quickAnswers({ board, duel, pending, room }) {
+  const out = [];
+  if (!room || !duel || !pending || !pending.board) return out;
+  const mineAt = other(pending.board), me = mineAt === 'hostBoard' ? room.host : room.opponent, theirs = room[pending.board] || {};
+  const links = [pending, ...(pending.chain || [])];
+  const inDamage = !!(duel.pendingAttack && duel.pendingAttack.damageStep);
+  const cardOf = (a) => {
+    const b = a.board === mineAt ? board : room[a.board] || {};
+    const list = a.zone === 'monsters' ? (b.m1 || []).map(cardIn).filter(exists) : a.zone === 'spelltraps' ? (b.st || []).map(cardIn).filter(exists) : a.zone === 'graveyard' ? b.graveyard || [] : [];
+    return list.find((c) => c && copyKey(c) === a.key) || null;
+  };
+  const look = (card, zone, index) => {
+    if (!card || links.some((l) => sameCopy(l, card)) || lockedOut(room, card) || chainProblem(card, pending)) return;
+    parseActions(card).effects.forEach((effect, quick) => {
+      const waits = answerOf(effect);
+      if (!waits || !(effect.from || []).includes(zone) || !!waits.aimed !== !!pending.aimed) return;
+      const self = { side: 'mine', zone, index, id: card.id, ...uidOf(card), card };
+      if (!waits.test(pending, { key: copyKey(card), board: mineAt, cardOf })) return;
+      if (effect.outsideDamage && inDamage) return;
+      if (usedAlready(duel, me, card, effect, self) || usedWhileUp(effect, self) || timingProblem(effect, duel, me, card) || boardNeedsProblem(effect, board, theirs, card) || ownNeedsProblem(effect, board, card, duel, theirs) || needsProblem(effect, board)) return;
+      if (materialsOf(card) < effect.steps.filter((st) => st.do === 'detach').reduce((n, st) => n + (Number(st.n) || 0), 0)) return;
+      if (effect.materialNeeds && !(card.xyzMaterials || []).some((m) => m && matchesFilter(m, effect.materialNeeds.filter))) return;
+      if (counterProblem({ mine: board, theirs, steps: effect.steps, self, turn: duel.turn }) || unpaidTribute({ mine: board, theirs, steps: effect.steps, self, source: card })) return;
+      // Something for it to target, as far as both players can see.
+      const aims = effect.steps.find((st) => st.pick && st.pick.target);
+      if (aims && !candidates({ mine: board, theirs, step: aims, self, source: card }).length) return;
+      out.push({ key: `quick:${zone}:${index}:${card.id}:${quick}`, card, index, ...(zone === 'monsters' ? { from: 'm1' } : zone === 'hand' ? { from: 'hand' } : {}), entry: null, generic: true, quick });
+    });
+  };
+  (board.m1 || []).forEach((slot, i) => { const c = cardIn(slot); if (exists(c) && !c.set && !c.negated && !geminiAsleep(c)) look(c, 'monsters', i); });
+  (board.hand || []).forEach((c, i) => { if (c && /Monster/.test(c.type || '')) look(c, 'hand', i); });
+  if (!pending.monstersOnly) (board.st || []).forEach((slot, i) => { const c = cardIn(slot); if (exists(c) && c.set && /Trap/.test(c.type || '') && !(c.setTurn != null && c.setTurn === duel.turn)) look(c, 'spelltraps', i); });
+  return out;
+}
 export function findActivationResponses(x) {
+  // Asked about its targets: only what waits for them (everything else was asked as it was activated).
+  if (x.pending && x.pending.aimed) return x.pending.sealed ? [] : quickAnswers(x).filter((o) => !((x.pending.shut) || []).includes(copyKey(o.card)));
   // Night Beam: the cards it targets can't answer it (pending.shut).
   const shut = (x.pending && x.pending.shut) || [];
   const out = responsesTo(x).filter((o) => !shut.includes(copyKey(o.card)));
@@ -621,6 +660,7 @@ function responsesTo({ board, duel, pending, room }) {
     if (responseUsed(duel, entry, card, pending)) continue;
     out.push({ key: `m1:${i}:${card.id}`, card, index: i, from: 'm1', entry });
   }
+  for (const o of quickAnswers({ board, duel, pending, room })) if (!out.some((y) => y.generic && !y.from && o.from === undefined && y.index === o.index)) out.push(o);
   return out.sort((a, b) => (a.entry ? 0 : 1) - (b.entry ? 0 : 1));
 }
 
@@ -635,7 +675,8 @@ export function applyActivationWindow(previous, next) {
   if (duel.result || p.turn !== duel.turn) return { ...next, duel: { ...duel, pendingActivation: null } };
   if (was && was.at === p.at) return next;
   if ((Array.isArray(p.chain) && p.chain.length) || p.summon) return next; // applyChainRule
-  if (asksAlways(next, other(p.board)) || findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
+  if ((!p.aimed && asksAlways(next, other(p.board))) || findActivationResponses({ board: next[other(p.board)], duel, pending: p, room: next }).length) return next;
+  if (p.aimed) return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false } } };
   const becomes = dianaira(next, p);
   const ev = duel.event ? [].concat(duel.event) : [];
   return { ...next, duel: { ...duel, pendingActivation: null, activationAnswer: { at: p.at, by: null, negated: false, ...(becomes ? { retarget: becomes.retarget } : {}) }, reveal: revealOf(p), ...(becomes ? { used: [...(duel.used || []).filter((u) => u && (u.duel || u.turn === duel.turn)), becomes.used], event: [...ev, becomes.event] } : {}) } };
@@ -777,7 +818,7 @@ export function linkFor({ option, by, board, turn, under }) {
   return {
     by, board, kind: activationKind(option.card), name: option.card.name, id: option.card.id, ...uidOf(option.card),
     zone: option.from === 'hand' ? 'hand' : option.from === 'graveyard' ? 'graveyard' : option.from === 'm1' ? 'monsters' : 'spelltraps', index: option.index, at: Math.max(Date.now(), (under.at || 0) + 1), turn,
-    response: option.response || option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true, ...(option.choice != null ? { choice: option.choice } : {}), ...(option.paid && option.paid.length ? { paid: option.paid } : {}) } : {}),
+    response: option.response || option.card.name, chain: [...chain, below], ...(option.generic ? { generic: true, ...(option.quick != null ? { quick: option.quick } : {}), ...(option.choice != null ? { choice: option.choice } : {}), ...(option.paid && option.paid.length ? { paid: option.paid } : {}) } : {}),
     ...(readEntryOf(option) ? { readEntry: readEntryOf(option) } : {}),
     ...(option.generic && unanswerable(option.card) ? { sealed: true } : {}),
   };
@@ -995,13 +1036,21 @@ export function applyChainRule(previous, next) {
       if (entry.oncePerTurn && base.zone === 'monsters') used.push(responseUse(base, next.duel.turn));
     }
   }
-  if (!events.length && links.length === 1) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
+  if (!events.length && links.length === 1 && !p.aimed) events.push({ by: next[BOARD_OF[other(p.board)]] || null, kind: 'noActivationResponse' });
   // Which link negated the bottom one: the one right above it.
   const answer = { at: links[0].at, by: links[1] ? (sweep || links[1]).by : null, negated: negated[0], ...(negated[0] ? { name: (sweep || links[1]).response } : {}), ...(reflect && !negated[0] ? { reflect } : {}), ...(retarget && !negated[0] ? { retarget } : {}) };
   // Lightning Punisher, Iris: a Chain of 3 or more links, none with the same name.
   const chainNames = links.map((l) => l.response || l.name);
+  // Which activations were negated, by whom (Van'Dalgyon, Naturia Forest, Tatakawa Knight: moments.js).
+  const stoppers = links.flatMap((l, i) => {
+    const by = negatedAt.has(l.at) && (sweep && sweep.at !== l.at ? sweep : links[i + 1]);
+    if (!by) return [];
+    const src = ['m1', 'st', 'hand', 'graveyard', 'banishedZone'].flatMap((z) => (boards[by.board] && boards[by.board][z]) || []).map(cardIn).find((c) => c && sameCopy(c, by));
+    return [{ by: by.by, with: by.response || by.name, of: l.by, name: l.name, kind: l.kind, ...(by.kind === 'trap' && src && src.race === 'Counter' ? { counterTrap: true } : {}) }];
+  });
+  const noted = stoppers.length ? { lastNegated: { at: p.at, turn: next.duel.turn, links: stoppers } } : {};
   const long = links.length >= 2 ? { longChain: { at: p.at, n: links.length, distinct: new Set(chainNames).size === links.length, main1: next.duel.phase === 'main1' ? next.duel.turn : (next.duel.longChain || {}).main1 || null } } : {};
-  return { ...next, ...boards, duel: { ...next.duel, ...setUp(), ...reveal, ...long, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
+  return { ...next, ...boards, duel: { ...next.duel, ...setUp(), ...reveal, ...long, ...noted, pendingActivation: null, activationAnswer: answer, event: [...before, ...events] } };
 }
 
 // What an attack response does after damage calculation (its modifiers carry afterBattle; top-rules.js adds the entry).

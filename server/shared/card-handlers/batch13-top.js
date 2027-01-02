@@ -114,5 +114,5 @@ export default {
   'Rank-Up-Magic - The Seventh One': { effects: [spell('At the start of your Main Phase 1, if you drew this card for your normal draw and kept it revealed: Special Summon 1 "Number 101" to "Number 107" monster from your Extra Deck or GY, then Xyz Summon the "Number C" monster with the same number, using it as material.', [
     summon(pick(['extraDeck', 'graveyard'], 'mine', { kind: 'monster', frame: 'xyz', numbers: [101, 107], exceptNamed: 'Number C' })), { do: 'choose', pick: pick('monsters', 'mine', { kind: 'monster', frame: 'xyz', numbers: [101, 107] }), sameTarget: true },
     { do: 'move', pick: pick('extraDeck', 'mine', { kind: 'monster', frame: 'xyz', named: 'Number C' }), to: 'field', position: null, rankUp: { by: 1, sameNumber: true }, onto: null }],
-    { whenText: 'if you drew it for your normal draw this turn and kept it revealed', timing: { turn: 'mine', phases: ['main1'] }, limit: { hard: true, per: 'duel', index: 0 } })] },
+    { whenText: 'if you drew it for your normal draw this turn and kept it revealed', ownNeeds: { startOfMain: true }, timing: { turn: 'mine', phases: ['main1'] }, limit: { hard: true, per: 'duel', index: 0 } })] },
 };

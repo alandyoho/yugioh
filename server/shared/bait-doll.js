@@ -10,7 +10,7 @@ export function baited(card, { mine, theirs, duel, user, self = null, mainDeck =
   const onField = parseActions(card).effects.filter((e) => e.from.includes('spelltraps'));
   const stays = !leavesAfterUse(card);
   const usable = (e) => {
-    if (e.trigger || (e.whenText && momentHolds(e.whenText, { mine, theirs, card, turn: duel && duel.turn }) !== true)) return false;
+    if (e.trigger || (e.whenText && momentHolds(e.whenText, { mine, theirs, card, turn: duel && duel.turn, duel, me: user }) !== true)) return false;
     if (timingProblem(e, duel, user, card) || boardNeedsProblem(e, mine, theirs, card) || e.needsDamage) return false;
     return e.steps.filter((s) => s.pick && !s.optional && (s.cost || s.pick.target) && !s.pick.self)
       .every((s) => candidates({ mine, theirs, mainDeck, extraDeck, step: withCount(s, mine, [], 0, null, { theirs, self, turn: duel && duel.turn }), self, source: card }).length > 0);

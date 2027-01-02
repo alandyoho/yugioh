@@ -4,7 +4,7 @@
 //
 //   findMoments(before, after, { me, board, facts }) -> [{ card, effect, self, what, flip? }]
 //       flip: a Set Spell or Trap of yours that has to be turned face-up first
-//   momentHolds(whenText, { mine, theirs, card }) -> true | false | null
+//   momentHolds(whenText, { mine, theirs, card, turn, duel, me }) -> true | false | null
 //       words that describe the board ("if "Harpie Lady" is on the field") rather than something
 //       happening; null when they aren't that
 //   knowsMoment(effect)  whether the app recognises the words at all (tests, and the report)
@@ -18,6 +18,7 @@ import { vassalHit } from './restrictions.js';
 import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy } from './copies.js';
 import { boardNeedsProblem, parseActions, parseWhich, matchesFilter, isEffectMonster } from './card-actions.js';
 import { revivalOf } from './revivals.js';
+import { answerOf } from './quick-answers.js';
 import { newDraw } from './drew.js';
 import { currentStats } from './stats.js';
 import { RESPONSES } from './attack-responses.js';
@@ -34,6 +35,15 @@ const arrivals = (was, now) => { const n = counts(was), seen = new Map(), out = 
 // ---- what happened ----
 // A Chain of 2 or more links that has just resolved (activation-responses.js duel.longChain), or null.
 export const chainResolved = (before, after) => { const c = after && after.duel && after.duel.longChain; const was = before && before.duel && before.duel.longChain; return c && !(was && was.at === c.at) ? c : null; };
+// The activations whose answers are over: the links of a Chain that just resolved, or the one the other
+// player couldn't answer (duel.reveal). [{ by, name, id, uid?, kind, zone }]
+function activationsIn(before, after) {
+  const was = before.duel.pendingActivation, now = after.duel.pendingActivation, shown = after.duel.reveal;
+  const base = (p) => (p.chain && p.chain.length ? p.chain[0] : p);
+  const over = was && !(now && base(now).at === base(was).at) ? [...(was.chain || []), was].filter((l) => !l.aimed && !l.summon) : [];
+  const fresh = shown && !(before.duel.reveal && before.duel.reveal.at === shown.at) && !over.some((l) => l.at === shown.at) && !(now && now.at === shown.at) ? [shown] : [];
+  return [...over, ...fresh];
+}
 export function factsOf(before, after, { me, board }) {
   [before, after] = byCopy(before, after);
   const them = other(board), turn = after.duel.turn;
@@ -87,7 +97,10 @@ export function factsOf(before, after, { me, board }) {
   const stopped = !!finished && fresh.some((l) => /attack (?:was|is) (?:stopped|negated)|(?:stopped|negated) the attack/i.test(l.text || ''));
   const d = newDraw(before.duel, after.duel);
   const drew = d ? { ...d, ids: d.uids || d.ids, side: d.by === me ? 'mine' : 'theirs' } : null;
-  return { chain: chainResolved(before, after), drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: finished && vassalHit(before, them) ? 0 : lp('theirs') }, duel: after.duel, duelWas: before.duel };
+  const acts = activationsIn(before, after);
+  const neg = after.duel.lastNegated, negations = neg && !(before.duel.lastNegated && before.duel.lastNegated.at === neg.at) ? neg.links || [] : [];
+  const paid = after.duel.missedTiming, cost = paid && !(before.duel.missedTiming && before.duel.missedTiming.at === paid.at) ? paid : null;
+  return { chain: chainResolved(before, after), acts, negations, cost, drew, ups, stopped, me, turn, was, now, summons, turned, left, added, declared: attackOf(declared), finished: attackOf(finished), lp: { mine: lp('mine'), theirs: finished && vassalHit(before, them) ? 0 : lp('theirs') }, duel: after.duel, duelWas: before.duel };
 }
 
 // ---- which cards the words mean ----
@@ -130,6 +143,9 @@ const SELF = [
   // Battlin' Boxer Lead Yoke; Number C102, once none are left.
   [/^(?:an Xyz Material is detached from this card|the last Xyz Material is detached from this card)$/i, (m, x) => { const n = (x.card.xyzMaterials || []).length; return materialsBefore(x) > n && (!/last/i.test(m[0]) || !n) ? x : null; }],
   [/^the battle position of this card is changed$/i, (m, x) => (x.zone === 'monsters' && (x.f.turned.some((t) => t.side === 'mine' && t.index === x.index && sameCopy(t.card, x.card)) || arrived(x, ['flip'])) ? x : null)],
+  // Shore Knight; Tanngnjostr.
+  [/^the battle position of this face-up card on the field is changed$/i, (m, x) => (x.zone === 'monsters' && x.f.turned.some((t) => t.side === 'mine' && t.index === x.index && sameCopy(t.card, x.card)) ? x : null)],
+  [/^this Defense Position card on the field is changed to face-up Attack Position$/i, (m, x) => (x.zone === 'monsters' && (x.f.turned.some((t) => t.side === 'mine' && t.index === x.index && t.to === 'attack' && sameCopy(t.card, x.card)) || (arrived(x, ['flip']) && !x.card.defensePosition)) ? x : null)],
   [/^(?:this card|it) is Normal Summoned or flipped face-up$/i, (m, x) => arrived(x, ['normal', 'flip']) || flippedByBattle(x)],
   [/^this face-up card on the field returns to the hand$/i, (m, x) => (x.zone === 'hand' && x.f.added.some((a) => a.side === 'mine' && a.index === x.index && sameCopy(a.card, x.card) && a.field && !(a.field.c || {}).set) ? x : null)],
   [/^this card is Flip or Special Summoned$/i, (m, x) => arrived(x, ['flip', 'special'])],
@@ -336,6 +352,23 @@ const searchedBy = (x, side) => {
   const ids = x.f.added.filter((a) => a.side === side && a.card.addedFrom && a.card.addedFrom.zone === 'deck' && a.card.addedFrom.turn === x.f.turn && !hasIt([...drawn], a.card)).map((a) => copyKey(a.card));
   return ids.length ? { cards: ids } : null;
 };
+// Piercing damage one of your monsters of that kind just did (Roaring Earth, Drill Synchron, Spiral Spear Strike).
+const pierced = (x, filter) => {
+  const a = x.f.finished;
+  if (!a || !a.mine || a.direct || x.f.stopped || x.f.lp.theirs >= 0) return null;
+  const by = monstersOf(x.f.was.mine).find((y) => isIt(y.c, a.attackerId)), to = monstersOf(x.f.was.theirs).find((y) => isIt(y.c, a.targetId));
+  return by && to && (to.c.set || to.c.defensePosition) && matchesFilter(by.c, filter) ? { damage: -x.f.lp.theirs } : null;
+};
+const PIERCERS = { 'Roaring Earth': { race: 'Beast' }, 'Drill Synchron': { race: 'Warrior' } };
+// Face-up monsters that left the field for a Deck, where nobody sees them: no longer on any board.
+const grewOf = (f, side) => (Number((f.now[side] || {}).deckCount) || 0) > (Number((f.was[side] || {}).deckCount) || 0);
+const deckGrew = (f) => grewOf(f, 'mine') || grewOf(f, 'theirs');
+const intoDecks = (x, side) => {
+  if (!grewOf(x.f, side)) return [];
+  const seen = ['mine', 'theirs'].flatMap((s) => { const b = x.f.now[s] || {}; return [...fieldCards(b).map((y) => y.c), ...['graveyard', 'banishedZone', 'hand'].flatMap((z) => b[z] || [])]; }).filter(Boolean);
+  return monstersOf(x.f.was[side]).filter((y) => !y.c.isToken && !/Fusion|Synchro|XYZ/i.test(y.c.type || '') && !seen.some((c) => sameCopy(c, y.c) || (c.xyzMaterials || []).some((k) => sameCopy(k, y.c))));
+};
+const windUp = (x, name, except) => x.f.acts.some((a) => a.kind === 'monster' && String(a.name || '').includes(name) && a.name !== except);
 const outsideDamage = (x) => !(x.f.duel.pendingAttack && x.f.duel.pendingAttack.damageStep);
 const OTHERS = [
   // Before the general wordings below, which would match them first: the Reactors, Trojan Blast, Lancer Archfiend.
@@ -678,6 +711,28 @@ const OTHERS = [
   // Tragedy, and Raigeki-like changes.
   [/^a face-up Attack Position monster your opponent controls is changed to face-up Defense Position$/i, (m, x) => { const t = x.f.turned.find((y) => y.side === 'theirs' && y.to === 'defense'); return t ? about(t) : null; }],
   [/^an Equip Card(?: equipped to this card)? is sent to (?:your|the) (?:GY|Graveyard)(?: while equipped to this card)?$/i, (m, x) => { const l = x.f.left.find((y) => y.field && y.field.row === 'st' && y.zone === 'graveyard' && y.side === 'mine' && y.field.c.equippedTo && sameCopy(y.field.c.equippedTo, x.card)); return l ? goneAbout(l) : null; }],
+  // Divine Wind of Mist Valley; Altitude Knight.
+  [/^an? ([A-Z]+) monster you control returns to the hand$/, (m, x) => (x.f.added.some((a) => a.field && a.field.row === 'm1' && a.field.s === 'mine' && !a.field.c.set && a.field.c.attribute === m[1]) ? true : null)],
+  [/^another monster on the field returns to the hand or Main Deck$/i, (m, x) => (x.f.added.some((a) => a.field && a.field.row === 'm1' && !sameCopy(a.card, x.card)) || ['mine', 'theirs'].some((s) => intoDecks(x, s).length) ? true : null)],
+  // Vampire Kingdom; Chain Ignition.
+  [/^a card is sent from your opponent's Deck to the (?:GY|Graveyard)$/i, (m, x) => (x.f.left.some((y) => y.side === 'theirs' && y.zone === 'graveyard' && y.fromDeck) ? true : null)],
+  [/^a monster your opponent controls is destroyed by your opponent's card effect$/i, (m, x) => (x.f.left.some((y) => lostMonster(y) && y.destroyed && !y.battle && y.field.s === 'theirs' && y.byOpponent) ? true : null)],
+  [/^you inflict battle damage to your opponent with this effect$/i, (m, x) => (PIERCERS[x.card.name] ? pierced(x, PIERCERS[x.card.name]) : null)],
+  [/^"([^"]+)" inflicts battle damage with this effect$/i, (m, x) => pierced(x, { names: [m[1]] })],
+  // Mecha Phantom Beast Harrliard: a cost of something else (duel.missedTiming, written with the cost).
+  [/^a monster you control is Tributed to activate a card or effect other than this card's$/i, (m, x) => { const c = x.f.cost; return c && (c.tributed || []).length && !(c.source && isIt(x.card, c.source.uid ?? c.source.id)) && monstersOf(x.f.was.mine).some((y) => hasIt(c.tributed, y.c)) ? true : null; }],
+  // Tatakawa Knight; Van'Dalgyon; Naturia Forest, Genex Ally Reliever (duel.lastNegated).
+  [/^the activation of your Spell\/Trap Card is negated by your opponent's card effect$/i, (m, x) => (x.f.negations.some((n) => n.of === x.f.me && n.by !== x.f.me && n.kind !== 'monster') ? true : null)],
+  [/^you negated? the activation of (?:an opponent's Spell\/Trap Card ?, or opponent's monster effect ?, with a (Counter Trap) Card|a card your opponent controls|your opponent's card or effect)$/i, (m, x) => (x.f.negations.some((n) => n.by === x.f.me && n.of !== x.f.me && (!m[1] || n.counterTrap)) ? true : null)],
+  // Wind-Up Magician, Wind-Up Factory: either player's.
+  [/^(?:the|an) effect of an? "([^"]+)" monster is activated(?:, except "([^"]+)")?$/i, (m, x) => (windUp(x, m[1], m[2]) ? true : null)],
+  // Tualatin: the monsters there when the Battle Phase began (duel.did.battleStart), all destroyed by battle.
+  [/^it is your opponent's Battle Phase, a monster you controlled at the start of this Battle Phase was just destroyed, and all monsters you controlled at the start of this Battle Phase have now been destroyed by battle and sent to the GY$/i, (m, x) => {
+    const d = x.f.duel, keys = ((d.did && d.did.turn === d.turn && d.did.battleStart) || {})[x.f.me] || [];
+    if (d.phase !== 'battle' || d.turnPlayer === x.f.me || keys.length < 2 || !x.f.left.some((y) => y.battle && y.zone === 'graveyard' && hasIt(keys, y.card))) return null;
+    const dead = ['mine', 'theirs'].flatMap((s) => (x.f.now[s] || {}).graveyard || []).filter((c) => c && (x.f.left.some((y) => y.battle && sameCopy(y.card, c)) || (c.left && c.left.turn === d.turn && c.left.battle)));
+    return keys.every((k) => dead.some((c) => isIt(c, k))) ? true : null;
+  }],
 ];
 // "while they control 3 or more Attack Position monsters", "while you have no cards in your hand and
 // this card is in your Graveyard": conditions on the board as it is now.
@@ -722,9 +777,24 @@ const HOLDS = [
   [/^your Life Points are at least (\d+) lower than your opponent's$/i, (m, b) => Number(b.theirs.lifePoints) - Number(b.mine.lifePoints) >= Number(m[1])],
   [/^you have (\d+) "([^"]+)" cards with different names on the field or in your graveyard$/i, (m, b) => new Set([...fieldCards(b.mine).filter((y) => !y.c.set).map((y) => y.c), ...(b.mine.graveyard || [])].filter((c) => c && String(c.name).includes(m[2])).map((c) => c.name)).size >= Number(m[1])],
   [/^(\d+) or more face-up "([^"]+)" monsters you control were destroyed this turn$/i, (m, b) => ['graveyard', 'banishedZone', 'hand'].flatMap((z) => b.mine[z] || []).filter((c) => c && String(c.name).includes(m[2]) && c.left && c.left.turn === b.turn && c.left.from === 'field' && c.left.faceUp && (c.left.battle || c.destroyedTurn === b.turn)).length >= Number(m[1])],
+  // Greed Grado: by battle, or by a card of yours.
+  [/^you destroyed a face-up Synchro Monster controlled by your opponent this turn, either by battle or by a card effect$/i, (m, b) => ['theirs', 'mine'].flatMap((s) => [...(b[s].graveyard || []), ...(b[s].banishedZone || [])]).some((c) => c && /Synchro/i.test(c.type || '') && c.left && c.left.turn === b.turn && c.left.from === 'field' && c.left.faceUp && (!c.user || !b.me || c.user !== b.me)
+    && (c.left.battle || ((c.destroyedTurn === true || c.destroyedTurn === b.turn) && (!b.me || c.left.by === b.me))))],
+  // What you did this turn (duel.did): Justice of Prophecy; Naturia Hydrangea; The Seventh One.
+  [/^you have activated a "Spellbook" Spell Card this turn$/i, (m, b) => (didNow(b) ? !!didNow(b).spellbookSpell : null)],
+  [/^the effect of a "Naturia" monster you control was activated during this turn$/i, (m, b) => (didNow(b) ? !!didNow(b).naturiaEffect : null)],
+  [/^you drew it for your normal draw this turn and kept it revealed$/i, (m, b) => (didNow(b) && b.card ? (didNow(b).normalDraw || []).some((k) => isIt(b.card, k)) : null)],
+  [/^you have a Spellcaster monster on your field or in your graveyard$/i, (m, b) => monstersOf(b.mine).some((y) => !y.c.set && y.c.race === 'Spellcaster') || (b.mine.graveyard || []).some((c) => c && isMonster(c) && c.race === 'Spellcaster')],
+  // Steelswarm Longhorn; Pyrotech Mech - Shiryu; Majiosheldon; Brotherhood of the Fire Fist - Caribou.
+  [/^this card was Tribute Summoned by Tributing a "([^"]+)" monster$/i, (m, b) => !!b.card && (b.card.tributes || []).some((t) => String((t && t.name) || '').includes(m[1]))],
+  [/^this card was Tribute Summoned with 1 Tribute$/i, (m, b) => !!b.card && !b.card.specialSummoned && (b.card.tributes || []).length === 1],
+  [/^this card was Tributed for a Tribute Summon, and this is your next Standby Phase$/i, (m, b) => { const l = b.card && b.card.tributedTurn; return l != null && b.turn > l && b.turn <= l + 2; }],
+  [/^this card was sent to the Graveyard for the Synchro Summon of a "([^"]+)" monster$/i, (m, b) => !!b.card && b.card.usedAsMaterial === 'synchro' && String((b.card.materialFor || {}).name || '').includes(m[1])],
   // "When this card is activated": it's being used because it just was.
   [/^this card (?:is activated|resolves)$/i, () => true],
 ];
+// What this player did this turn, or null when the caller didn't say who is asking.
+const didNow = (b) => (b.duel && b.me ? (b.duel.did && b.duel.did.turn === b.duel.turn && b.duel.did[b.me]) || {} : null);
 const bare = (t) => String(t || '').trim().replace(/\s*\(choose that (?:monster|card)\)$/i, '').replace(/^(?:if|when)\s+/i, '').replace(/\s+/g, ' ').replace(/\s*,$/, '').trim();
 export function momentHolds(whenText, boards) {
   const t = bare(whenText);
@@ -760,7 +830,7 @@ export function watcherOf(whenText) {
   }
   return null;
 }
-export const knowsMoment = (effect) => !!(effect && effect.whenText && (watcherOf(effect.whenText) || HOLDS.some(([re]) => re.test(bare(effect.whenText)))));
+export const knowsMoment = (effect) => !!(effect && effect.whenText && (watcherOf(effect.whenText) || answerOf(effect) || HOLDS.some(([re]) => re.test(bare(effect.whenText)))));
 
 // Trojan Blast: a monster that was on your field is now on theirs.
 // The opponent has a newly Set Spell or Trap Card (Blood Mefist).
@@ -789,7 +859,7 @@ export function findMoments(before, after, { me, board }) {
   const intoDeck = fieldCards(f.was.mine).filter(({ c, row }) => row === 'm1' && !c.set && !c.isToken && /returned from the field to your Deck/i.test(c.desc || '')
     && !['mine', 'theirs'].some((s) => { const b = f.now[s] || {}; return [...fieldCards(b).map((y) => y.c), ...['graveyard', 'banishedZone', 'hand'].flatMap((z) => b[z] || [])].some((y) => y && (sameCopy(y, c) || (y.xyzMaterials || []).some((k) => sameCopy(k, c)))); }));
   const backInExtra = backInExtraDeck(f);
-  if (!intoDeck.length && !backInExtra.length && !f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.chain && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
+  if (!intoDeck.length && !backInExtra.length && !f.summons.length && !f.turned.length && !f.left.length && !f.added.length && !f.declared && !f.finished && !f.ups.length && !f.acts.length && !f.negations.length && !f.cost && !deckGrew(f) && !f.chain && !f.drew && !f.lp.mine && !f.lp.theirs && !tookMine(f) && !setByThem(f.was, f.now)) return [];
   const found = [];
   const now = f.now.mine;
   const places = [];
@@ -800,6 +870,7 @@ export function findMoments(before, after, { me, board }) {
   for (const { c, index } of intoDeck) places.push({ card: c, zone: 'deck', index });
   for (const l of backInExtra) places.push({ card: l.card, zone: 'deck', index: l.index, backInExtra: l });
   for (const p of places) {
+    if (p.zone === 'graveyard' && p.card.muted) continue; // Evilswarm Obliviwisp
     if (!p.card.desc || (p.card.user && p.card.user !== me && !(p.card.exists && p.card.controlTaken)) || (p.card.negated && p.card.exists)) continue;
     // A Set monster has no effects to offer; a Set Spell or Trap can be activated from the turn after it was Set.
     if (p.set && (p.zone === 'monsters' || (p.card.setTurn != null && p.card.setTurn === f.turn) || (p.card.race !== 'Quick-Play' && !/Trap/.test(p.card.type || '')))) continue;

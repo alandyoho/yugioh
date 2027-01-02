@@ -19,8 +19,10 @@ export default {
     destroy(pick('monsters', 'mine', { ...UP, named: 'Scrap' }, { target: true })), stats(all('monsters', 'mine', { ...UP, named: 'Scrap' }), 1000, 0, 'turn')])] },
   'Reckoned Power': { effects: [spell('Reveal 1 "Iron Core of Koa\'ki Meiru" in your hand; destroy all face-down Spell and Trap Cards your opponent controls.', [
     { do: 'choose', pick: pick('hand', 'mine', IRON_CORE), cost: true, reveal: true }, destroy(all('spelltraps', 'theirs', { kind: 'spelltrap', faceDown: true }))])] },
-  'Photon Trident': some('Target 1 face-up "Photon" monster you control', [
+  'Photon Trident': some(['Target 1 face-up "Photon" monster you control', 'When it inflicts Battle Damage'], [
     spell('Target 1 face-up "Photon" monster you control; until the End Phase, it gains 700 ATK, and it inflicts piercing battle damage.', [
       stats(pick('monsters', 'mine', { ...UP, named: 'Photon' }, { target: true }), 700, 0, 'turn'),
-      { do: 'mark', pick: pick('monsters', 'mine', UP), sameTarget: true, set: { pierceTurn: 'turn' }, say: 'It inflicts piercing battle damage this turn' }])]),
+      { do: 'mark', pick: pick('monsters', 'mine', UP), sameTarget: true, set: { pierceTurn: 'turn', watchedBy: 'self', watchedTurn: 'turn' }, say: 'It inflicts piercing battle damage this turn' }]),
+    // From the graveyard by then.
+    spell('When it inflicts Battle Damage to your opponent this turn: You can target 1 Spell/Trap Card on the field; destroy that target.', [destroy(pick('spelltraps', 'either', { kind: 'card' }, { target: true }))], { from: ['graveyard'], whenText: 'when the monster selected by this card inflicts battle damage to your opponent this turn' })]),
 };

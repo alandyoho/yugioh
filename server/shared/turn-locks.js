@@ -21,6 +21,7 @@ import { lastingLockProblems } from './lasting-rules.js';
 import { topLockProblems } from './top-rules.js';
 import { parseWhich, matchesFilter, parseActions } from './card-actions.js';
 import { summonsIn } from './summon-responses.js';
+import { newDraw } from './drew.js';
 
 const cardIn = (slot) => (slot && slot.card ? slot.card : slot) || null;
 const on = (slot) => { const c = cardIn(slot); return c && c.exists ? c : null; };
@@ -388,11 +389,20 @@ export function applyTurnRecord(previous, next) {
     }
   }
   if (duel.phase === 'battle' && duel.turnPlayer) mine(duel.turnPlayer).battle = true;
+  // Tualatin: the defending player's monsters as the Battle Phase begins.
+  if (duel.phase === 'battle' && (previous.duel.phase !== 'battle' || previous.duel.turn !== turn)) {
+    for (const b of BOARDS) if (who[b] && who[b] !== duel.turnPlayer) did.battleStart = { [who[b]]: ((next[b] && next[b].m1) || []).map(on).filter(Boolean).map(copyKey) };
+  }
+  // Rank-Up-Magic - The Seventh One: what was drawn for the normal draw.
+  const draw = newDraw(previous.duel, duel);
+  if (draw && draw.how === 'normal' && draw.turn === turn && draw.by) mine(draw.by).normalDraw = draw.uids || draw.ids || [];
   // The other player couldn't answer it: the server has let it resolve already (duel.reveal).
   const shown = duel.reveal && (!previous.duel.reveal || previous.duel.reveal.at !== duel.reveal.at) ? duel.reveal : null;
   const pa = duel.pendingActivation || shown;
-  if (pa && (!previous.duel.pendingActivation || previous.duel.pendingActivation.at !== pa.at) && pa.by) {
+  if (pa && (!previous.duel.pendingActivation || previous.duel.pendingActivation.at !== pa.at) && pa.by && !pa.aimed) {
     const board = BOARDS.find((b) => who[b] === pa.by);
+    // Naturia Hydrangea: the effect of a "Naturia" monster on its player's field.
+    if (pa.kind === 'monster' && pa.zone === 'monsters' && String(pa.name || '').includes('Naturia')) mine(pa.by).naturiaEffect = true;
     activated(findCard(next, pa.id) || { name: pa.name, id: pa.id }, pa.by, board, !!pa.mayAttack);
     // Scrap Shark, Spellstone Sorcerer Karood (top-rules.js): the last activation, only while one is face-up.
     if (BOARDS.some((b) => (next[b].m1 || []).map(on).some((c) => c && !c.set && ['Scrap Shark', 'Spellstone Sorcerer Karood'].includes(c.name)) || (next[b].st || []).map(on).some((c) => c && !c.set && ['Powersink Stone', 'Doppelganger'].includes(c.name)))) did.lastUse = { by: pa.by, at: pa.at, kind: pa.kind, id: pa.uid || pa.id };

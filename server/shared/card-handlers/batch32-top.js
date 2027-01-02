@@ -36,7 +36,7 @@ export default {
   'Fiber Jar': some('FLIP: Each player shuffles all cards from their hand', [effect('FLIP: Each player shuffles all cards from their hand, field, and Graveyard into the Deck, then draws 5 cards.', [
     move(all(['hand', ...FIELD, GY], 'either', CARD), 'deck'), { do: 'draw', n: 5 }, { do: 'drawTheirs', n: 5 }], { trigger: 'flip' })]),
   'Legacy Hunter': some(['When this card attacks a face-down Defense Position monster', 'Their Deck is then shuffled'], [effect('When this card attacks a face-down Defense Position monster and destroys it by battle: Your opponent returns 1 random card from their hand to their Deck.', [
-    move(pick('hand', 'theirs', CARD, { random: true }), 'deck')], { trigger: 'battleKill', selfAttacked: true, whenText: 'if the monster it attacked was face-down' })]),
+    move(pick('hand', 'theirs', CARD, { random: true }), 'deck')], { trigger: 'battleKill', selfAttacked: true, targetFaceDown: true })]),
   'Mind Haxorz': some('Pay 500 Life Points; look at your opponent', [spell("Pay 500 Life Points; look at your opponent's hand and all Set cards on their side of the field.", [lp('me', -500, cost), { do: 'look' }, { do: 'look', setCards: true, setMonsters: true }])]),
   Patroid: some('Once per turn, during your Main Phase, you can look at 1 face-down', [effect('Once per turn, during your Main Phase, you can look at 1 face-down card your opponent controls.', [peek], { ...once(), ...MAIN })]),
   'Patrol Robo': some('During your Standby Phase: You can look at 1 face-down', [effect('During your Standby Phase: You can look at 1 face-down card your opponent controls.', [peek], { trigger: 'phase', phase: 'standby', turn: 'mine' })]),

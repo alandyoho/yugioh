@@ -16,7 +16,7 @@ import { sameCopy, uidOf, copyKey, isIt, hasIt, byCopy, switchedSides } from './
 import { triggeredEffects, matchesFilter, asSpellTrap, boardNeedsProblem, handNeedsProblem, ownNeedsProblem, paidLastTurn, isEffectMonster } from './card-actions.js';
 import { RESPONSES, firstDirect, firstDirectNow } from './attack-responses.js';
 import { currentStats } from './stats.js';
-import { findMoments } from './moments.js';
+import { findMoments, momentHolds } from './moments.js';
 import { followUpEffect, AFTER_BATTLE } from './activation-responses.js';
 import { counterRules, lpRules, fought } from './counters.js';
 import { upkeepOf } from './upkeep.js';
@@ -182,7 +182,10 @@ export function findTriggers(before, after, { me, board }) {
   // The boards read are yours: a card there under another name is a monster you took or were given.
   const mine = (card) => !card.user || card.user === me || !!(card.exists && card.controlTaken);
   const add = (card, trigger, self, what, test = () => true) => {
+    if (card.muted && self && self.zone === 'graveyard') return; // Evilswarm Obliviwisp
     for (const effect of triggeredEffects(card, trigger)) {
+      // A condition in words that isn't so (Justice of Prophecy, The Grand Spellbook Tower).
+      if (effect.whenText && momentHolds(effect.whenText, { mine: after[board], theirs: after[other], card, turn: after.duel.turn, duel: after.duel, me }) === false) continue;
       // Artifact Scythe: "... during your opponent's turn:" only then.
       if (effect.theirTurn && after.duel.turnPlayer === me) continue;
       // Gadjiltron Dragon: only if that monster was Tributed for it; Mystletainn: only from the hand.
@@ -517,7 +520,7 @@ export function findTriggers(before, after, { me, board }) {
   // Red-Eyes Zombie Dragon: only for a monster of its Type (effect.battledRace). Brain Golem: a LIGHT
   // monster; Alien Hunter: one with an A-Counter.
   const killFits = (dead) => (e) => (!e.battledRace || String(dead.race || '').toLowerCase() === e.battledRace.toLowerCase())
-    && (!e.battledAttribute || dead.attribute === e.battledAttribute) && (!e.battledACounter || (!!dead.aCounter && Number(dead.counters) > 0));
+    && (!e.battledAttribute || dead.attribute === e.battledAttribute) && (!e.targetFaceDown || !!dead.set || (dead.flippedTurn != null && dead.flippedTurn === after.duel.turn)) && (!e.battledACounter || (!!dead.aCounter && Number(dead.counters) > 0));
 
   // Destroyed a monster by battle: your attack's target went to its owner's graveyard and your
   // attacker is still on the field.

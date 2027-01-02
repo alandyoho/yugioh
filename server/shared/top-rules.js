@@ -550,7 +550,7 @@ export function applyTopEvents(previous, next, writer) {
   if (payer && (tantrum || spellToll(previous, payer))) {
     const paid = duel.tolls && duel.tolls.turn === duel.turn ? duel.tolls.cards : [];
     const wasUp = (c) => fieldOf(previous, payer).some((x) => !x.c.set && sameCopy(x.c, c)), p = duel.pendingActivation;
-    const announced = p && p.by === writer && p.kind === 'spell' && p.at !== (previous.duel.pendingActivation || {}).at;
+    const announced = p && !p.aimed && p.by === writer && p.kind === 'spell' && p.at !== (previous.duel.pendingActivation || {}).at;
     const played = fieldOf(next, payer).filter(({ c, row }) => row === 'st' && /Spell/.test(c.type || '') && !wasUp(c) && !paid.includes(copyKey(c)) && (!c.set || (announced && sameCopy(c, p)))).map((x) => x.c);
     if (played.length) {
       const wind = spellToll(previous, payer), names = played.map((c) => c.name).join(', ');

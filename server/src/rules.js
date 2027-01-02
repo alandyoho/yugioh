@@ -33,6 +33,8 @@ import { applyLocks } from '../shared/lockdown.js';
 import { applyUpkeepRule } from '../shared/upkeep.js';
 import { applyTopEvents, applyTopRules, topAtEnd } from '../shared/top-rules.js';
 import { applyActivationWindow, applyChainRule } from '../shared/activation-responses.js';
+// Marks a card keeps only while it's in the graveyard (revivals.js applyLeftStamps).
+const GRAVE_ONLY = ['usedAsMaterial', 'muted', 'tributedTurn'];
 
 const BOARDS = ['hostBoard', 'guestBoard'];
 export const FIELD_ZONE = 6; // index of the Field Zone in a board's "st" row
@@ -411,13 +413,13 @@ export function applyLeftFieldRule(next) {
       const goes = (c) => (pile === 'hand' && c.handLevel != null && next.duel && c.handLevel === next.duel.turn ? FIELD_ONLY.filter((k) => !HAND_LEVEL.includes(k))
         // How it got there this turn (card.left, revivals.js) stays until the turn ends: "During the End Phase, if this card was sent ... this turn".
         : c.left && next.duel && c.left.turn === next.duel.turn && c.left.to === (pile === 'graveyard' ? 'graveyard' : pile === 'banishedZone' ? 'banished' : null) ? FIELD_ONLY.filter((k) => k !== 'left') : FIELD_ONLY);
-      const onlyThere = (c) => c && (goes(c).some((k) => c[k] != null) || (pile !== 'graveyard' && c.usedAsMaterial != null));
+      const onlyThere = (c) => c && (goes(c).some((k) => c[k] != null) || (pile !== 'graveyard' && GRAVE_ONLY.some((k) => c[k] != null)));
       if (!Array.isArray(list) || !list.some(onlyThere)) continue;
       out = { ...out, [board]: { ...out[board], [pile]: list.map((c) => {
         if (!onlyThere(c)) return c;
         const rest = { ...c };
         for (const k of goes(c)) delete rest[k];
-        if (pile !== 'graveyard') delete rest.usedAsMaterial;
+        if (pile !== 'graveyard') for (const k of GRAVE_ONLY) delete rest[k];
         return rest;
       }) } };
     }
