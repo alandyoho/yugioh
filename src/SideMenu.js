@@ -57,7 +57,7 @@ export default class CustomSideMenu extends Component {
                     </TouchableOpacity>
                     <View style={styles.divider} />
                     {this.renderRow({ icon: "users", label: "Friends", onPress: () => this.choose(this.props.toggleFriendsPopup) })}
-                    {this.renderRow({ icon: "book-open", label: "Tutorial", onPress: () => this.choose(() => this.props.navigation.navigate("TutorialPage")) })}
+                    {this.renderRow({ icon: "book-open", label: "Duel-lingo", onPress: () => this.choose(() => this.props.navigation.navigate("TutorialPage")) })}
                     {this.renderRow({ icon: "settings", label: "Preferences", onPress: () => this.choose(this.props.toggleSettingsPopup) })}
                     <View style={{ flex: 1 }} />
                     <View style={styles.divider} />

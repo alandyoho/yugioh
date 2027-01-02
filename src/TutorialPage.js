@@ -180,7 +180,7 @@ function TutorialPage({ navigation, user }) {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
             <Icon name="chevron-left" size={28} color={colors.accent} />
           </TouchableOpacity>
-          <Text style={styles.heading}>Tutorial</Text>
+          <Text style={styles.heading}>Duel-lingo</Text>
           <Text style={styles.count}>{done ? `${done.filter((id) => LESSONS.some((l) => l.id === id)).length} of ${LESSONS.length}` : ''}</Text>
         </View>
         {done && review ? <ReviewCard review={review} onPress={() => setAsking(true)} /> : null}

@@ -11,7 +11,7 @@ export const BADGE_FILTERS = [
 const GROUPS = [
   { title: 'Earned in duels', has: (b) => !b.type && !b.unit && !b.kept },
   { title: 'Decks and friends', has: (b) => !!b.kept },
-  { title: 'Tutorial', has: (b) => !!b.unit },
+  { title: 'Duel-lingo', has: (b) => !!b.unit },
   { title: 'Monster Types', has: (b) => !!b.type },
 ];
 
