@@ -154,7 +154,9 @@ export function createWrites({ db, dataDir, now = Date.now, log = console, engin
     //   by      the player whose change it is; fields: what they sent
     //   told    parts the answer tells them about (a draw answers the new hand)
     //   code    the app's code (read above); route: which kind of request it came by
-    save(host, previous, next, { by = null, fields = {}, seen = null, app = 1, told = [], code = null, route = null } = {}) {
+    //   who     the account that asked, when it isn't `by` (someone joining; a rematch): only for
+    //           what is written down about the change (evidence.js)
+    save(host, previous, next, { by = null, fields = {}, seen = null, app = 1, told = [], code = null, route = null, who = null } = {}) {
       const rev = (Number(previous && previous.rev) || 0) + 1;
       const { engine: _, ...rest } = next, on = engine();
       const saved = { ...rest, rev, v: ROOM_FORMAT, ...(on.length ? { engine: on } : {}) };
@@ -191,7 +193,7 @@ export function createWrites({ db, dataDir, now = Date.now, log = console, engin
         parts[part] = [...(parts[part] || []), { rev, at, by: mine ? by : null, knows: mine ? by : null, was: before[part] }].slice(-6);
       }
       // (Not a change to the quiet parts alone: a screen saying it is still there, every few seconds.)
-      if (evidence && (changed.length || !previous)) evidence.wrote(host, previous, saved, { by, code: by ? code : null, route, parts: changed.sort() });
+      if (evidence && (changed.length || !previous)) evidence.wrote(host, previous, saved, { by: by || who, code: by || who ? code : null, route, parts: changed.sort() });
       return saved;
     },
     forget(host) { history.delete(host); },

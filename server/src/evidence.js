@@ -15,25 +15,47 @@
 //                    itself. Tokens come and go. Checked against the boards and both stored Decks.
 //   Errors           data/server-errors.jsonl: anything that went wrong on the server that wasn't an
 //                    answer to a request: where, the room, who (as host or guest), their app's
-//                    code, and the stack.
+//                    code, and the stack (without this computer's folders).
+//
+// A room is named after its host, so these do hold that name; when an account is deleted,
+// forgetPlayer takes out everything about its rooms, from the table and from both files.
 //
 // Both files are turned over at MAX_FILE (one older copy kept, .1). Read them with
 // scripts/evidence.js.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { copiesIn } from '../shared/copies.js';
 
 // The shape of a saved room. Raise it when a change means an older room must be read differently;
 // writes.js stamps it on every save (room.v), so a room says which shape it was last saved in.
 export const ROOM_FORMAT = 1;
 
-export const KEEP_WRITES_MS = 30 * 24 * 3600_000;
+export const KEEP_WRITES_MS = 14 * 24 * 3600_000;
 const PRUNE_EVERY_MS = 3600_000;
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_PARTS = 40;
 // How long a copy may be missing or in two places before it is written down (see cards below).
 export const SETTLE_MS = 60_000;
 const RECENT = 100;
+const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// A line of a stack or a message without this computer's folders: the server's own files as
+// src/..., anything else under the home folder as ~/...
+export function withoutFolders(text, { root = SERVER_DIR, home = os.homedir() } = {}) {
+  let out = String(text);
+  for (const [dir, to] of [[root, ''], [home, '~/']]) {
+    if (!dir || dir === '/') continue;
+    const d = dir.replace(/\/+$/, '');
+    out = out.split(`file://${d}/`).join(to).split(`${d}/`).join(to);
+  }
+  return out;
+}
+// A part of a room, as it is written down: a plain name, or '?' (a phone chooses the names).
+const partName = (p) => (typeof p === 'string' && /^[\w.$~-]{1,48}$/.test(p) ? p : '?');
+// A room is the host's name, or that name and ~N for another room of theirs.
+const roomOf = (name) => (room) => typeof room === 'string' && (room === name || room.startsWith(`${name}~`));
 
 // What a phone may say of its own code: short and plain, or nothing.
 export const codeOf = (v) => (typeof v === 'string' && /^[\w .:+-]{1,48}$/.test(v) ? v : null);
@@ -64,10 +86,11 @@ export function census(room, decks = {}) {
   }
   return found;
 }
-export function createEvidence({ db, dataDir, now = Date.now, log = console } = {}) {
+// now: the clock; read each time, so a test that holds Date.now holds this too.
+export function createEvidence({ db, dataDir, now = () => Date.now(), log = console } = {}) {
   const dir = dataDir && dataDir !== ':memory:' ? dataDir : null;
   const files = { cards: dir && path.join(dir, 'card-problems.jsonl'), errors: dir && path.join(dir, 'server-errors.jsonl') };
-  const recent = { cards: [], errors: [] };
+  const recent = { cards: [], errors: [] }; // the latest of each, for tests and a quick look
   const keep = (kind, entry) => {
     recent[kind].push(entry);
     if (recent[kind].length > RECENT) recent[kind].shift();
@@ -78,15 +101,36 @@ export function createEvidence({ db, dataDir, now = Date.now, log = console } = 
       fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
     } catch (err) { log.error?.(`Could not write to ${path.basename(file)}:`, err.message); }
   };
-  const safely = (what, fn) => { try { return fn(); } catch (err) { try { log.error?.(`Could not ${what}:`, err.message); } catch { /* nothing more to do */ } return null; } };
+  // Nothing here may stop a move. One exception: SQLite undoes a whole transaction by itself on
+  // some errors (a full disk). Then the room's change is already gone, and the caller must hear
+  // of it, or what it does next would be saved without the change it belongs to.
+  const safely = (what, fn) => {
+    const inside = db.raw.isTransaction === true;
+    try { return fn(); } catch (err) {
+      try { log.error?.(`Could not ${what}:`, err.message); } catch { /* nothing more to do */ }
+      if (inside && db.raw.isTransaction === false) throw err;
+      return null;
+    }
+  };
+  // The lines of a file (and its older copy) without those about a room.
+  const without = (file, gone) => {
+    for (const f of [file, `${file}.1`]) {
+      if (!f || !fs.existsSync(f)) continue;
+      const lines = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean);
+      const kept = lines.filter((l) => { try { return !gone(JSON.parse(l).room); } catch { return true; } });
+      if (kept.length !== lines.length) fs.writeFileSync(f, kept.length ? `${kept.join('\n')}\n` : '');
+    }
+  };
 
   db.raw.exec('CREATE TABLE IF NOT EXISTS room_writes (room TEXT NOT NULL, rev INTEGER NOT NULL, at INTEGER NOT NULL, who TEXT, role TEXT NOT NULL, code TEXT, route TEXT, parts TEXT NOT NULL)');
   db.raw.exec('CREATE INDEX IF NOT EXISTS room_writes_room ON room_writes (room, rev)');
   db.raw.exec('CREATE INDEX IF NOT EXISTS room_writes_at ON room_writes (at)');
+  db.raw.exec('CREATE INDEX IF NOT EXISTS room_writes_who ON room_writes (who)');
   const insert = db.raw.prepare('INSERT INTO room_writes (room, rev, at, who, role, code, route, parts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   const prune = db.raw.prepare('DELETE FROM room_writes WHERE at < ?');
-  const select = db.raw.prepare('SELECT room, rev, at, who, role, code, route, parts FROM room_writes WHERE room = ? ORDER BY rev DESC, at DESC LIMIT ?');
-  const forget = db.raw.prepare('DELETE FROM room_writes WHERE room = ?');
+  const select = db.raw.prepare('SELECT room, rev, at, who, role, code, route, parts FROM room_writes WHERE room = ? ORDER BY rowid DESC LIMIT ?');
+  // Their rooms: the name itself, and name~N (GLOB, since _ and % are letters a name may hold).
+  const forget = db.raw.prepare('DELETE FROM room_writes WHERE room = ? OR room GLOB ?');
   const forgetWho = db.raw.prepare('DELETE FROM room_writes WHERE who = ?');
   let prunedAt = -Infinity;
 
@@ -101,7 +145,8 @@ export function createEvidence({ db, dataDir, now = Date.now, log = console } = 
       safely('note a change to a room', () => {
         const at = now();
         if (at - prunedAt > PRUNE_EVERY_MS || at < prunedAt) { prunedAt = at; prune.run(at - KEEP_WRITES_MS); }
-        const listed = parts.length > MAX_PARTS ? [...parts.slice(0, MAX_PARTS), `+${parts.length - MAX_PARTS}`] : parts;
+        const named = [...new Set(parts.map(partName))];
+        const listed = named.length > MAX_PARTS ? [...named.slice(0, MAX_PARTS), `+${named.length - MAX_PARTS}`] : named;
         insert.run(host, Number(saved && saved.rev) || 0, at, by || null, roleOf(saved && saved.host ? saved : previous, by), codeOf(code), route, listed.join(' '));
         if (by && codeOf(code)) lastCode.set(host, { ...(lastCode.get(host) || {}), [by]: codeOf(code) });
         lastWrite.set(host, { rev: Number(saved && saved.rev) || 0, by: by || null, route, parts: listed });
@@ -109,7 +154,7 @@ export function createEvidence({ db, dataDir, now = Date.now, log = console } = 
         if (lastCode.size > 400) lastCode.delete(lastCode.keys().next().value);
       });
     },
-    // The changes to a room, newest first: [{ rev, at, who, role, code, route, parts: [...] }].
+    // The changes to a room, newest first (as they were written: a room opened again starts at 1): [{ rev, at, who, role, code, route, parts: [...] }].
     writesOf(host, limit = 200) {
       return select.all(host, Math.max(1, Math.min(2000, limit))).map((r) => ({ ...r, parts: r.parts ? r.parts.split(' ') : [] }));
     },
@@ -117,8 +162,11 @@ export function createEvidence({ db, dataDir, now = Date.now, log = console } = 
     //   decks  { host: stored Deck, guest: stored Deck }, as they are now
     // A card taken from a Deck is nowhere until the screen's next change puts it down, and one
     // put back is in both places until then: a problem is only written down once it has lasted
-    // (SETTLE_MS, the turn passing, or the duel ending), with the change it began at. If it
-    // mends itself afterwards, a second line says so. Returns the lines written now.
+    // (SETTLE_MS, or the turn passing), with the change it began at. One that began at a Deck
+    // request waits for the turn: the screen may hold the card while it asks the player
+    // something, for as long as they take. A duel ending, a player leaving or the room closing
+    // is no reason by itself: what is still young then is dropped. If a problem mends itself
+    // after it was written down, a second line says so. Returns the lines written now.
     cards(host, room, decks, { closing = false } = {}) {
       return safely('check the cards of a duel', () => {
         const was = counts.get(host);
@@ -136,10 +184,13 @@ export function createEvidence({ db, dataDir, now = Date.now, log = console } = 
           if (news.length) log.warn?.(`Cards: ${news.filter((e) => e.kind === 'doubled').length} doubled, ${news.filter((e) => e.kind === 'lost').length} lost in ${host}'s room (data/card-problems.jsonl)`);
           return written;
         };
-        // The duel is over, another began, or a player changed: what was still open is written down as it stood.
-        if (was && (!same || closing)) for (const open of was.open.values()) if (!open.written) write(open, { why: closing ? 'the room closed' : 'the duel ended' });
+        // The room closed, another duel began, or a player changed: what had lasted is written
+        // down as it stood; a card that was only on its way is not.
+        if (was && (!same || closing)) {
+          for (const open of was.open.values()) if (!open.written && (at - open.since.at >= SETTLE_MS || open.since.turn !== was.turn)) write(open, { why: closing ? 'the room closed' : 'the duel ended' });
+        }
         if (!duel || closing) { counts.delete(host); return told(); }
-        const state = same ? was : { startedAt, host: room.host, opponent: room.opponent, known: new Map(), open: new Map() };
+        const state = same ? was : { startedAt, host: room.host, opponent: room.opponent, known: new Map(), open: new Map(), first: true };
         counts.delete(host); counts.set(host, state);
         if (counts.size > 400) counts.delete(counts.keys().next().value);
         const found = census(room, decks);
@@ -157,10 +208,16 @@ export function createEvidence({ db, dataDir, now = Date.now, log = console } = 
           if (open.written) write(open, { mended: true, after: at - open.since.at });
           state.open.delete(key);
         }
-        for (const [key, p] of now_) if (!state.open.has(key)) state.open.set(key, { ...p, duel: startedAt, since, written: false });
+        // The first look at a duel (it began, or the server started again in the middle of it):
+        // what is wrong then was so before, and no change can be named for it.
+        const began = state.first ? { at, rev: room.rev ?? null, turn: duel.turn ?? null, phase: duel.phase ?? null, by: null, code: null, route: null, parts: [], unknown: 'already so when the server first looked' } : since;
+        for (const [key, p] of now_) if (!state.open.has(key)) state.open.set(key, { ...p, duel: startedAt, since: began, written: false });
+        state.first = false;
+        state.turn = duel.turn ?? null;
         for (const open of state.open.values()) {
           if (open.written) continue;
-          const why = duel.result ? 'the duel ended' : (duel.turn ?? null) !== open.since.turn ? 'the turn passed' : at - open.since.at >= SETTLE_MS ? 'it lasted' : null;
+          const held = /^deck\b/.test(open.since.route || '');
+          const why = (duel.turn ?? null) !== open.since.turn ? 'the turn passed' : !held && at - open.since.at >= SETTLE_MS ? 'it lasted' : null;
           if (!why) continue;
           open.written = true;
           write(open, { why, rev: room.rev ?? null });
@@ -172,10 +229,10 @@ export function createEvidence({ db, dataDir, now = Date.now, log = console } = 
     //   where  'PATCH /db/rooms', 'card rules', 'uncaught'; room, who, code: when known
     error(err, { where = null, room = null, who = null, code = null, ...more } = {}) {
       return safely('note an error', () => {
-        const stack = String((err && err.stack) || err).split('\n').slice(0, 8).map((l) => l.trim().replace(/\(?file:\/\/\S*?\/server\//, '(').slice(0, 200));
-        // Who as host or guest, not by name: the file is kept longer than an account may be.
+        const stack = withoutFolders(String((err && err.stack) || err)).split('\n').slice(0, 8).map((l) => l.trim().slice(0, 200));
+        // Who as host or guest, not by name.
         const doc = room ? safely('read the room', () => db.getDocument('rooms', room)) : null;
-        const entry = { at: now(), where, room, by: who ? roleOf(doc, who) : null, code: codeOf(code) || (room && who && (lastCode.get(room) || {})[who]) || null, message: String((err && err.message) || err).slice(0, 300), stack, ...more };
+        const entry = { at: now(), where, room, by: who ? roleOf(doc, who) : null, code: codeOf(code) || (room && who && (lastCode.get(room) || {})[who]) || null, message: withoutFolders(String((err && err.message) || err)).slice(0, 300), stack, ...more };
         keep('errors', entry);
         return entry;
       });
@@ -183,9 +240,21 @@ export function createEvidence({ db, dataDir, now = Date.now, log = console } = 
     // A room that is gone: what was counted for it. (What was written down of its changes stays
     // until it is old: a problem is often looked into after the room has closed.)
     forgetCards(host) { this.cards(host, null, {}, { closing: true }); lastCode.delete(host); lastWrite.delete(host); },
-    // A player who deleted their account: their changes, and those to the rooms that went with it.
+    // A player who deleted their account: their changes, and everything about their rooms (a
+    // room is named after its host), those closed earlier too: from the table and both files.
     forgetPlayer(name, rooms = []) {
-      safely('forget a player', () => { forgetWho.run(name); for (const room of rooms) { forget.run(room); counts.delete(room); lastCode.delete(room); } });
+      if (!name || typeof name !== 'string') return;
+      const theirs = roomOf(name);
+      safely('forget a player', () => {
+        forgetWho.run(name);
+        forget.run(name, `${name.replace(/[[*?]/g, '[$&]')}~*`);
+        for (const room of rooms) forget.run(room, room);
+        for (const map of [counts, lastCode, lastWrite]) for (const room of [...map.keys()]) if (theirs(room) || rooms.includes(room)) map.delete(room);
+        for (const kind of ['cards', 'errors']) {
+          recent[kind] = recent[kind].filter((e) => !theirs(e.room));
+          if (files[kind]) without(files[kind], theirs);
+        }
+      });
     },
   };
 }

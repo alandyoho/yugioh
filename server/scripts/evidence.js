@@ -9,8 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDatabase } from '../src/db.js';
-import { createEvidence } from '../src/evidence.js';
+import { DatabaseSync } from 'node:sqlite';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export function readEvidence({ dataDir, room = null, last = 20 }) {
@@ -20,8 +19,12 @@ export function readEvidence({ dataDir, room = null, last = 20 }) {
   const of = (list) => list.filter((e) => !room || e.room === room).slice(-last);
   const out = { cards: of(lines('card-problems')), errors: of(lines('server-errors')), writes: [] };
   if (room && fs.existsSync(path.join(dataDir, 'yugioh.sqlite'))) {
-    const db = openDatabase(path.join(dataDir, 'yugioh.sqlite'));
-    try { out.writes = createEvidence({ db, dataDir: ':memory:' }).writesOf(room, last).reverse(); } finally { db.close(); }
+    // Read only: it must not wait on the running server, nor make a table in a database that has none yet.
+    const db = new DatabaseSync(path.join(dataDir, 'yugioh.sqlite'), { readOnly: true });
+    try {
+      out.writes = db.prepare('SELECT room, rev, at, who, role, code, route, parts FROM room_writes WHERE room = ? ORDER BY rowid DESC LIMIT ?').all(room, Math.max(1, Math.min(2000, last)))
+        .map((r) => ({ ...r, parts: r.parts ? r.parts.split(' ') : [] })).reverse();
+    } catch (err) { if (!/no such table/.test(err.message)) throw err; } finally { db.close(); }
   }
   return out;
 }

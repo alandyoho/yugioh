@@ -508,6 +508,12 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
   const tellNames = () => { const message = namesMessage(); for (const ws of connected) if (ws.readyState === ws.OPEN) { try { ws.send(message); } catch { /* that connection is going away */ } } };
 
   // The signed-in account's own profile by username, or a 403.
+  // Which request an error came from, without what names a player: '/db/rooms', '/duel/action',
+  // and only '/friends' of /friends/<name>/decks.
+  const whereOf = (req) => {
+    const [, first = '', second = ''] = String(req.url || '').split('?')[0].split('/');
+    return `${req.method} /${first}${['db', 'duel', 'bot', 'auth', 'engine'].includes(first) && second ? `/${second}` : ''}`.slice(0, 80);
+  };
   const ownProfile = (me, username) => {
     const profile = typeof username === 'string' && username ? db.getDocument('users', username) : null;
     if (!profile || profile.email !== me.email) throw new HttpError(403, "That isn't your account", 'permission-denied');
@@ -950,7 +956,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       if (room.opponent) throw new HttpError(409, 'Your room already has an opponent', 'already-exists');
       if (running(bots.get(roomId))) return send(res, 200, { ok: true, alreadyRunning: true });
       if (!botFree()) throw new HttpError(409, `The practice bot is already in ${MAX_BOTS} duels. Try again in a few minutes.`, 'resource-exhausted');
-      db.transaction(() => writes.save(roomId, room, { ...room, botLevel: level }, { route: 'bot invite' }));
+      db.transaction(() => writes.save(roomId, room, { ...room, botLevel: level }, { who: username, route: 'bot invite' }));
       notify('rooms', roomId);
       launchBot(roomId, `http://127.0.0.1:${req.socket.localPort}`);
       log.log(`Started the practice bot (${level}) in room ${roomId}`);
@@ -968,7 +974,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const out = db.transaction(() => {
           const previous = db.getDocument('rooms', host);
           const result = applyRematch(previous, username, { first });
-          writes.save(host, previous, result.room, { route: 'rematch' });
+          writes.save(host, previous, result.room, { who: username, route: 'rematch' });
           return result;
         });
         notify('rooms', host);
@@ -991,7 +997,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
           const previous = db.getDocument('rooms', host);
           const room = applyDrawRequest(previous, username, action, { botName: practiceBotName() });
           if (room !== previous) {
-            writes.save(host, previous, room, { by: username, route: 'rematch' });
+            writes.save(host, previous, room, { by: username, route: 'draw offer' });
             recordReplay(db, host, previous, room);
             keepDuel(host, previous, room, username);
           }
@@ -1017,7 +1023,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
         const turn = db.transaction(() => {
           const previous = db.getDocument('rooms', host);
           const out = applyNudge(previous, username, { botName: practiceBotName(), roomId: host });
-          writes.save(host, previous, out.room, { by: username, route: 'draw offer' });
+          writes.save(host, previous, out.room, { by: username, route: 'nudge' });
           return out.turn;
         });
         notify('rooms', host);
@@ -1378,7 +1384,9 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
             if (collection === 'users' && previous && (next.decks || []).length < (previous.decks || []).length) milestones.record(id);
             if (collection === 'rooms') next = settle(id, next);
             if (collection === 'rooms') {
-              next = writes.save(id, previous, next, { by: writer, ...write, fields: req.method === 'PUT' ? body.data : body.fields, route: req.method === 'PUT' ? 'set' : 'update' });
+              // For what is written down: someone joining, or opening the room, is not yet one of its players.
+              const asked = writer || [next.host, next.opponent].find((name) => typeof name === 'string' && name && sameEmail((db.getDocument('users', name) || {}).email, me.email)) || null;
+              next = writes.save(id, previous, next, { by: writer, who: asked, ...write, fields: req.method === 'PUT' ? body.data : body.fields, route: req.method === 'PUT' ? 'set' : 'update' });
               writes.remember(me.email, write.id);
               const before = beforeLeaving(previous, next);
               recordReplay(db, id, before, next);
@@ -1560,7 +1568,7 @@ export function createServer({ dataDir, log = console, fetchImpl = fetch, startB
       const hungUp = !known && err?.code === 'ECONNRESET' && req.aborted && !res.headersSent;
       if (hungUp) return res.destroy();
       if (!known) log.error(err);
-      if (!known) evidence.error(err, { where: `${req.method} ${String(req.url || '').split('?')[0].split('/').slice(0, 3).join('/')}`.slice(0, 80), ...(req.about || {}) });
+      if (!known) evidence.error(err, { where: whereOf(req), ...(req.about || {}) });
       if (!res.headersSent) {
         send(res, known ? err.status : 500, { error: { code: err.code || (err.status === 404 ? 'not-found' : 'error'), message: known ? err.message : 'Internal server error' } });
       } else {

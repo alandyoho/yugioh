@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from '../src/server.js';
-import { census, codeOf, createEvidence, ROOM_FORMAT } from '../src/evidence.js';
+import { census, codeOf, createEvidence, withoutFolders, KEEP_WRITES_MS, ROOM_FORMAT } from '../src/evidence.js';
 import { openDatabase } from '../src/db.js';
 import { readEvidence } from '../scripts/evidence.js';
 
@@ -84,15 +84,63 @@ test('a copy that is lost or doubled is written down once it has lasted, not whi
   // Lost, and the duel ends or the room closes first.
   t += 1000; assert.deepEqual(check(at({ hostBoard: { ...start().hostBoard, hand: [], graveyard: [card(1), card(2)] } }, { turn: 3 })).map((e) => e.mended), [true]);
   t += 1000; assert.deepEqual(check(at({ hostBoard: { ...start().hostBoard, hand: [], graveyard: [card(2)] } }, { turn: 3 })), []);
-  t += 1000; assert.deepEqual(check(at({ hostBoard: { ...start().hostBoard, hand: [], graveyard: [card(2)] } }, { turn: 3, result: { winner: 'yugi' } })).map((e) => [e.name, e.why]), [['Card 1', 'the duel ended']]);
+  // A result is no reason by itself (a card may be on its way when the other player surrenders)...
+  t += 1000; assert.deepEqual(check(at({ hostBoard: { ...start().hostBoard, hand: [], graveyard: [card(2)] } }, { turn: 3, result: { winner: 'yugi' } })), []);
+  // ...it is written down when it has lasted, as in a duel still going.
+  t += 61_000; assert.deepEqual(check(at({ hostBoard: { ...start().hostBoard, hand: [], graveyard: [card(2)] } }, { turn: 3, result: { winner: 'yugi' } })).map((e) => [e.name, e.why]), [['Card 1', 'it lasted']]);
   // Another duel starts its own count: what the last one held isn't missing from it.
   t += 1000; assert.deepEqual(check(at({}, { startedAt: 2 })), []);
+  // A card on its way when the room closes is dropped; one that has lasted is written down.
   t += 1000; assert.deepEqual(check(at(hand(card(1)), { startedAt: 2 }), decks), []);
+  ev.forgetCards('yugi');
+  assert.equal(ev.recent.cards.filter((e) => !e.mended).length, 3);
+  t += 1000; assert.deepEqual(check(at({}, { startedAt: 3 })), []);
+  t += 1000; assert.deepEqual(check(at(hand(card(1)), { startedAt: 3 }), decks), []);
+  t += 61_000;
   ev.forgetCards('yugi');
   assert.deepEqual(ev.recent.cards.at(-1).why, 'the room closed');
   assert.equal(ev.recent.cards.filter((e) => !e.mended).length, 4);
   assert.equal(said.filter((l) => /^Cards: /.test(l)).length, 4);
   assert.ok(!JSON.stringify(ev.recent.cards).includes('kaiba'), 'no names: host or guest');
+});
+
+test('a card the screen holds while it asks something, a player leaving, and the first look at a duel', () => {
+  let t = 1000, rev = 0;
+  const ev = createEvidence({ db: openDatabase(':memory:'), dataDir: ':memory:', now: () => t, log: {} });
+  const decks = { host: stored(10), guest: stored(50) };
+  const less = { ...decks, host: { ...decks.host, mainDeck: decks.host.mainDeck.slice(1) } };
+  const at = (o = {}, duel = {}) => ({ ...start(), ...o, rev: ++rev, duel: { ...start().duel, ...duel } });
+  const check = (room, d = decks, route = 'update', parts = ['hostBoard.hand']) => { ev.wrote('yugi', null, room, { by: 'yugi', code: 'b56 built-in', route, parts }); return ev.cards('yugi', room, d); };
+  const hand = (...cards) => ({ hostBoard: { ...start().hostBoard, hand: cards } });
+  assert.deepEqual(check(at()), []);
+  // Taken from the Deck, and the screen asks where to put it: over a minute, with the room saved meanwhile.
+  t += 500; assert.deepEqual(check(at(), less, 'deck take'), []);
+  t += 70_000; assert.deepEqual(check(at(), less, 'update', ['duel.log']), []);
+  t += 5_000; assert.deepEqual(check(at(hand(card(1), card(2), card(10))), less), []);
+  // Taken and never put down: said when the turn passes.
+  t += 500; assert.deepEqual(check(at(hand(card(1), card(2), card(10))), { ...less, host: { ...less.host, mainDeck: less.host.mainDeck.slice(1) } }, 'deck take'), []);
+  t += 70_000; assert.deepEqual(check(at(hand(card(1), card(2), card(10))), { ...less, host: { ...less.host, mainDeck: less.host.mainDeck.slice(1) } }, 'update', ['duel.turn'])
+    .map((e) => [e.name, e.why, e.since.route]), []);
+  t += 500;
+  assert.deepEqual(check(at(hand(card(1), card(2), card(10)), { turn: 3 }), { ...less, host: { ...less.host, mainDeck: less.host.mainDeck.slice(1) } }, 'update', ['duel.turn'])
+    .map((e) => [e.name, e.why, e.since.route]), [['Card 11', 'the turn passed', 'deck take']]);
+  // The guest leaves with a card on its way: the count starts again, and nothing is said of it.
+  t += 500; assert.deepEqual(check(at(hand(card(1), card(2)), { turn: 3 }), decks).map((e) => [e.name, e.mended]), [['Card 11', true]]);
+  const before = ev.recent.cards.length;
+  t += 500; assert.deepEqual(check(at(hand(card(2)), { turn: 3 }), decks), []);
+  t += 500; assert.deepEqual(check(at({ ...hand(card(2)), opponent: null }, { turn: 3 }), decks), []);
+  assert.equal(ev.recent.cards.length, before);
+
+  // The server starts again in the middle of a duel (or a duel begins with a card in two places):
+  // what is wrong at the first look is written down without naming a change for it.
+  const again = createEvidence({ db: openDatabase(':memory:'), dataDir: ':memory:', now: () => t, log: {} });
+  const twice = at({ hostBoard: { ...start().hostBoard, hand: [card(1), card(2)], graveyard: [card(2)] } }, { turn: 5 });
+  again.wrote('yugi', null, twice, { by: 'kaiba', code: 'b56 built-in', route: 'update', parts: ['duel.phase'] });
+  assert.deepEqual(again.cards('yugi', twice, decks), []);
+  t += 61_000;
+  const [line] = again.cards('yugi', { ...twice, rev: ++rev }, decks);
+  assert.deepEqual([line.kind, line.name, line.why], ['doubled', 'Card 2', 'it lasted']);
+  assert.deepEqual([line.since.by, line.since.route, line.since.parts, line.since.unknown], [null, null, [], 'already so when the server first looked']);
 });
 
 test("what a phone may say of its code", () => {
@@ -119,6 +167,7 @@ async function serve(dataDir = ':memory:') {
   app.db.putDocument('duelDecks', 'yugi~yugi', stored(10));
   app.db.putDocument('duelDecks', 'yugi~kaiba', stored(50));
   const patch = (who, fields, _write) => call(who, 'PATCH', '/db/rooms/yugi', { fields, ...(_write ? { _write } : {}) });
+  app.base = `http://127.0.0.1:${port}`;
   return { app, call, patch, said, room: () => app.db.getDocument('rooms', 'yugi') };
 }
 let n = 0;
@@ -147,6 +196,133 @@ test('every change: who made it, with which code, and what it changed; the room 
     app.evidence.forgetPlayer('kaiba', []);
     assert.deepEqual(app.evidence.writesOf('yugi').map((r) => r.who), ['yugi']);
   } finally { await app.close(); }
+});
+
+test('the other requests that change a room are written down under the player who asked, each by its name', async () => {
+  const { app, call, room } = await serve();
+  try {
+    app.db.putDocument('users', 'joey', { username: 'joey', email: 'joey@example.com' });
+    const joey = (await call(null, 'POST', '/auth/signup', { email: 'joey@example.com', password: 'secret123' })).body.token;
+    const as = async (token, method, url, body) => { const r = await fetch(`${app.base}${url}`, { method, headers: { 'Content-Type': 'application/json', Connection: 'close', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }); return r.status; };
+    // Joining: not yet a player of the room, so the rules see no writer, but the line names them.
+    app.db.putDocument('rooms', 'yugi', { ...room(), opponent: null, duel: null });
+    assert.equal(await as(joey, 'PATCH', '/db/rooms/yugi', { fields: { opponent: 'joey' }, _write: w('b56 built-in') }), 200);
+    assert.deepEqual(app.evidence.writesOf('yugi', 1).map((r) => [r.who, r.role, r.code, r.route]), [['joey', 'guest', 'b56 built-in', 'update']]);
+    app.db.putDocument('rooms', 'yugi', { ...start(), rev: room().rev });
+    assert.equal((await call('kaiba', 'POST', '/duel/draw', { host: 'yugi', username: 'kaiba', action: 'offer' })).status, 200);
+    assert.equal((await call('yugi', 'POST', '/duel/draw', { host: 'yugi', username: 'yugi', action: 'decline' })).status, 200);
+    assert.equal((await call('kaiba', 'POST', '/duel/nudge', { host: 'yugi', username: 'kaiba' })).status, 200);
+    assert.equal((await call('kaiba', 'PATCH', '/db/rooms/yugi', { fields: { 'duel.surrender': 'kaiba' }, _write: w('b56 built-in') })).status, 200);
+    assert.equal((await call('kaiba', 'POST', '/duel/rematch', { host: 'yugi', username: 'kaiba' })).status, 200);
+    const rows = app.evidence.writesOf('yugi', 5).reverse().map((r) => [r.who, r.role, r.route]);
+    assert.deepEqual(rows, [['kaiba', 'guest', 'draw offer'], ['yugi', 'host', 'draw offer'], ['kaiba', 'guest', 'nudge'], ['kaiba', 'guest', 'update'], ['kaiba', 'guest', 'rematch']]);
+  } finally { await app.close(); }
+});
+
+test('what is kept of a change is bounded, and read in the order it was written', () => {
+  let t = 1_000_000;
+  const db = openDatabase(':memory:');
+  const ev = createEvidence({ db, dataDir: ':memory:', now: () => t, log: {} });
+  // A phone chooses the names of the parts it writes: only plain ones are kept, and not many.
+  const junk = Array.from({ length: 60 }, (_, i) => `junk.${i} ${'x y '.repeat(5000)}`);
+  ev.wrote('yugi', null, { host: 'yugi', rev: 1 }, { by: 'yugi', route: 'update', parts: ['duel.phase', ...junk, 'hostBoard.hand'] });
+  assert.deepEqual(ev.writesOf('yugi')[0].parts, ['duel.phase', '?', 'hostBoard.hand']);
+  ev.wrote('yugi', null, { host: 'yugi', rev: 2 }, { by: 'yugi', route: 'update', parts: Array.from({ length: 90 }, (_, i) => `part${i}`) });
+  assert.equal(ev.writesOf('yugi')[0].parts.length, 41);
+  assert.equal(ev.writesOf('yugi')[0].parts.at(-1), '+50');
+  assert.ok(db.raw.prepare('SELECT max(length(parts)) AS n FROM room_writes').get().n < 2500);
+  // The host leaves and opens the room again: it starts at 1 again, and its changes are still the latest.
+  for (let rev = 3; rev <= 50; rev += 1) ev.wrote('yugi', null, { host: 'yugi', rev }, { by: 'yugi', route: 'old', parts: ['duel.phase'] });
+  ev.forgetCards('yugi');
+  for (let rev = 1; rev <= 5; rev += 1) { t += 1000; ev.wrote('yugi', null, { host: 'yugi', rev }, { by: 'yugi', route: 'new', parts: ['duel.phase'] }); }
+  assert.deepEqual(ev.writesOf('yugi', 5).map((r) => [r.route, r.rev]), [['new', 5], ['new', 4], ['new', 3], ['new', 2], ['new', 1]]);
+  // Old lines go.
+  t += KEEP_WRITES_MS + 3600_001;
+  ev.wrote('kaiba', null, { host: 'kaiba', rev: 1 }, { by: 'kaiba', route: 'update', parts: ['duel.phase'] });
+  assert.deepEqual(ev.writesOf('yugi'), []);
+  // Finding a player's lines does not read the whole table.
+  assert.match(db.raw.prepare('EXPLAIN QUERY PLAN DELETE FROM room_writes WHERE who = ?').all('yugi').map((r) => r.detail).join(' '), /room_writes_who/);
+  db.close();
+});
+
+test('a deleted account leaves nothing: its lines, its rooms (closed ones too), in the table and in both files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'evidence-'));
+  let t = 1000;
+  const db = openDatabase(':memory:');
+  try {
+    const ev = createEvidence({ db, dataDir: dir, now: () => t, log: {} });
+    const lose = (room) => {
+      const r = { ...start(), host: room.split('~')[0], rev: 1 };
+      ev.cards(room, r, {});
+      t += 1000; ev.cards(room, { ...r, rev: 2, hostBoard: { ...r.hostBoard, hand: [card(2)] } }, {});
+      t += 61_000; ev.cards(room, { ...r, rev: 3, hostBoard: { ...r.hostBoard, hand: [card(2)] } }, {});
+    };
+    for (const room of ['yugi', 'yugi~2', 'yugioh', 'y_gi', 'kaiba']) {
+      ev.wrote(room, null, { host: room.split('~')[0], opponent: 'joey', rev: 1 }, { by: 'joey', route: 'update', parts: ['duel.phase'] });
+      lose(room);
+      ev.error(new Error('broke'), { where: 'PATCH /db/rooms', room, who: 'joey' });
+    }
+    ev.wrote('kaiba', null, { host: 'kaiba', opponent: 'yugi', rev: 2 }, { by: 'yugi', route: 'update', parts: ['duel.phase'] });
+    // An older copy of a file, and a line that is not JSON.
+    fs.copyFileSync(path.join(dir, 'card-problems.jsonl'), path.join(dir, 'card-problems.jsonl.1'));
+    fs.appendFileSync(path.join(dir, 'server-errors.jsonl'), 'not json\n');
+    // yugi closed both rooms before deleting the account: none is listed.
+    ev.forgetPlayer('yugi', []);
+    const left = db.raw.prepare('SELECT room, who FROM room_writes ORDER BY rowid').all().map((r) => `${r.room}:${r.who}`);
+    assert.deepEqual(left, ['yugioh:joey', 'y_gi:joey', 'kaiba:joey']);
+    for (const f of ['card-problems.jsonl', 'card-problems.jsonl.1', 'server-errors.jsonl']) {
+      const text = fs.readFileSync(path.join(dir, f), 'utf8');
+      assert.ok(!/"room":"yugi(~2)?"/.test(text), `${f} still names the room`);
+      for (const other of ['yugioh', 'y_gi', 'kaiba']) assert.ok(text.includes(`"room":"${other}"`), `${f} keeps ${other}`);
+    }
+    assert.ok(fs.readFileSync(path.join(dir, 'server-errors.jsonl'), 'utf8').includes('not json'));
+    assert.deepEqual([...new Set(ev.recent.cards.map((e) => e.room))], ['yugioh', 'y_gi', 'kaiba']);
+    assert.deepEqual([...new Set(ev.recent.errors.map((e) => e.room))], ['yugioh', 'y_gi', 'kaiba']);
+    // A name with the letters a pattern gives a meaning to.
+    ev.wrote('a*b~2', null, { host: 'a*b', rev: 1 }, { by: 'joey', route: 'update', parts: ['duel.phase'] });
+    ev.wrote('axxb~2', null, { host: 'axxb', rev: 1 }, { by: 'joey', route: 'update', parts: ['duel.phase'] });
+    ev.forgetPlayer('a*b', []);
+    assert.deepEqual(ev.writesOf('a*b~2'), []);
+    assert.equal(ev.writesOf('axxb~2').length, 1);
+    ev.forgetPlayer('', []); ev.forgetPlayer(null, []);
+    assert.equal(ev.writesOf('kaiba').length, 1);
+  } finally { db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("an error's stack and message are kept without this computer's folders", () => {
+  const at = { root: '/home/alan/yugioh-server', home: '/home/alan' };
+  assert.equal(withoutFolders('at save (file:///home/alan/yugioh-server/src/writes.js:10:5)', at), 'at save (src/writes.js:10:5)');
+  assert.equal(withoutFolders('at file:///home/alan/yugioh-server/src/server.js:1:1', at), 'at src/server.js:1:1');
+  assert.equal(withoutFolders('at Module._compile (/home/alan/yugioh-server/node_modules/ws/lib/x.js:1:1)', at), 'at Module._compile (node_modules/ws/lib/x.js:1:1)');
+  assert.equal(withoutFolders("ENOENT: no such file or directory, open '/home/alan/other/mail.json'", at), "ENOENT: no such file or directory, open '~/other/mail.json'");
+  assert.equal(withoutFolders('at run (node:internal/process/task_queues:105:5)', at), 'at run (node:internal/process/task_queues:105:5)');
+  assert.equal(withoutFolders('x /home/alan/a', { root: '/', home: '' }), 'x /home/alan/a');
+  // As the server uses it: its own frames start at src/.
+  const ev = createEvidence({ db: openDatabase(':memory:'), dataDir: ':memory:', log: {} });
+  const e = ev.error(new Error(`could not read ${path.join(os.homedir(), 'secret', 'mail.json')}`), { where: 'test' });
+  assert.ok(!JSON.stringify(e).includes(os.homedir()), 'no home folder');
+  assert.ok(e.stack.some((l) => /\(?test\/evidence\.test\.js:\d+/.test(l) && !l.includes('file://')), e.stack.join(' | '));
+});
+
+test('a change that cannot be written down stops nothing, unless the database undid the whole move', () => {
+  const said = [];
+  const db = openDatabase(':memory:');
+  const ev = createEvidence({ db, dataDir: ':memory:', log: { error: (...a) => said.push(a.join(' ')) } });
+  db.raw.exec('DROP TABLE room_writes');
+  // Outside a transaction, and inside one that is still open afterwards: the move goes on.
+  ev.wrote('yugi', null, { host: 'yugi', rev: 1 }, { by: 'yugi', parts: ['duel.phase'] });
+  db.transaction(() => { ev.wrote('yugi', null, { host: 'yugi', rev: 2 }, { by: 'yugi', parts: ['duel.phase'] }); db.putDocument('rooms', 'yugi', { host: 'yugi', rev: 2 }); });
+  assert.equal(db.getDocument('rooms', 'yugi').rev, 2);
+  assert.equal(said.length, 2);
+  // SQLite ended the transaction by itself (as on a full disk): the caller hears of it.
+  assert.throws(() => db.transaction(() => {
+    const real = db.raw.prepare;
+    db.raw.exec('ROLLBACK');
+    ev.wrote('yugi', null, { host: 'yugi', rev: 3 }, { by: 'yugi', parts: ['duel.phase'] });
+    db.putDocument('rooms', 'yugi', { host: 'yugi', rev: 3 });
+    return real;
+  }));
+  db.close();
 });
 
 test('over the network: the change that loses a card still goes through, and is written down when the turn passes', async () => {
