@@ -1,4 +1,5 @@
 // Effects of cards used as Synchro Material, and effects Xyz Monsters gain from a material (batch39).
+import { loadLibrary, NO_LIBRARY } from './support/library.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,8 +25,7 @@ const io = { turnPlayer: 'yugi', draw: async () => mon('Drawn', { exists: false 
 const play = (card, effect, mine, theirs, self) => runEffect({ card, effect, mine, theirs, self: { card, side: 'mine', id: card.id, ...self }, me: 'yugi', opponent: 'joey', io, decks: { mainDeck: [], extraDeck: [] }, turn: 3 });
 const synchro = (used, more = {}) => mon('Made', { type: 'Synchro Monster', frameType: 'synchro', race: 'Dragon', atk: 2000, specialSummoned: true, materialsUsed: [{ id: 1, name: used, atk: 0 }], ...more });
 
-const LIBRARY = new URL('../data/card-library/cards.json', import.meta.url);
-const library = fs.existsSync(LIBRARY) && (() => { const l = JSON.parse(fs.readFileSync(LIBRARY, 'utf8')); return Array.isArray(l) ? l : l.cards || Object.values(l); })();
+const library = loadLibrary();
 const real = (name, more = {}) => { const c = library.find((x) => x.name === name); return mon(name, { type: c.type, frameType: c.frameType, race: c.race, attribute: c.attribute, atk: c.atk, desc: c.desc, ...more }); };
 
 test('Synchro Material effects are offered for the right Type of Synchro Monster only', { skip: !library && 'no card library here' }, () => {

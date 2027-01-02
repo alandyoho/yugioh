@@ -81,7 +81,6 @@ export const ADDED = {
   'Defenders Intersect': [[/^During the Battle Phase/, { boardNeeds: [{ side: 'theirs', min: 1, filter: { kind: 'monster', defense: true } }] }]],
   'Numbers Overlay Boost': [[/^Target 1 "Number" Xyz Monster/, { boardNeeds: [{ pile: 'hand', min: 2, filter: { kind: 'monster' } }] }]],
   'The Fabled Peggulsus': [[/^When this card is flipped face-up/, null]],
-  'Guard Mines': [[/inflict 500 damage/i, null]],
   'Bountiful Artemis': [[/^Each time a Counter Trap Card is activated/, { trigger: 'counterTrap' }]],
   'Backup Soldier': [[/^While there are 5 or more monsters/, { boardNeeds: [{ pile: 'graveyard', min: 5, filter: { kind: 'monster' } }] }]],
   'Number C32: Shark Drake Veiss': [[/^During either player's turn, if your Life Points/, { boardNeeds: [{ lpMax: 1000 }] }]],

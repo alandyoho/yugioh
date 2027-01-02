@@ -1,3 +1,4 @@
+import { loadLibrary, NO_LIBRARY } from './support/library.js';
 import { test as run } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -326,9 +327,9 @@ test('lessons open one by one, and a first-try win skips the unit', () => {
   assert.equal(afterLesson('first-blood', [], true).length, UNITS[0].lessons.length);
 });
 
-run('card numbers match the card library', { skip: !CARDS || !fs.existsSync(new URL('../data/card-library/cards.json', import.meta.url)) }, () => {
-  const file = JSON.parse(fs.readFileSync(new URL('../data/card-library/cards.json', import.meta.url), 'utf8'));
-  const all = Array.isArray(file) ? file : file.cards || Object.values(file);
+const LIBRARY = CARDS ? loadLibrary() : null;
+run('card numbers match the card library', { skip: !CARDS ? 'the phone code is not here' : !LIBRARY && NO_LIBRARY }, () => {
+  const all = LIBRARY;
   for (const card of Object.values(CARDS).filter((c) => !c.token)) {
     const real = all.find((c) => c.id === card.id);
     if (card.sort) assert.deepEqual([card.name, card.kind, card.desc], [real.name, `${real.race} ${real.type.replace(' Card', '')}`, real.desc]);
