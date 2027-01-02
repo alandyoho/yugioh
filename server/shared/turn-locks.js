@@ -360,6 +360,9 @@ export function applyTurnRecord(previous, next) {
       d.specials.push(...specials.map((c) => ({ ...snap(c), ...(c.isToken || seenIn.has(copyKey(c)) ? {} : { ofDeck: true }) })));
       d.specialEvents += 1;
       for (const c of specials) { lockFrom(c, user, 'specialSummoned'); lockFrom(c, user, 'onceSpecial'); }
+      // A Ritual Spell goes from the hand to the graveyard in the write that Summons its monster
+      // (card.ritualBy): it was activated too (Forbidden Arts of the Gishki: no Battle Phase that turn).
+      for (const c of specials.filter((x) => x.ritualBy)) activated((after.graveyard || []).find((g) => copyKey(g) === c.ritualBy), user, b);
     }
     // Flip Summons (the duel screen marks the monster card.flipSummoned = the turn): Summon Limit counts them.
     const flippedBefore = new Set((before.m1 || []).map(on).filter((c) => c && c.flipSummoned === turn).map(copyKey));

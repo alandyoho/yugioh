@@ -80,7 +80,7 @@ export default {
   'Artorigus, King of the Noble Knights': nobleKing,
   'Sacred Noble Knight of King Artorigus': nobleKing,
   'Harpie Dancer': some('You can target 1 WIND monster you control; return it to the hand', [
-    effect('You can target 1 WIND monster you control; return it to the hand, then you can Normal Summon 1 WIND monster.', [move(target('mine', { attribute: 'WIND' }), 'hand'), { do: 'bonusNormal', name: '', attribute: 'WIND', ifDone: true, say: 'You can Normal Summon 1 more WIND monster this turn' }], hard())]),
+    effect('You can target 1 WIND monster you control; return it to the hand, then you can Normal Summon 1 WIND monster.', [move(target('mine', { attribute: 'WIND' }), 'hand'), { do: 'tributeNow', normal: true, filter: { kind: 'monster', attribute: 'WIND' }, ifDone: true, say: 'Normal Summon 1 WIND monster' }], hard())]),
   'Unifrog': some('When this card successfully attacks directly', [
     effect('When this card successfully attacks directly, if you control a "Frog" monster other than "Frog the Jam" or "Unifrog": You can destroy 1 Spell or Trap your opponent controls.', [destroy(pick('spelltraps', 'theirs', { kind: 'card' }))], { trigger: 'battleDamage', direct: true, boardNeeds: [{ side: 'mine', min: 1, filter: { ...UP, named: 'Frog', notNames: ['Frog the Jam', 'Unifrog'] } }] })]),
   'Vampire Sorcerer': some('You can banish this card from your GY; 1 DARK "Vampire" monster', [

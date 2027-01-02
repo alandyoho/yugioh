@@ -24,7 +24,7 @@ import { isSynchroMonster, isTuner, synchroRequirement, isXyzMonster, xyzRequire
 import { detach } from '../shared/xyz.js';
 import { summonProblems, attackProblems, applyRestrictions, inPlay, attacksAllowed, materialBlock, tributeBlock, tributeRule, raihoOver, RAIHO_DISCARD, spiritSwap, swapped } from '../shared/restrictions.js';
 import { lastingPositionProblem } from '../shared/lasting-rules.js';
-import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, ritualPay, levelSum } from '../shared/rituals.js';
+import { isRitualMonster, findRitualSpell, ritualRequirement, ritualFromDeck, ritualFromField, ritualPay, levelSum } from '../shared/rituals.js';
 
 import { canEquip } from '../shared/equip-targets.js';
 import { backToTheirDeck } from '../shared/their-deck.js';
@@ -382,6 +382,7 @@ export async function runEffect({ card, effect, mine, theirs, self, me, opponent
     }
     const prev = effect.steps[stepIndex - 1];
     if (step.ifDone && prev && (prev.do === 'move' || prev.do === 'token') && lastMoved === 0) break;
+    if (step.unlessDone && lastMoved > 0) continue;
     if (step.ifLastIs && !(lastPicks[0] && lastPicks[0].card && matchesFilter(lastPicks[0].card, declaredFilter(step.ifLastIs, declared)))) { lastMoved = 0; continue; }
     if (step.do === 'lasting') { done.push(step); continue; }
     if (step.do === 'comeBack') {
@@ -844,7 +845,7 @@ export function chooseRitual({ me, deck = [] }) {
   for (const monster of hand) {
     if (!isRitualMonster(monster)) continue;
     const spell = findRitualSpell(monster, hand, []);
-    if (!spell || (ritualPay(spell.card, monster) && (Number(me.lifePoints) || 0) <= ritualPay(spell.card, monster) + 2000)) continue;
+    if (!spell || ritualFromField(spell.card) || (ritualPay(spell.card, monster) && (Number(me.lifePoints) || 0) <= ritualPay(spell.card, monster) + 2000)) continue;
     const need = ritualRequirement(spell.card, monster);
     if (!need.level) continue;
     const pick = (pool) => {
