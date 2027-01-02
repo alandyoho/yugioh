@@ -5,8 +5,13 @@
 //                  else's only to: send a friend request (add yourself to friendRequests),
 //                  accept one of theirs (add yourself to friends, after they asked you), or
 //                  invite them to a duel (add yourself to duelInvites, while your room invites
-//                  them). A new profile only with your own email, one per account.
-//   decks/<name>-<deck>  your own decks.
+//                  them). A new profile only with your own email, one per account, under a name
+//                  that fits the rules (playerNames.js) and with no friends yet. Your own lists
+//                  of friends and of requests only grow by what the other player did first
+//                  (ownFriendLists). Leaving (DELETE) takes your decks and rooms with you, and
+//                  your name out of other players' lists (forgetPlayer): not mid-duel.
+//   decks/<name>-<deck>  your own decks. Reading them is yours alone too (canReadDeck): friends
+//                  see each other's through /friends/<name>/decks.
 //   rooms/<host>, rooms/<host>~2 …  (rooms.js)  the two players in it. Anyone else may only join an open room (set
 //                  opponent to themselves; a room for an invited friend only for that friend
 //                  or the practice bot), or, if invited, decline. Only the host opens or
@@ -15,7 +20,7 @@
 //   cards/<id>     card data shared by everyone: added once, never changed or removed.
 //
 // "You" are every profile whose email is your account's email (normally exactly one).
-import { nameTaken } from './playerNames.js';
+import { nameProblem, nameTaken } from './playerNames.js';
 import { MAX_DUELS_AT_ONCE, roomOwner, unfinished } from './rooms.js';
 
 export class AccessError extends Error {
@@ -45,6 +50,59 @@ export function deckOwner(deckId, usernames) {
   return owner;
 }
 
+// Whether this account may read a deck: only its owner. (Profiles: [{ id, data }].)
+export function canReadDeck(me, profiles, deckId) {
+  const owner = deckOwner(deckId, profiles.map((p) => p.id));
+  const profile = owner && profiles.find((p) => p.id === owner);
+  return !!(me && profile && profile.data && sameEmail(profile.data.email, me.email));
+}
+
+const list = (v) => (Array.isArray(v) ? v.filter((name) => typeof name === 'string') : []);
+// Your own profile as it may be saved: your lists of friends and of requests without the names you
+// added yourself. A request is only ever added by the player asking, and a friend by the player
+// saying yes (both on your profile, below), or by you to someone who asked. Otherwise saving "they
+// asked me" and then "yes" would make anyone your friend, with what friends may see of each other.
+// A list that isn't a list of names stays as it was. (Left out, not refused: an app saving a
+// profile it read a moment ago must not fail.)
+export function ownFriendLists(id, previous, next) {
+  if (!next || typeof next !== 'object') return next;
+  const out = { ...next };
+  // A new profile starts with neither.
+  const asked = new Set(list(previous && previous.friendRequests)), friendsBefore = new Set(list(previous && previous.friends));
+  if (next.friendRequests !== undefined) out.friendRequests = list(next.friendRequests).filter((name) => asked.has(name));
+  if (next.friends !== undefined) out.friends = list(next.friends).filter((name) => friendsBefore.has(name) || (name !== id && asked.has(name)));
+  return out;
+}
+
+// A name that an older one with "-" in it starts with ("kaiba" and "kaiba-bot"): its decks would
+// be read as the newcomer's. Capitals don't make a different name.
+export const nameShadows = (profiles, id) => profiles.some((p) => p.id.toLowerCase().startsWith(`${String(id).toLowerCase()}-`));
+
+// What a player leaving takes with them: their decks, the decks sent to or by them, their rooms,
+// and their name in other players' lists. (Their duels stay in the other players' history, so the
+// name itself is kept for them: server.js, FORMER.)
+// Returns the users changed. Call it inside a transaction, before the profile itself goes.
+export function forgetPlayer(db, id, { gifts = 'deckGifts' } = {}) {
+  const profiles = db.listDocuments('users');
+  const names = profiles.map((p) => p.id);
+  const theirs = db.listDocuments('rooms').filter((room) => roomOwner(room.id, (name) => names.includes(name)) === id || (room.data && room.data.host === id));
+  // Every room of theirs, however it was opened: not with a duel going in it.
+  if (theirs.some((room) => unfinished(room.data))) deny('Finish or leave your duels first');
+  const rooms = theirs.map((room) => room.id);
+  for (const deck of db.listDocuments('decks')) if (deckOwner(deck.id, names) === id) db.deleteDocument('decks', deck.id);
+  for (const gift of db.listDocuments(gifts)) if (gift.data && (gift.data.to === id || gift.data.from === id)) db.deleteDocument(gifts, gift.id);
+  for (const room of rooms) db.deleteDocument('rooms', room);
+  const changed = [];
+  for (const { id: other, data } of profiles) {
+    if (other === id || !data) continue;
+    const fields = ['friends', 'friendRequests'].filter((f) => Array.isArray(data[f]) && data[f].includes(id));
+    if (!fields.length) continue;
+    db.putDocument('users', other, { ...data, ...Object.fromEntries(fields.map((f) => [f, data[f].filter((name) => name !== id)])) });
+    changed.push(other);
+  }
+  return { users: changed, rooms };
+}
+
 // Throws AccessError unless the write is allowed. Returns 'skip' when it should answer as if
 // done without writing (adding a card that's already stored).
 //   me        the signed-in account { email }
@@ -71,7 +129,10 @@ export function checkWrite({ me, profiles, collection, id, method, body, previou
 
   if (collection === 'users') {
     if (mine.has(id)) {
-      if (method === 'DELETE') return null;
+      if (method === 'DELETE') {
+        if (duelsGoing(id) > 0) deny('Finish or leave your duels first');
+        return null;
+      }
       if (!next || !sameEmail(next.email, me.email)) deny("Your profile's email is changed from Settings");
       if (next.username !== undefined && next.username !== id) deny("Your username can't be changed");
       // Only one that was earned: POST /badges/show. (Older apps save profiles without it.)
@@ -85,6 +146,13 @@ export function checkWrite({ me, profiles, collection, id, method, body, previou
       if (next.username !== undefined && next.username !== id) deny("A profile's username must match its name");
       if (mine.size) deny('You already have a profile');
       if (nameTaken(profiles, id) || next.shownName !== undefined) deny('That username is taken');
+      // A name's shape (the practice bot's is older than the rules). Without "-" in it, and not the
+      // start of an older name that has one, it can't be read as the owner of someone else's deck
+      // ("ann-Blue" and ann's deck "Blue-Eyes").
+      const problem = id === botName ? null : nameProblem(id);
+      if (problem) deny(`That username can't be used. ${problem}`);
+      if (nameShadows(profiles, id)) deny('That username is taken');
+      if (next.badge !== undefined && next.badge !== null) deny('Choose your badge from your page');
       return null;
     }
     // Someone else's profile: only the three friendly nudges, each adding your own name.
@@ -100,9 +168,11 @@ export function checkWrite({ me, profiles, collection, id, method, body, previou
     for (const name of mine) {
       if (onlyAdds(fields, 'friendRequests', name)) return null;
       if (onlyAdds(fields, 'friends', name)) {
+        // Saying yes: they asked you (their name is among your requests). Your own list of
+        // friends proves nothing: someone who took you off theirs would be put back by it.
+        // (Said again after it's done, because the answer got lost: they list you already.)
         const myProfile = profiles.find((p) => p.id === name).data;
-        const asked = [...(myProfile.friendRequests || []), ...(myProfile.friends || [])];
-        if (asked.includes(id)) return null;
+        if (list(myProfile.friendRequests).includes(id) || list(previous.friends).includes(name)) return null;
         deny("They haven't asked to be your friend");
       }
     }

@@ -155,18 +155,18 @@ test('a bot in a paused duel makes room for another player, and comes back with 
   const { local, go, player } = await start({ startBot });
   try {
     const tokens = {};
-    for (const name of ['p1', 'p2', 'p3', 'p4', 'p5']) {
+    for (const name of ['ply1', 'ply2', 'ply3', 'ply4', 'ply5']) {
       tokens[name] = await player(name);
       await go('POST', '/duel/open', { username: name }, tokens[name]);
-      if (name !== 'p5') assert.equal((await go('POST', '/bot/invite', { username: name, room: name }, tokens[name])).status, 202);
+      if (name !== 'ply5') assert.equal((await go('POST', '/bot/invite', { username: name, room: name }, tokens[name])).status, 202);
     }
-    assert.equal((await go('POST', '/bot/invite', { username: 'p5', room: 'p5' }, tokens.p5)).status, 409, 'all in use');
+    assert.equal((await go('POST', '/bot/invite', { username: 'ply5', room: 'ply5' }, tokens.ply5)).status, 409, 'all in use');
     const bot = await player('robot');
-    await go('PATCH', '/db/rooms/p2', { fields: { opponent: 'robot' } }, bot);
-    await go('PATCH', '/db/rooms/p2', { fields: { lastSeen: Date.now() - 10 * 60_000 } }, tokens.p2);
-    assert.equal((await go('POST', '/bot/invite', { username: 'p5', room: 'p5' }, tokens.p5)).status, 202);
-    assert.deepEqual(started.filter((s) => s.child.killed).map((s) => s.room), ['p2']);
-    assert.equal((await go('POST', '/bot/invite', { username: 'p5', room: 'p1' }, tokens.p5)).status, 403, "not into someone else's room");
+    await go('PATCH', '/db/rooms/ply2', { fields: { opponent: 'robot' } }, bot);
+    await go('PATCH', '/db/rooms/ply2', { fields: { lastSeen: Date.now() - 10 * 60_000 } }, tokens.ply2);
+    assert.equal((await go('POST', '/bot/invite', { username: 'ply5', room: 'ply5' }, tokens.ply5)).status, 202);
+    assert.deepEqual(started.filter((s) => s.child.killed).map((s) => s.room), ['ply2']);
+    assert.equal((await go('POST', '/bot/invite', { username: 'ply5', room: 'ply1' }, tokens.ply5)).status, 403, "not into someone else's room");
   } finally {
     await local.close();
   }

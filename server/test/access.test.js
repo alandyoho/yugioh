@@ -84,7 +84,9 @@ test('profiles: yours to change; others only for friend requests, accepting them
 
 test('decks: only your own', async () => {
   const bob = await player('bob');
-  const bobx = await player('bob-x');
+  // "bob-x" joined before names had rules (a new one can't have "-" in it).
+  const bobx = (await call('POST', '/auth/signup', null, { email: 'bob-x@example.test', password: 'secret123' })).body.token;
+  app.db.putDocument('users', 'bob-x', { username: 'bob-x', email: 'bob-x@example.test', friends: [], friendRequests: [], decks: [] });
   assert.equal((await put(bob, 'decks/bob-Dragons', { mainDeck: [] })).status, 200);
   assert.equal((await put(bobx, 'decks/bob-Dragons', { mainDeck: ['stolen'] })).status, 403);
   assert.equal((await patch(bobx, 'decks/bob-Dragons', { mainDeck: [] })).status, 403);
