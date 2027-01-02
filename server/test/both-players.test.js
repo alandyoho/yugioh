@@ -1,4 +1,5 @@
 // Effects both players carry out, and rules on both players (batch37).
+import { loadLibrary, NO_LIBRARY } from './support/library.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lockProblems } from '../shared/turn-locks.js';
@@ -75,10 +76,9 @@ test('Phase effects of Spells and Traps are offered on both players\' turns, and
   for (const name of ['Unification', 'Aerial Recharge', 'Sargasso the D.D. Battlefield', 'Cocoon Rebirth']) for (const e of HANDLERS[name].effects) assert.deepEqual(e.from, ['spelltraps'], name);
 });
 
-const LIBRARY = new URL('../data/card-library/cards.json', import.meta.url);
-test('No Spell or Trap has an effect written as used from a Monster Zone', { skip: !fs.existsSync(LIBRARY) }, () => {
-  const lib = JSON.parse(fs.readFileSync(LIBRARY, 'utf8'));
-  const types = new Map((Array.isArray(lib) ? lib : lib.data || lib.cards || Object.values(lib)).map((c) => [c.name, c.type]));
+const lib = loadLibrary();
+test('No Spell or Trap has an effect written as used from a Monster Zone', { skip: !lib && NO_LIBRARY }, () => {
+  const types = new Map(lib.map((c) => [c.name, c.type]));
   // Machine King - 3000 B.C. and The First Monarch are Traps that become monsters.
   const wrong = Object.entries(HANDLERS).filter(([name, h]) => !['Machine King - 3000 B.C.', 'The First Monarch'].includes(name) && /^(?:Spell|Trap)/.test(types.get(name) || '') && (h.effects || []).some((e) => (e.from || []).includes('monsters')));
   assert.deepEqual(wrong.map(([name]) => name), []);

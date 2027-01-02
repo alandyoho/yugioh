@@ -1,3 +1,4 @@
+import { loadLibrary, NO_LIBRARY } from './support/library.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -84,10 +85,9 @@ test('a cost it can\'t pay in full stops the effect (Machina Fortress), and it p
 });
 
 test("Hard's Decks are legal", (t) => {
-  const file = new URL('../data/card-library/cards.json', import.meta.url);
-  if (!fs.existsSync(file)) return t.skip('no card library here');
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const byName = new Map((Array.isArray(raw) ? raw : raw.data || raw.cards || Object.values(raw)).map((c) => [c.name, c]));
+  const cards = loadLibrary();
+  if (!cards) return t.skip(NO_LIBRARY);
+  const byName = new Map(cards.map((c) => [c.name, c]));
   for (const deck of JSON.parse(fs.readFileSync(new URL('../src/bot-decks.json', import.meta.url), 'utf8')).decks) {
     const pile = (extra) => deck.cards.filter((c) => !!c.extra === extra).map((c) => ({ ...byName.get(c.name), quantity: c.qty }));
     assert.deepEqual(deckProblems({ mainDeck: pile(false), extraDeck: pile(true) }), [], deck.title);
